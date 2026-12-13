@@ -174,13 +174,13 @@ data/ (JSON)  →  engine/ (pure TypeScript)  →  render/ (Canvas)  +  ui/ (HTM
 
 ```
 /src
-  /data       ch01.json
-  /engine     map.ts (data validation); actions.ts, rules.ts, damage.ts, statuses.ts, ai.ts (planned)
-  /render     assets.ts  battle-map.ts  camera.ts
+  /data       ch01.json  combat.json
+  /engine     map.ts (data validation), combat.ts, movement.ts, battle.ts
+              map.test.ts, combat.test.ts, movement.test.ts, battle.test.ts
+              actions.ts, rules.ts, statuses.ts, ai.ts (planned)
+  /render     assets.ts  battle-map.ts  camera.ts  camera.test.ts
   app.ts  main.ts  styles.css
   /save       storage.ts  migrate.ts (planned)
-/src/engine   map.test.ts
-/src/render   camera.test.ts
 /assets       existing race sprites, terrain tiles, and overlays are loaded from assets/arts/
 ```
 
@@ -319,8 +319,8 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 | Slice | Goal | Done when |
 |---|---|---|
 | **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser — **Complete (2026-12-13)** |
-| **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass |
-| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI |
+| **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass — **Complete (2026-12-13)** |
+| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **Next** |
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable |
 | **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through |

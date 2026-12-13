@@ -3,7 +3,9 @@ import type {
   EnemyTag,
   PlayerRace,
   TerrainCode,
+  GridPosition,
 } from "../engine/map";
+import type { BattleEnemy, BattlePlayer } from "../engine/battle";
 import {
   getCameraOffset,
   SOURCE_TILE_SIZE,
@@ -41,8 +43,20 @@ function isTerrainCode(code: string): code is TerrainCode {
 
 interface PointerDrag {
   pointerId: number;
+  startX: number;
+  startY: number;
   x: number;
   y: number;
+  moved: boolean;
+}
+
+export interface BattleMapScene {
+  playerUnits: readonly BattlePlayer[];
+  enemies: readonly BattleEnemy[];
+  selectedUnitId: string | null;
+  selectedTargetId: string | null;
+  movementTiles: readonly GridPosition[];
+  attackTiles: readonly GridPosition[];
 }
 
 export class BattleMapView {
@@ -50,6 +64,7 @@ export class BattleMapView {
   private readonly resizeObserver: ResizeObserver;
   private readonly canvas: HTMLCanvasElement;
   private readonly map: ChapterMap;
+  private readonly onTileClick: (position: GridPosition) => void;
   private readonly onZoomChange: (zoom: ZoomLevel) => void;
   private assets: MapAssets | null = null;
   private camera: CameraState = { zoom: 3, panX: 0, panY: 0 };
@@ -57,10 +72,19 @@ export class BattleMapView {
   private viewportHeight = 0;
   private pixelRatio = 1;
   private drag: PointerDrag | null = null;
+  private scene: BattleMapScene = {
+    playerUnits: [],
+    enemies: [],
+    selectedUnitId: null,
+    selectedTargetId: null,
+    movementTiles: [],
+    attackTiles: [],
+  };
 
   constructor(
     canvas: HTMLCanvasElement,
     map: ChapterMap,
+    onTileClick: (position: GridPosition) => void,
     onZoomChange: (zoom: ZoomLevel) => void,
   ) {
     const context = canvas.getContext("2d");
@@ -71,6 +95,7 @@ export class BattleMapView {
     this.canvas = canvas;
     this.context = context;
     this.map = map;
+    this.onTileClick = onTileClick;
     this.onZoomChange = onZoomChange;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement ?? canvas);
@@ -80,6 +105,11 @@ export class BattleMapView {
   async start(): Promise<void> {
     this.assets = await loadMapAssets();
     this.resize();
+  }
+
+  setScene(scene: BattleMapScene): void {
+    this.scene = scene;
+    this.draw();
   }
 
   zoom(direction: -1 | 1, point?: { x: number; y: number }): void {
@@ -103,8 +133,11 @@ export class BattleMapView {
       }
       this.drag = {
         pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
         x: event.clientX,
         y: event.clientY,
+        moved: false,
       };
       this.canvas.focus({ preventScroll: true });
       this.canvas.setPointerCapture(event.pointerId);
@@ -114,6 +147,18 @@ export class BattleMapView {
       if (!this.drag || this.drag.pointerId !== event.pointerId) {
         return;
       }
+      if (
+        !this.drag.moved &&
+        Math.hypot(
+          event.clientX - this.drag.startX,
+          event.clientY - this.drag.startY,
+        ) > 4
+      ) {
+        this.drag.moved = true;
+      }
+      if (!this.drag.moved) {
+        return;
+      }
       this.camera.panX += event.clientX - this.drag.x;
       this.camera.panY += event.clientY - this.drag.y;
       this.drag.x = event.clientX;
@@ -121,13 +166,28 @@ export class BattleMapView {
       this.draw();
     });
 
-    const finishDrag = (event: PointerEvent) => {
+    this.canvas.addEventListener("pointerup", (event) => {
+      if (this.drag?.pointerId !== event.pointerId) {
+        return;
+      }
+      const drag = this.drag;
+      this.drag = null;
+      if (!drag.moved) {
+        const bounds = this.canvas.getBoundingClientRect();
+        const position = this.getPositionAtPoint({
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top,
+        });
+        if (position) {
+          this.onTileClick(position);
+        }
+      }
+    });
+    this.canvas.addEventListener("pointercancel", (event) => {
       if (this.drag?.pointerId === event.pointerId) {
         this.drag = null;
       }
-    };
-    this.canvas.addEventListener("pointerup", finishDrag);
-    this.canvas.addEventListener("pointercancel", finishDrag);
+    });
 
     this.canvas.addEventListener(
       "wheel",
@@ -198,12 +258,31 @@ export class BattleMapView {
     return { x: this.viewportWidth / 2, y: this.viewportHeight / 2 };
   }
 
+  private getPositionAtPoint(point: { x: number; y: number }): GridPosition | null {
+    const tileSize = SOURCE_TILE_SIZE * this.camera.zoom;
+    const offset = getCameraOffset(
+      this.viewportWidth,
+      this.viewportHeight,
+      this.map.width,
+      this.map.height,
+      this.camera.zoom,
+      this.camera.panX,
+      this.camera.panY,
+    );
+    const x = Math.floor((point.x - offset.x) / tileSize);
+    const y = Math.floor((point.y - offset.y) / tileSize);
+    if (x < 0 || x >= this.map.width || y < 0 || y >= this.map.height) {
+      return null;
+    }
+    return { x, y };
+  }
+
   private draw(): void {
     if (!this.assets || this.viewportWidth <= 0 || this.viewportHeight <= 0) {
       return;
     }
 
-    const { tiles, deploymentOverlay } = this.assets;
+    const { tiles, overlays } = this.assets;
     const tileSize = SOURCE_TILE_SIZE * this.camera.zoom;
     const offset = getCameraOffset(
       this.viewportWidth,
@@ -241,7 +320,7 @@ export class BattleMapView {
         this.context.drawImage(image, left, top, tileSize, tileSize);
         if (code === "P") {
           this.context.drawImage(
-            deploymentOverlay,
+            overlays.deployment,
             left,
             top,
             tileSize,
@@ -251,9 +330,48 @@ export class BattleMapView {
       }
     }
 
+    this.drawOverlays(offset.x, offset.y, tileSize);
     this.drawGrid(offset.x, offset.y, tileSize);
     this.drawPlayers(offset.x, offset.y, tileSize);
     this.drawEnemies(offset.x, offset.y, tileSize);
+  }
+
+  private drawOverlays(offsetX: number, offsetY: number, tileSize: number): void {
+    if (!this.assets) {
+      return;
+    }
+    const drawOverlay = (position: GridPosition, image: HTMLImageElement) => {
+      this.context.drawImage(
+        image,
+        offsetX + position.x * tileSize,
+        offsetY + position.y * tileSize,
+        tileSize,
+        tileSize,
+      );
+    };
+
+    for (const tile of this.scene.movementTiles) {
+      drawOverlay(tile, this.assets.overlays.movement);
+    }
+    for (const tile of this.scene.attackTiles) {
+      drawOverlay(tile, this.assets.overlays.attack);
+    }
+    if (this.scene.selectedUnitId) {
+      const selectedUnit = this.scene.playerUnits.find(
+        (unit) => unit.id === this.scene.selectedUnitId,
+      );
+      if (selectedUnit) {
+        drawOverlay(selectedUnit.position, this.assets.overlays.selected);
+      }
+    }
+    if (this.scene.selectedTargetId) {
+      const target = this.scene.enemies.find(
+        (enemy) => enemy.id === this.scene.selectedTargetId,
+      );
+      if (target) {
+        drawOverlay(target.position, this.assets.overlays.selected);
+      }
+    }
   }
 
   private drawGrid(offsetX: number, offsetY: number, tileSize: number): void {
@@ -277,7 +395,10 @@ export class BattleMapView {
     if (!this.assets) {
       return;
     }
-    for (const unit of this.map.playerUnits) {
+    for (const unit of this.scene.playerUnits) {
+      if (unit.hp <= 0) {
+        continue;
+      }
       const left = offsetX + unit.position.x * tileSize;
       const top = offsetY + unit.position.y * tileSize;
       const color = PLAYER_COLORS[unit.race];
@@ -310,11 +431,21 @@ export class BattleMapView {
         tileSize * 0.84,
         tileSize * 0.84,
       );
+      this.drawHealthBar(
+        left + tileSize * 0.18,
+        top + tileSize * 0.9,
+        tileSize * 0.64,
+        unit.hp / unit.maxHp,
+        "#71d4a0",
+      );
     }
   }
 
   private drawEnemies(offsetX: number, offsetY: number, tileSize: number): void {
-    for (const enemy of this.map.enemies) {
+    for (const enemy of this.scene.enemies) {
+      if (enemy.hp <= 0) {
+        continue;
+      }
       const left = offsetX + enemy.position.x * tileSize;
       const top = offsetY + enemy.position.y * tileSize;
       const inset = tileSize * 0.16;
@@ -334,6 +465,27 @@ export class BattleMapView {
         left + tileSize / 2,
         top + tileSize / 2,
       );
+      this.drawHealthBar(
+        left + tileSize * 0.18,
+        top + tileSize * 0.9,
+        tileSize * 0.64,
+        enemy.hp / enemy.maxHp,
+        "#df826e",
+      );
     }
+  }
+
+  private drawHealthBar(
+    left: number,
+    top: number,
+    width: number,
+    fraction: number,
+    fill: string,
+  ): void {
+    const height = Math.max(2, this.camera.zoom);
+    this.context.fillStyle = "#132018";
+    this.context.fillRect(left, top, width, height);
+    this.context.fillStyle = fill;
+    this.context.fillRect(left, top, width * Math.max(0, fraction), height);
   }
 }

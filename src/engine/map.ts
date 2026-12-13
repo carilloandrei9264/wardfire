@@ -12,6 +12,7 @@ export interface PlayerUnit {
   id: string;
   name: string;
   race: PlayerRace;
+  classId: string;
   className: string;
   level: number;
   position: GridPosition;
@@ -30,6 +31,7 @@ export interface EnemyUnit {
 export interface ChapterMap {
   id: string;
   title: string;
+  level: number;
   width: number;
   height: number;
   objective: string;
@@ -70,6 +72,7 @@ function isPlayerUnit(value: unknown): value is PlayerUnit {
     typeof value.name === "string" &&
     typeof value.race === "string" &&
     PLAYER_RACES.has(value.race) &&
+    typeof value.classId === "string" &&
     typeof value.className === "string" &&
     typeof value.level === "number" &&
     Number.isInteger(value.level) &&
@@ -97,6 +100,8 @@ function isChapterMap(value: unknown): value is ChapterMap {
     isRecord(value) &&
     typeof value.id === "string" &&
     typeof value.title === "string" &&
+    typeof value.level === "number" &&
+    Number.isInteger(value.level) &&
     typeof value.width === "number" &&
     Number.isInteger(value.width) &&
     typeof value.height === "number" &&

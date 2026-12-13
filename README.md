@@ -1,6 +1,6 @@
 # Wardfire
 
-Wardfire is a solo, turn-based tactical RPG. Slice 1 implementation has started: milestone M0 now displays the Chapter 1 map and placeholder units in a browser. This is a static map prototype, not a playable battle yet.
+Wardfire is a solo, turn-based tactical RPG. The browser prototype now supports Chapter 1 unit selection, movement, and basic weapon attacks with forecasts and damage resolution. Enemy turns are still idle; this is an in-progress vertical slice, not a complete battle.
 
 ## Run and verify
 
@@ -31,7 +31,10 @@ npm run build
 
 ## Project layout
 
-- `src/` — TypeScript app, map data, validation, renderer, and tests
+- `src/data/` — Chapter 1 and combat runtime data, transcribed from the design docs
+- `src/engine/` — map validation, combat formulas, movement, battle state, and tests
+- `src/render/` — Canvas map renderer, camera, and assets
+- `src/` — HTML controls and application styling
 - `assets/docs/` — authoritative design documents for Slice 1 data
 - `assets/arts/character-art/` — race sprites, class emblems, and previews
 - `assets/arts/terrain-art/` — terrain tiles, overlays, and previews
@@ -41,6 +44,6 @@ Runtime JSON is transcribed from the Markdown design documents for Slice 1. Upda
 
 ## Current milestone
 
-**M0 — Static Chapter 1 map: complete.** The current build draws the 12×9 map, four player tokens, six enemies, and deployment spaces. The view supports zoom and panning. Battle rules and interactions are the next milestone; they are not implemented yet.
+**M1 — Movement and basic attacks: complete.** The current build supports selecting units, terrain-aware movement, forecasts, basic weapon attacks for the Warrior and Archer, and HP/defeat updates. Mages and the Priest can move but cannot make basic attacks in this milestone. Enemy turns are explicitly idle; skills, enemy AI, rewards, and saves are not implemented yet.
 
-See the [M0 handoff](progress/2026-12-13-m0-static-map.md) for what changed, validation, limitations, and next steps.
+See the [M1 handoff](progress/2026-12-13-m1-movement-attacks.md) for what changed, validation, limitations, and next steps. The [M0 handoff](progress/2026-12-13-m0-static-map.md) records the initial map milestone.

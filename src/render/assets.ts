@@ -1,4 +1,7 @@
 import deploymentOverlayUrl from "/assets/arts/terrain-art/overlays/deploy.png?url";
+import moveOverlayUrl from "/assets/arts/terrain-art/overlays/move.png?url";
+import attackOverlayUrl from "/assets/arts/terrain-art/overlays/attack.png?url";
+import selectedOverlayUrl from "/assets/arts/terrain-art/overlays/selected.png?url";
 import beastkinSpriteUrl from "/assets/arts/character-art/sprites/beastkin.png?url";
 import dwarfSpriteUrl from "/assets/arts/character-art/sprites/dwarf.png?url";
 import elfSpriteUrl from "/assets/arts/character-art/sprites/elf.png?url";
@@ -18,7 +21,12 @@ const TILE_SIZE = 16;
 
 export interface MapAssets {
   tiles: Map<string, HTMLImageElement>;
-  deploymentOverlay: HTMLImageElement;
+  overlays: {
+    deployment: HTMLImageElement;
+    movement: HTMLImageElement;
+    attack: HTMLImageElement;
+    selected: HTMLImageElement;
+  };
   playerSprites: Record<PlayerRace, HTMLImageElement>;
 }
 
@@ -53,19 +61,31 @@ function assetName(path: string): string {
 
 export async function loadMapAssets(): Promise<MapAssets> {
   const tileEntries = Object.entries(tileUrls);
-  const [tileImages, deploymentOverlay, human, elf, dwarf, beastkin] =
-    await Promise.all([
-      Promise.all(
-        tileEntries.map(([path, url]) =>
-          loadImage(url, `terrain tile "${assetName(path)}"`),
-        ),
+  const [
+    tileImages,
+    deploymentOverlay,
+    movementOverlay,
+    attackOverlay,
+    selectedOverlay,
+    human,
+    elf,
+    dwarf,
+    beastkin,
+  ] = await Promise.all([
+    Promise.all(
+      tileEntries.map(([path, url]) =>
+        loadImage(url, `terrain tile "${assetName(path)}"`),
       ),
-      loadImage(deploymentOverlayUrl, "deployment overlay"),
-      loadImage(humanSpriteUrl, "human sprite"),
-      loadImage(elfSpriteUrl, "elf sprite"),
-      loadImage(dwarfSpriteUrl, "dwarf sprite"),
-      loadImage(beastkinSpriteUrl, "beastkin sprite"),
-    ]);
+    ),
+    loadImage(deploymentOverlayUrl, "deployment overlay"),
+    loadImage(moveOverlayUrl, "movement overlay"),
+    loadImage(attackOverlayUrl, "attack overlay"),
+    loadImage(selectedOverlayUrl, "selected-tile overlay"),
+    loadImage(humanSpriteUrl, "human sprite"),
+    loadImage(elfSpriteUrl, "elf sprite"),
+    loadImage(dwarfSpriteUrl, "dwarf sprite"),
+    loadImage(beastkinSpriteUrl, "beastkin sprite"),
+  ]);
 
   const tiles = new Map<string, HTMLImageElement>();
   tileEntries.forEach(([path], index) => {
@@ -78,7 +98,12 @@ export async function loadMapAssets(): Promise<MapAssets> {
 
   return {
     tiles,
-    deploymentOverlay,
+    overlays: {
+      deployment: deploymentOverlay,
+      movement: movementOverlay,
+      attack: attackOverlay,
+      selected: selectedOverlay,
+    },
     playerSprites: { human, elf, dwarf, beastkin },
   };
 }

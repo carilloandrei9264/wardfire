@@ -129,6 +129,44 @@ button {
   padding: 28px 0 20px;
 }
 
+.turn-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.turn-label {
+  color: #a7b49f;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.phase-button,
+.confirm-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(198, 219, 150, 0.28);
+  border-radius: 6px;
+  color: #e4eed0;
+  background: rgba(122, 154, 87, 0.16);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.phase-button:hover,
+.confirm-button:hover {
+  border-color: rgba(198, 219, 150, 0.58);
+  background: rgba(122, 154, 87, 0.26);
+}
+
+.phase-button:disabled,
+.confirm-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .battle-heading h2 {
   font-size: 18px;
   letter-spacing: -0.02em;
@@ -221,6 +259,158 @@ button {
   border: 1px solid rgba(220, 235, 224, 0.055);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.018);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+  width: 100%;
+}
+
+.unit-card:hover,
+.unit-card--selected {
+  border-color: rgba(198, 219, 150, 0.34);
+  background: rgba(198, 219, 150, 0.07);
+}
+
+.unit-card--done {
+  opacity: 0.67;
+}
+
+.unit-card:focus-visible {
+  outline: 2px solid rgba(198, 219, 150, 0.65);
+  outline-offset: 2px;
+}
+
+.unit-list li {
+  min-width: 0;
+}
+
+.roster-health,
+.enemy-health {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #29352e;
+}
+
+.roster-health {
+  margin: 4px 7px 0 28px;
+}
+
+.roster-health span,
+.enemy-health span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #71d4a0;
+}
+
+.unit-detail,
+.forecast-panel {
+  margin-top: 17px;
+  padding: 13px 11px;
+  border: 1px solid rgba(220, 235, 224, 0.07);
+  border-radius: 8px;
+  background: rgba(7, 13, 10, 0.22);
+}
+
+.unit-detail .eyebrow,
+.forecast-panel .eyebrow {
+  margin-bottom: 7px;
+  font-size: 8px;
+}
+
+.unit-detail h3,
+.forecast-panel h3 {
+  margin: 0;
+  color: #edf2e8;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.unit-detail-class {
+  margin: 4px 0 0;
+  color: #95a399;
+  font-size: 10px;
+}
+
+.detail-prompt {
+  margin: 0;
+  color: #9aa79d;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.detail-stats {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.detail-stats span,
+.forecast-stats span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8d9b91;
+  font-size: 9px;
+}
+
+.detail-stats strong,
+.forecast-stats strong {
+  color: #d7e2d3;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.action-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.action-menu button {
+  min-height: 31px;
+  border: 1px solid rgba(220, 235, 224, 0.1);
+  border-radius: 6px;
+  color: #c9d4c9;
+  background: #202c26;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.action-menu button:hover:not(:disabled) {
+  border-color: rgba(198, 219, 150, 0.42);
+  color: #f0f3e8;
+}
+
+.action-menu button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.action-menu button[data-action="attack"]:not(:disabled) {
+  color: #f0c4aa;
+}
+
+.battle-message {
+  min-height: 34px;
+  margin: 10px 0 0;
+  color: #a4b09f;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.battle-message--error {
+  color: #f09a87;
 }
 
 .unit-marker {
@@ -485,6 +675,97 @@ button {
   font-size: 9px;
 }
 
+.enemy-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.enemy-health {
+  width: min(100%, 130px);
+  height: 3px;
+  margin-top: 2px;
+}
+
+.enemy-health span {
+  background: #df826e;
+}
+
+.enemy-list__defeated {
+  opacity: 0.45;
+}
+
+.enemy-list__defeated strong {
+  text-decoration: line-through;
+}
+
+.forecast-panel {
+  margin-top: 17px;
+}
+
+.forecast-panel h3 span {
+  color: var(--accent);
+}
+
+.forecast-stats {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.forecast-note {
+  margin: 10px 0;
+  color: #839087;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.confirm-button {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.battle-log-panel {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin-top: 13px;
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(23, 33, 29, 0.72);
+}
+
+.battle-log-panel .eyebrow {
+  margin-bottom: 5px;
+  font-size: 8px;
+}
+
+.battle-log-note {
+  margin: 0;
+  color: #859389;
+  font-size: 9px;
+}
+
+[data-battle-log] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-battle-log] li {
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: #abb7a9;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 9px;
+}
+
 .legend {
   margin-top: 22px;
   padding-top: 16px;
@@ -565,19 +846,24 @@ button {
   .field-panel {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: 180px 1fr;
-    gap: 0 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 0.9fr);
+    gap: 0 18px;
   }
 
   .field-panel .panel-title {
     grid-column: 1;
+    grid-row: 1;
   }
 
   .enemy-list {
+    grid-column: 1;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-panel .forecast-panel {
     grid-column: 2;
     grid-row: 1 / span 2;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-content: center;
   }
 
   .legend {
@@ -629,6 +915,11 @@ button {
     padding: 20px 0 14px;
   }
 
+  .turn-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .battle-layout {
     grid-template-columns: 1fr;
   }
@@ -658,6 +949,11 @@ button {
 
   .enemy-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .battle-log-panel {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 
   .legend ul {

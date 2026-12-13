@@ -1,6 +1,7 @@
 {
   "id": "ch01",
   "title": "A Quiet Road",
+  "level": 1,
   "width": 12,
   "height": 9,
   "objective": "Rout all enemies",
@@ -21,6 +22,7 @@
       "id": "bran",
       "name": "Bran Ironhand",
       "race": "dwarf",
+      "classId": "warrior",
       "className": "Warrior",
       "level": 3,
       "position": { "x": 0, "y": 6 }
@@ -29,6 +31,7 @@
       "id": "lirael",
       "name": "Lirael Windsong",
       "race": "elf",
+      "classId": "archer",
       "className": "Archer",
       "level": 3,
       "position": { "x": 1, "y": 6 }
@@ -37,6 +40,7 @@
       "id": "mira",
       "name": "Mira Hollis",
       "race": "human",
+      "classId": "priest",
       "className": "Priest",
       "level": 4,
       "position": { "x": 0, "y": 7 }
@@ -45,6 +49,7 @@
       "id": "tobias",
       "name": "Tobias Fenn",
       "race": "human",
+      "classId": "fire_mage",
       "className": "Fire Mage",
       "level": 5,
       "position": { "x": 1, "y": 7 }
