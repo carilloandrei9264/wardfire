@@ -90,7 +90,7 @@ describe("Guild Hall", () => {
     expect(dispatched.dispatches[0]?.reward).toBe("10 iron ore");
 
     const returned = completeGuildBattle(dispatched, "mining-1");
-    const completed = completeGuildBattle(returned, "mining-2");
+    const completed = completeGuildBattle(returned, "mining-2", undefined, () => 0.99);
     expect(completed.materials.iron_ore).toBe(12);
   });
 
@@ -109,7 +109,7 @@ describe("Guild Hall", () => {
         ),
       };
       const dispatched = startGuildDispatch(state, ["bran"], dispatchCase.type, 1);
-      const completed = completeGuildBattle(dispatched, `gathering-${index}`);
+      const completed = completeGuildBattle(dispatched, `gathering-${index}`, undefined, () => 0.99);
       expect(completed.materials[dispatchCase.material]).toBe(
         (state.materials[dispatchCase.material] ?? 0) + 4,
       );
@@ -129,6 +129,41 @@ describe("Guild Hall", () => {
     const waiting = completeGuildBattle(dispatched, "trade-1");
     const completed = completeGuildBattle(waiting, "trade-2");
     expect(completed.gold).toBe(563);
+  });
+
+  it("halves gathering rewards on an ambush and records the result", () => {
+    const state = { ...createGuildState(roster), squadIds: [] };
+    const dispatched = startGuildDispatch(state, ["bran"], "mining", 2);
+    const waiting = completeGuildBattle(dispatched, "ambush-1", undefined, () => 0);
+    const completed = completeGuildBattle(waiting, "ambush-2", undefined, () => 0.149);
+
+    expect(completed.materials.iron_ore).toBe(5);
+    expect(completed.dispatchLog[0]).toContain("ambushed and returned with 3 iron ore");
+  });
+
+  it("reduces gathering ambush risk with a Scout and the Hunter dispatch bonus", () => {
+    const state = {
+      ...createGuildState(roster),
+      squadIds: [],
+      roster: roster.map((unit) => unit.id === "bran"
+        ? { ...unit, subclass: "Scout" }
+        : unit),
+    };
+    const forage = startGuildDispatch(state, ["bran"], "foraging", 2);
+    const first = completeGuildBattle(forage, "scout-1", undefined, () => 0);
+    const safeForage = completeGuildBattle(first, "scout-2", undefined, () => 0.1);
+    expect(safeForage.dispatchLog[0]).toContain("returned with 8 field herbs");
+
+    const hunterState = {
+      ...state,
+      roster: roster.map((unit) => unit.id === "bran"
+        ? { ...unit, subclass: "Hunter" }
+        : unit),
+    };
+    const hunt = startGuildDispatch(hunterState, ["bran"], "hunting", 2);
+    const waiting = completeGuildBattle(hunt, "hunter-1", undefined, () => 0);
+    const safeHunt = completeGuildBattle(waiting, "hunter-2", undefined, () => 0.11);
+    expect(safeHunt.dispatchLog[0]).toContain("returned with 8 rawhide");
   });
 
   it("applies a battle only once and keeps rewards, inventory, and XP in the guild", () => {
@@ -159,6 +194,7 @@ describe("Guild Hall", () => {
       ...state,
       appliedBattleIds: undefined,
       ownedEquipment: undefined,
+      dispatchLog: undefined,
       roster: state.roster.map((unit) => ({
         ...unit,
         experience: undefined,
@@ -168,6 +204,7 @@ describe("Guild Hall", () => {
 
     expect(legacy.appliedBattleIds).toEqual([]);
     expect(legacy.ownedEquipment).toEqual([]);
+    expect(legacy.dispatchLog).toEqual([]);
     expect(legacy.roster[0]?.experience).toBe(0);
     expect(legacy.roster[0]?.masteryPoints).toBe(0);
   });
@@ -193,7 +230,7 @@ describe("Guild Hall", () => {
     const dispatched = startGuildDispatch(state, ["bran"], "mining");
     const waiting = completeGuildBattle(dispatched, "retreat-1");
     expect(waiting.roster[0]?.state).toBe("on-dispatch");
-    const returned = completeGuildBattle(waiting, "retreat-2");
+    const returned = completeGuildBattle(waiting, "retreat-2", undefined, () => 0.99);
 
     expect(returned.gold).toBe(state.gold);
     expect(returned.reputation).toBe(0);

@@ -270,6 +270,7 @@ export function parseGuildState(value: unknown): GuildState {
     ...record,
     appliedBattleIds: Array.isArray(record.appliedBattleIds) ? record.appliedBattleIds : [],
     ownedEquipment: Array.isArray(record.ownedEquipment) ? record.ownedEquipment : [],
+    dispatchLog: Array.isArray(record.dispatchLog) ? record.dispatchLog : [],
     completedBattles: typeof record.completedBattles === "number" ? record.completedBattles : 0,
     roster: record.roster.map((unit) => {
       if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {

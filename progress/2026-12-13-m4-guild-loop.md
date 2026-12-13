@@ -23,23 +23,25 @@
 - Fixed battle-save record versioning after the IndexedDB database version increase.
 - Added Training and Trade dispatch actions, including mastery-point, gold, and gathered-material rewards.
 - Added Hunting, Foraging, and Fishing dispatches, rank-locked gathering durations, and yield scaling from duration, party size, and matching specialists.
+- Added Whispering Forest ambush risk to gathering returns, reduced by Scouts and further reduced for Hunting by Hunters; ambushes halve the material yield with floor rounding.
+- Added recent dispatch return messages for gathering, Trade, and Training; existing saves default the new history to empty.
 - Added legacy save migration from the earlier generic gathering dispatch type.
 - Added the initial persistent Wounded state: a wounded unit is excluded from the next battle and recovers after a completed battle.
 - Kept the M3 Mechanics Lab outside the campaign guild economy.
 
 ## Validation
 
-- `npm test` — 8 test files, 64 tests passed.
+- `npm test` — 8 test files, 66 tests passed.
 - `npm run build` — TypeScript check and Vite production build passed.
-- Browser smoke check loaded the M4 build without runtime errors, opened the Guild Hall, removed a unit from the squad, and confirmed the idle unit exposes Mining, Training, and Trade dispatch actions.
-- Development server verified at `http://127.0.0.1:5173/`.
+- Earlier browser smoke check loaded the M4 build without runtime errors, opened the Guild Hall, removed a unit from the squad, and confirmed the idle unit exposes dispatch actions. The new recent-returns display has not yet been smoke-checked in a browser.
 
 ## Remaining M4 work
 
 - Expand the roster beyond the Chapter 1 test squad and add persistent wound/recovery states.
 - Add broader equipment and inventory screens with unit-specific loadouts.
 - Expand shop stock, crafting recipes, and sale prices toward the economy tables.
-- Add Performance, Gambling Den, Diplomacy, Recon, Research, and Appraisal dispatches, plus quest-board behavior and region-specific/ambush rewards.
+- Add Performance, Gambling Den, Diplomacy, Recon, Research, and Appraisal dispatches, plus quest-board behavior and region-specific material pools and ambush values.
 - Expand the recruit roster and add the remaining Wounded recovery/camp services.
 - Add more equipment, crafting recipes, and economy-table stock/price rules.
 - Validate the battle → camp → next battle loop across retries, reloads, dispatches, and chapter changes.
+- Smoke-check dispatch return history in the Guild Hall UI.

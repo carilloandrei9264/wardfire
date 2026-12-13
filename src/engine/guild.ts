@@ -12,6 +12,26 @@ export interface GuildUnit {
   equipment: string[];
 }
 
+function getDispatchAmbushChance(
+  dispatch: GuildDispatch,
+  roster: GuildUnit[],
+): number {
+  let chance = 0.1 + 0.05 * (dispatch.duration - 1);
+  const dispatchedUnits = dispatch.unitIds
+    .map((id) => roster.find((unit) => unit.id === id))
+    .filter((unit): unit is GuildUnit => unit !== undefined);
+  if (dispatchedUnits.some((unit) => unit.subclass.toLowerCase() === "scout")) {
+    chance -= 0.1;
+  }
+  if (
+    dispatch.type === "hunting" &&
+    dispatchedUnits.some((unit) => unit.subclass.toLowerCase() === "hunter")
+  ) {
+    chance -= 0.05;
+  }
+  return Math.max(0, chance);
+}
+
 export interface GuildDispatch {
   id: string;
   name: string;
@@ -32,6 +52,7 @@ export interface GuildState {
   materials: Record<string, number>;
   ownedEquipment: string[];
   dispatches: GuildDispatch[];
+  dispatchLog: string[];
   completedBattles: number;
   appliedBattleIds: string[];
 }
@@ -111,6 +132,7 @@ export function createGuildState(roster: GuildUnit[]): GuildState {
     materials: { iron_ore: 2, oak_timber: 2, field_herb: 2, clean_water: 2 },
     ownedEquipment: [],
     dispatches: [],
+    dispatchLog: [],
     completedBattles: 0,
     appliedBattleIds: [],
   };
@@ -265,6 +287,7 @@ export function completeGuildBattle(
   state: GuildState,
   battleId: string,
   rewards?: GuildBattleRewards,
+  random: () => number = Math.random,
 ): GuildState {
   if (state.appliedBattleIds?.includes(battleId)) return state;
 
@@ -282,6 +305,7 @@ export function completeGuildBattle(
     .filter((dispatch) => dispatch.type === "training" && dispatch.battlesRemaining === 1)
     .flatMap((dispatch) => dispatch.unitIds));
   let materials = { ...state.materials };
+  let dispatchLog = [...(state.dispatchLog ?? [])];
   for (const dispatch of state.dispatches.filter((candidate) => candidate.battlesRemaining === 1)) {
     if (dispatch.type === "trade") {
       const merchantOnDispatch = dispatch.unitIds.some((id) =>
@@ -289,22 +313,36 @@ export function completeGuildBattle(
       );
       const extraUnitMultiplier = 1 + 0.1 * (dispatch.unitIds.length - 1);
       const merchantMultiplier = merchantOnDispatch ? 1.25 : 1;
-      gold += Math.round(250 * 0.5 * dispatch.duration * extraUnitMultiplier * merchantMultiplier);
+      const earnedGold = Math.round(250 * 0.5 * dispatch.duration * extraUnitMultiplier * merchantMultiplier);
+      gold += earnedGold;
+      dispatchLog.unshift(`${dispatch.name} returned with ${earnedGold} gold.`);
+    } else if (dispatch.type === "training") {
+      const trainees = dispatch.unitIds
+        .map((id) => state.roster.find((unit) => unit.id === id)?.name)
+        .filter((name): name is string => name !== undefined)
+        .join(", ");
+      dispatchLog.unshift(`${dispatch.name} completed: ${trainees} earned 1 mastery point.`);
     } else {
       const gathering = getGatheringDispatch(dispatch.type);
       if (!gathering) continue;
-      const amount = getGatheringYield(
+      const baseAmount = getGatheringYield(
         dispatch.duration,
         dispatch.unitIds,
         state.roster,
         gathering.specialist,
       );
+      const ambushed = random() < getDispatchAmbushChance(dispatch, state.roster);
+      const amount = ambushed ? Math.floor(baseAmount / 2) : baseAmount;
       materials = {
         ...materials,
         [gathering.material]: (materials[gathering.material] ?? 0) + amount,
       };
+      dispatchLog.unshift(
+        `${dispatch.name} ${ambushed ? "was ambushed and returned with" : "returned with"} ${amount} ${gathering.materialName}.`,
+      );
     }
   }
+  dispatchLog = dispatchLog.slice(0, 5);
   for (const drop of rewards?.victory ? rewards.drops ?? [] : []) {
     const materialId = drop.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
     materials = { ...materials, [materialId]: (materials[materialId] ?? 0) + 1 };
@@ -318,6 +356,7 @@ export function completeGuildBattle(
     gold,
     reputation,
     materials,
+    dispatchLog,
     inventory: rewards?.inventory ? { ...rewards.inventory } : state.inventory,
     completedBattles: state.completedBattles + 1,
     appliedBattleIds: [...(state.appliedBattleIds ?? []), battleId],

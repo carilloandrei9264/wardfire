@@ -527,6 +527,9 @@ export function mountApp(root: HTMLElement): void {
           <p class="eyebrow guild-spacer">DISPATCH BOARD</p>
           <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
           <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
+          ${guildState.dispatchLog.length
+            ? `<p class="eyebrow guild-spacer">RECENT RETURNS</p><ul class="guild-dispatches">${guildState.dispatchLog.slice(0, 3).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>`
+            : ""}
           ${idleUnits.length ? dispatchControls : "<p>All idle units are deployed or away.</p>"}
         </section>
       </div>
