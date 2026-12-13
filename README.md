@@ -1,6 +1,6 @@
 # Wardfire
 
-Wardfire is a solo, turn-based tactical RPG. The Chapter 1 browser prototype now includes player and enemy turns, movement, weapon attacks, skills, items, statuses, rewards, and IndexedDB autosaves. Select a ready ally to preview reachable tiles and attack targets; select a tile to move or an enemy to review its attack forecast. The Enemy Phase starts automatically after all active allies finish and plays enemy turns one at a time. M2 is in progress; see the current limitations and next steps below.
+Wardfire is a solo, turn-based tactical RPG. The Chapter 1 browser prototype now includes player and enemy turns, movement, weapon attacks, skills, items, statuses, rewards, and IndexedDB autosaves. Select a ready ally to preview reachable tiles and attack targets; select a tile to move or an enemy to review its attack forecast. The Enemy Phase starts automatically after all active allies finish and plays enemy turns one at a time. M2 is complete; see the next milestone below.
 
 Blue movement and red attack tiles pulse on the map. Use **Enemy Threat** to preview enemy danger zones, **Undo Move** before a unit acts, and **Inspect Map** or an info button to open brief unit or terrain details. The current phase and latest battle event remain visible during play.
 
@@ -46,6 +46,6 @@ Runtime JSON is transcribed from the Markdown design documents for Slice 1. Upda
 
 ## Current milestone
 
-**M2 — Complete Slice 1: in progress.** The expanded battle engine and UI now support level-gated skills, items, Guard and Wait, end-of-owner-turn cooldowns and statuses, enemy AI, automatic stepwise phase changes, Death Countdown/revival, victory/defeat, rewards, level-ups, and IndexedDB save/restore. The older `battle.ts` remains as the M1 engine; the app now uses `slice-battle.ts`.
+**M2 — Complete Slice 1: complete (2026-12-13).** The expanded battle engine and UI support level-gated skills, items, Guard and Wait, end-of-owner-turn cooldowns and statuses, enemy AI, automatic stepwise phase changes, Death Countdown/revival, victory/defeat, rewards, level-ups, and IndexedDB save/restore. A full browser battle reached victory, and the saved rewards survived reload. Touch emulation verified unit selection, map movement, and undo at a landscape mobile viewport. The older `battle.ts` remains as the M1 engine; the app now uses `slice-battle.ts`.
 
-M2 still needs full end-to-end battle-outcome validation and final acceptance review. Statuses and combos without a Chapter 1 gameplay source are explicitly deferred. See the [M2 progress handoff](progress/2026-12-13-m2-combat-and-ui.md), [M1 handoff](progress/2026-12-13-m1-movement-attacks.md), and [M0 handoff](progress/2026-12-13-m0-static-map.md).
+Statuses and combos without a Chapter 1 gameplay source, full character dossiers, detailed terrain reference pages, and pinch-to-zoom remain deferred. Physical-device testing is recommended before a public mobile release. Next is **M3 — Slice 2**: charge spells, Spirit Pact, Seize and Survive objectives, and fog. See the [M2 completion handoff](progress/2026-12-13-m2-complete.md), [M2 implementation checkpoint](progress/2026-12-13-m2-combat-and-ui.md), [M1 handoff](progress/2026-12-13-m1-movement-attacks.md), and [M0 handoff](progress/2026-12-13-m0-static-map.md).

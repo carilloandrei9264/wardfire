@@ -1,5 +1,7 @@
 # M2 Progress — Combat and Battle UI
 
+> Historical implementation checkpoint. M2 acceptance is complete; see the [M2 completion handoff](./2026-12-13-m2-complete.md) for the final browser, persistence, and touch results.
+
 **Date:** 2026-12-13  
 **Status:** In progress  
 **Scope:** Vertical Slice Plan milestone M2

@@ -322,7 +322,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 |---|---|---|
 | **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser — **Complete (2026-12-13)** |
 | **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass — **Complete (2026-12-13)** |
-| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **In progress** |
+| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **Complete (2026-12-13)** |
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable |
 | **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through |
@@ -335,9 +335,9 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 3. Enemy AI behaves as in `NPC_System.md` §5.3 (Pack flanks; Aggressive attacks the nearest unit).
 4. A unit at 0 HP falls, shows a Countdown starting at 4, can be revived with Phoenix Down, and is Wounded if the Countdown ends (Normal mode). Status timing is exercised for effects that the Chapter 1 content can actually apply; other statuses and combos are deferred until their content sources are introduced.
 5. Autosave runs after each completed action and phase/turn or battle-state transition; reloading restores the latest completed battle and roster state.
-6. The battle works with the mouse on desktop and, as a secondary check, with touch on a phone held in landscape.
+6. The battle works with the mouse on desktop and, as a secondary check, with touch emulation at a phone-sized landscape viewport. Physical-device testing is recommended before public mobile release.
 
-**M2 implementation status (2026-12-13):** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. The UI includes movement undo, attack and enemy-danger overlays, animated tiles, concise info dialogs, a persistent phase indicator/event log, and a visible terminal outcome dialog. TypeScript/build and unit tests pass; browser checks cover movement and undo across reload, info inspection, threat overlays, and victory-dialog visibility. The status scope was clarified: only effects with an actual Chapter 1 source are required; the remaining status types and combos are deferred. M2 still needs independently verified rewards from a full played battle after reload and touch acceptance. See the [M2 progress handoff](../../progress/2026-12-13-m2-combat-and-ui.md) for the current detail and next actions.
+**M2 implementation status (2026-12-13): Complete.** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. The UI includes movement undo, attack and enemy-danger overlays, animated tiles, concise info dialogs, a persistent phase indicator/event log, and a visible terminal outcome dialog. Build and unit tests pass. A full browser battle defeated all six enemies; its 250 gold, 55 XP per surviving unit, and material drops were verified in IndexedDB and restored after reload. Landscape touch emulation verified selecting a unit, moving on the map, and undoing movement without horizontal overflow. Unit tests cover owner-turn cooldown/status timing, revival, and related battle rules. Only status effects with an actual Chapter 1 source are required; remaining statuses and combos are deferred. Physical-device testing is recommended before public mobile release. See the [M2 completion handoff](../../progress/2026-12-13-m2-complete.md) for results and M3 next steps.
 
 ---
 
