@@ -207,7 +207,7 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
   );
   const defense = Math.round(
     (5 + 1.2 * con) * classProfile.defenseModifier,
-  );
+  ) + (unit.equipmentDefenseBonus ?? 0);
   const magicRes = 4 + 0.8 * (int + fth);
   const movement = Math.max(3, classProfile.movement + raceProfile.movement);
   if (classProfile.pool !== "physical" && classProfile.pool !== "caster") {
@@ -231,15 +231,15 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
     }
     basicAttack = {
       weaponName: weapon.name,
-      offense: attack + weapon.weaponPower,
+      offense: attack + weapon.weaponPower + (unit.equipmentAttackBonus ?? 0),
       range: weapon.range,
     };
   }
 
   return {
     maxHp,
-    attack,
-    magic: 2 * int,
+    attack: attack + (unit.equipmentAttackBonus ?? 0),
+    magic: 2 * int + (unit.equipmentMagicBonus ?? 0),
     faithPower: 2 * fth,
     defense,
     magicRes,

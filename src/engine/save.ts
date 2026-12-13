@@ -1,8 +1,11 @@
 import type { SliceBattleState } from "./slice-battle";
+import type { GuildState } from "./guild";
 
 const DATABASE_NAME = "wardfire-slice1";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_NAME = "battle-saves";
+const GUILD_STORE_NAME = "guild-saves";
+const BATTLE_SCHEMA_VERSION = 1;
 
 function saveKeyForChapter(chapterId: string): string {
   return chapterId === "ch01" ? "chapter-1" : `chapter-${chapterId}`;
@@ -28,6 +31,9 @@ function openDatabase(): Promise<IDBDatabase> {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         database.createObjectStore(STORE_NAME, { keyPath: "key" });
+      }
+      if (!database.objectStoreNames.contains(GUILD_STORE_NAME)) {
+        database.createObjectStore(GUILD_STORE_NAME, { keyPath: "key" });
       }
     };
     request.onsuccess = () => {
@@ -72,7 +78,7 @@ export function parseSavedBattle(
   }
   const record = value as Partial<StoredBattle>;
   if (
-    record.schemaVersion !== DATABASE_VERSION ||
+    record.schemaVersion !== BATTLE_SCHEMA_VERSION ||
     record.key !== saveKeyForChapter(expectedChapterId) ||
     typeof record.savedAt !== "number" ||
     !isBattleState(record.state)
@@ -191,4 +197,44 @@ export async function deleteBattleSave(chapterId = "ch01"): Promise<void> {
       reject(transaction.error ?? new Error("Deleting the battle save was aborted."));
     };
   }).finally(() => database.close());
+}
+
+export async function saveGuild(state: GuildState): Promise<void> {
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(GUILD_STORE_NAME, "readwrite");
+    transaction.objectStore(GUILD_STORE_NAME).put({
+      key: "guild",
+      schemaVersion: 1,
+      savedAt: Date.now(),
+      state,
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Unable to save the guild."));
+  }).finally(() => database.close());
+}
+
+export async function loadGuild(): Promise<GuildState | null> {
+  const database = await openDatabase();
+  try {
+    return await new Promise<GuildState | null>((resolve, reject) => {
+      const transaction = database.transaction(GUILD_STORE_NAME, "readonly");
+      const request = transaction.objectStore(GUILD_STORE_NAME).get("guild");
+      request.onsuccess = () => {
+        const record = request.result as { key?: string; schemaVersion?: number; state?: unknown } | undefined;
+        if (!record) {
+          resolve(null);
+          return;
+        }
+        if (record.key !== "guild" || record.schemaVersion !== 1 || !record.state) {
+          reject(new Error("The guild save is invalid or uses an unsupported version."));
+          return;
+        }
+        resolve(record.state as GuildState);
+      };
+      request.onerror = () => reject(request.error ?? new Error("Unable to read the guild save."));
+    });
+  } finally {
+    database.close();
+  }
 }

@@ -32,6 +32,9 @@ export interface PlayerUnit {
   className: string;
   level: number;
   position: GridPosition;
+  equipmentAttackBonus?: number;
+  equipmentDefenseBonus?: number;
+  equipmentMagicBonus?: number;
 }
 
 export interface EnemyUnit {

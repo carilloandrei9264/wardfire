@@ -1,0 +1,215 @@
+export interface GuildUnit {
+  id: string;
+  name: string;
+  race: "human" | "elf" | "dwarf" | "beastkin";
+  classId: string;
+  className: string;
+  level: number;
+  subclass: string;
+  state: "idle" | "deployed" | "on-dispatch" | "wounded";
+  equipment: string[];
+}
+
+export interface GuildDispatch {
+  id: string;
+  name: string;
+  type: "gathering" | "training" | "trade";
+  unitIds: string[];
+  battlesRemaining: number;
+  reward: string;
+}
+
+export interface GuildState {
+  schemaVersion: 1;
+  gold: number;
+  reputation: number;
+  roster: GuildUnit[];
+  squadIds: string[];
+  inventory: Record<string, number>;
+  materials: Record<string, number>;
+  dispatches: GuildDispatch[];
+  completedBattles: number;
+}
+
+export interface GuildBattleRewards {
+  gold: number;
+  defeatedBoss?: boolean;
+  miniBoss?: boolean;
+  drops?: string[];
+}
+
+export interface EquipmentDefinition {
+  id: string;
+  name: string;
+  slot: "weapon" | "armor" | "accessory";
+  classIds: string[];
+  attackBonus: number;
+  defenseBonus: number;
+  magicBonus: number;
+  price: number;
+}
+
+export const EQUIPMENT: EquipmentDefinition[] = [
+  { id: "iron_sword", name: "Iron Sword", slot: "weapon", classIds: ["warrior", "swordsman", "lancer"], attackBonus: 4, defenseBonus: 0, magicBonus: 0, price: 200 },
+  { id: "oak_bow", name: "Oak Bow", slot: "weapon", classIds: ["archer", "hunter"], attackBonus: 3, defenseBonus: 0, magicBonus: 0, price: 200 },
+  { id: "healing_staff", name: "Healing Staff", slot: "weapon", classIds: ["priest"], attackBonus: 0, defenseBonus: 0, magicBonus: 4, price: 200 },
+  { id: "ember_staff", name: "Ember Staff", slot: "weapon", classIds: ["fire_mage"], attackBonus: 0, defenseBonus: 0, magicBonus: 5, price: 200 },
+];
+
+export function createGuildState(roster: GuildUnit[]): GuildState {
+  return {
+    schemaVersion: 1,
+    gold: 250,
+    reputation: 0,
+    roster: roster.map((unit) => ({ ...unit, state: "idle", equipment: [] })),
+    squadIds: roster.slice(0, 4).map((unit) => unit.id),
+    inventory: { potion: 3, phoenix_down: 1 },
+    materials: { iron_ore: 2, oak_timber: 2, field_herb: 2, clean_water: 2 },
+    dispatches: [],
+    completedBattles: 0,
+  };
+}
+
+export function getGuildRank(reputation: number): { rank: number; squadSize: number; dispatchSlots: number } {
+  if (reputation >= 2100) return { rank: 5, squadSize: 8, dispatchSlots: 5 };
+  if (reputation >= 1400) return { rank: 4, squadSize: 7, dispatchSlots: 5 };
+  if (reputation >= 800) return { rank: 3, squadSize: 6, dispatchSlots: 4 };
+  if (reputation >= 300) return { rank: 2, squadSize: 5, dispatchSlots: 3 };
+  return { rank: 1, squadSize: 4, dispatchSlots: 2 };
+}
+
+export function setSquadMember(state: GuildState, unitId: string): GuildState {
+  const unit = state.roster.find((candidate) => candidate.id === unitId);
+  if (!unit || unit.state === "on-dispatch" || unit.state === "wounded") return state;
+  const maxSize = getGuildRank(state.reputation).squadSize;
+  const selected = state.squadIds.includes(unitId);
+  if (selected && state.squadIds.length === 1) return state;
+  const squadIds = selected
+    ? state.squadIds.filter((id) => id !== unitId)
+    : state.squadIds.length < maxSize
+      ? [...state.squadIds, unitId]
+      : state.squadIds;
+  return { ...state, squadIds };
+}
+
+export function equipGuildItem(state: GuildState, unitId: string, equipmentId: string): GuildState {
+  const equipment = EQUIPMENT.find((item) => item.id === equipmentId);
+  if (!equipment) return state;
+  const roster = state.roster.map((unit) => {
+    if (unit.id !== unitId || !equipment.classIds.includes(unit.classId) || unit.state === "on-dispatch") {
+      return unit;
+    }
+    return {
+      ...unit,
+      equipment: [...unit.equipment.filter((id) => {
+        const oldItem = EQUIPMENT.find((candidate) => candidate.id === id);
+        return oldItem?.slot !== equipment.slot;
+      }), equipmentId],
+    };
+  });
+  return { ...state, roster };
+}
+
+export function buyGuildItem(state: GuildState, itemId: "potion" | "phoenix_down"): GuildState {
+  const price = itemId === "potion" ? 45 : 450;
+  if (state.gold < price) return state;
+  return {
+    ...state,
+    gold: state.gold - price,
+    inventory: { ...state.inventory, [itemId]: (state.inventory[itemId] ?? 0) + 1 },
+  };
+}
+
+export function sellGuildMaterial(state: GuildState, materialId: string, count = 1): GuildState {
+  const available = state.materials[materialId] ?? 0;
+  if (available < count) return state;
+  const value = count * (materialId.includes("ore") || materialId.includes("timber") ? 3 : 2);
+  return {
+    ...state,
+    gold: state.gold + value,
+    materials: { ...state.materials, [materialId]: available - count },
+  };
+}
+
+export function craftGuildPotion(state: GuildState): GuildState {
+  const herb = state.materials.field_herb ?? 0;
+  const water = state.materials.clean_water ?? 0;
+  if (state.gold < 5 || herb < 1 || water < 1) return state;
+  return {
+    ...state,
+    gold: state.gold - 5,
+    materials: { ...state.materials, field_herb: herb - 1, clean_water: water - 1 },
+    inventory: { ...state.inventory, potion: (state.inventory.potion ?? 0) + 1 },
+  };
+}
+
+export function startGuildDispatch(
+  state: GuildState,
+  unitIds: string[],
+  type: "mining" | "training" | "trade",
+): GuildState {
+  const rank = getGuildRank(state.reputation);
+  if (state.dispatches.length >= rank.dispatchSlots || unitIds.length < 1 || unitIds.length > 3) {
+    return state;
+  }
+  if (unitIds.some((id) => {
+    const unit = state.roster.find((candidate) => candidate.id === id);
+    return !unit || unit.state !== "idle" || state.squadIds.includes(id);
+  })) {
+    return state;
+  }
+  const duration = type === "training" ? 1 : type === "trade" ? 2 : 2;
+  const names = { mining: "Ore Prospect", training: "Combat Training", trade: "Forest Caravan" };
+  const reward = type === "mining" ? "3 iron ore" : type === "training" ? "+1 mastery point" : "gold";
+  const dispatch: GuildDispatch = {
+    id: `dispatch-${state.completedBattles}-${state.dispatches.length}`,
+    name: names[type],
+    type: type === "trade" ? "trade" : type === "training" ? "training" : "gathering",
+    unitIds,
+    battlesRemaining: duration,
+    reward,
+  };
+  return {
+    ...state,
+    dispatches: [...state.dispatches, dispatch],
+    roster: state.roster.map((unit) =>
+      unitIds.includes(unit.id) ? { ...unit, state: "on-dispatch" } : unit,
+    ),
+  };
+}
+
+export function completeGuildBattle(state: GuildState, rewards: GuildBattleRewards): GuildState {
+  let gold = state.gold + rewards.gold;
+  let reputation = state.reputation + 10;
+  if (rewards.miniBoss) reputation += 40;
+  if (rewards.defeatedBoss) reputation += 150;
+  const dispatches = state.dispatches
+    .map((dispatch) => ({ ...dispatch, battlesRemaining: dispatch.battlesRemaining - 1 }))
+    .filter((dispatch) => dispatch.battlesRemaining > 0);
+  const returnedIds = new Set(state.dispatches
+    .filter((dispatch) => dispatch.battlesRemaining === 1)
+    .flatMap((dispatch) => dispatch.unitIds));
+  let materials = { ...state.materials };
+  for (const dispatch of state.dispatches.filter((candidate) => candidate.battlesRemaining === 1)) {
+    if (dispatch.type === "gathering") {
+      materials = { ...materials, iron_ore: (materials.iron_ore ?? 0) + 3 };
+    } else if (dispatch.type === "trade") {
+      gold += 125;
+    }
+  }
+  for (const drop of rewards.drops ?? []) {
+    const materialId = drop.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    materials = { ...materials, [materialId]: (materials[materialId] ?? 0) + 1 };
+  }
+  return {
+    ...state,
+    gold,
+    reputation,
+    materials,
+    completedBattles: state.completedBattles + 1,
+    dispatches,
+    roster: state.roster.map((unit) =>
+      returnedIds.has(unit.id) ? { ...unit, state: "idle" } : unit,
+    ),
+  };
+}
