@@ -1,6 +1,6 @@
 # Wardfire
 
-Wardfire is a solo, turn-based tactical RPG. The browser prototype now supports Chapter 1 unit selection, movement, and basic weapon attacks with forecasts and damage resolution. Enemy turns are still idle; this is an in-progress vertical slice, not a complete battle.
+Wardfire is a solo, turn-based tactical RPG. The Chapter 1 browser prototype now includes player and enemy turns, movement, weapon attacks, skills, items, statuses, rewards, and IndexedDB autosaves. M2 is in progress; see the current limitations and next steps below.
 
 ## Run and verify
 
@@ -44,6 +44,6 @@ Runtime JSON is transcribed from the Markdown design documents for Slice 1. Upda
 
 ## Current milestone
 
-**M1 — Movement and basic attacks: complete.** The current build supports selecting units, terrain-aware movement, forecasts, basic weapon attacks for the Warrior and Archer, and HP/defeat updates. Mages and the Priest can move but cannot make basic attacks in this milestone. Enemy turns are explicitly idle; skills, enemy AI, rewards, and saves are not implemented yet.
+**M2 — Complete Slice 1: in progress.** The expanded battle engine and UI now support level-gated skills, items, Guard and Wait, end-of-owner-turn cooldowns and statuses, enemy AI, Death Countdown/revival, victory/defeat, rewards, level-ups, and IndexedDB save/restore. The older `battle.ts` remains as the M1 engine; the app now uses `slice-battle.ts`.
 
-See the [M1 handoff](progress/2026-12-13-m1-movement-attacks.md) for what changed, validation, limitations, and next steps. The [M0 handoff](progress/2026-12-13-m0-static-map.md) records the initial map milestone.
+M2 still needs full end-to-end battle-outcome validation and final acceptance review. Statuses and combos without a Chapter 1 gameplay source are explicitly deferred. See the [M2 progress handoff](progress/2026-12-13-m2-combat-and-ui.md), [M1 handoff](progress/2026-12-13-m1-movement-attacks.md), and [M0 handoff](progress/2026-12-13-m0-static-map.md).

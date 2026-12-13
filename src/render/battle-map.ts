@@ -5,7 +5,7 @@ import type {
   TerrainCode,
   GridPosition,
 } from "../engine/map";
-import type { BattleEnemy, BattlePlayer } from "../engine/battle";
+import type { SliceEnemy, SlicePlayer } from "../engine/slice-battle";
 import {
   getCameraOffset,
   SOURCE_TILE_SIZE,
@@ -51,10 +51,11 @@ interface PointerDrag {
 }
 
 export interface BattleMapScene {
-  playerUnits: readonly BattlePlayer[];
-  enemies: readonly BattleEnemy[];
+  playerUnits: readonly SlicePlayer[];
+  enemies: readonly SliceEnemy[];
   selectedUnitId: string | null;
   selectedTargetId: string | null;
+  selectedTargetPosition: GridPosition | null;
   movementTiles: readonly GridPosition[];
   attackTiles: readonly GridPosition[];
 }
@@ -77,6 +78,7 @@ export class BattleMapView {
     enemies: [],
     selectedUnitId: null,
     selectedTargetId: null,
+    selectedTargetPosition: null,
     movementTiles: [],
     attackTiles: [],
   };
@@ -365,11 +367,8 @@ export class BattleMapView {
       }
     }
     if (this.scene.selectedTargetId) {
-      const target = this.scene.enemies.find(
-        (enemy) => enemy.id === this.scene.selectedTargetId,
-      );
-      if (target) {
-        drawOverlay(target.position, this.assets.overlays.selected);
+      if (this.scene.selectedTargetPosition) {
+        drawOverlay(this.scene.selectedTargetPosition, this.assets.overlays.selected);
       }
     }
   }
@@ -396,11 +395,15 @@ export class BattleMapView {
       return;
     }
     for (const unit of this.scene.playerUnits) {
-      if (unit.hp <= 0) {
+      if (unit.defeated) {
         continue;
       }
       const left = offsetX + unit.position.x * tileSize;
       const top = offsetY + unit.position.y * tileSize;
+      if (unit.hp <= 0) {
+        this.drawFallenMarker(left, top, tileSize, unit.fallCountdown ?? 0);
+        continue;
+      }
       const color = PLAYER_COLORS[unit.race];
       const sprite = this.assets.playerSprites[unit.race];
 
@@ -439,6 +442,33 @@ export class BattleMapView {
         "#71d4a0",
       );
     }
+  }
+
+  private drawFallenMarker(
+    left: number,
+    top: number,
+    tileSize: number,
+    countdown: number,
+  ): void {
+    const centerX = left + tileSize / 2;
+    const centerY = top + tileSize / 2;
+    this.context.fillStyle = "rgba(30, 18, 19, 0.9)";
+    this.context.beginPath();
+    this.context.arc(centerX, centerY, tileSize * 0.34, 0, Math.PI * 2);
+    this.context.fill();
+    this.context.strokeStyle = "#e08a75";
+    this.context.lineWidth = Math.max(2, this.camera.zoom);
+    this.context.beginPath();
+    this.context.moveTo(centerX - tileSize * 0.16, centerY - tileSize * 0.16);
+    this.context.lineTo(centerX + tileSize * 0.16, centerY + tileSize * 0.16);
+    this.context.moveTo(centerX + tileSize * 0.16, centerY - tileSize * 0.16);
+    this.context.lineTo(centerX - tileSize * 0.16, centerY + tileSize * 0.16);
+    this.context.stroke();
+    this.context.fillStyle = "#fff2df";
+    this.context.font = `700 ${Math.max(9, tileSize * 0.25)}px system-ui, sans-serif`;
+    this.context.textAlign = "center";
+    this.context.textBaseline = "bottom";
+    this.context.fillText(String(countdown), centerX, top + tileSize * 0.18);
   }
 
   private drawEnemies(offsetX: number, offsetY: number, tileSize: number): void {

@@ -1,0 +1,233 @@
+{
+  "resources": {
+    "physical": { "maxStm": 120, "maxMp": 40, "stmRegen": 18, "mpRegen": 2 },
+    "caster": { "maxStm": 50, "maxMp": 130, "stmRegen": 8, "mpRegen": 8 }
+  },
+  "playerSkills": {
+    "war_cry": {
+      "name": "War Cry",
+      "classId": "warrior",
+      "unlockLevel": 1,
+      "kind": "buff",
+      "cost": { "stm": 18 },
+      "cooldown": 4,
+      "target": "self",
+      "range": { "min": 0, "max": 0 },
+      "duration": 3,
+      "modifiers": { "attackPercent": 20 },
+      "tauntRadius": 2
+    },
+    "heavy_cleave": {
+      "name": "Heavy Cleave",
+      "classId": "warrior",
+      "unlockLevel": 2,
+      "kind": "damage",
+      "cost": { "stm": 28 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 150,
+      "scaling": "attack"
+    },
+    "shield_slam": {
+      "name": "Shield Slam",
+      "classId": "warrior",
+      "unlockLevel": 5,
+      "kind": "damage",
+      "cost": { "stm": 28 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 90,
+      "scaling": "attack",
+      "status": { "type": "stun", "chance": 50, "duration": 1 }
+    },
+    "hunters_mark": {
+      "name": "Hunter's Mark",
+      "classId": "archer",
+      "unlockLevel": 1,
+      "kind": "mark",
+      "cost": { "stm": 18 },
+      "cooldown": 4,
+      "target": "enemy",
+      "range": { "min": 1, "max": 5 },
+      "duration": 3,
+      "damagePercent": 20
+    },
+    "deadeye": {
+      "name": "Deadeye",
+      "classId": "archer",
+      "unlockLevel": 2,
+      "kind": "damage",
+      "cost": { "stm": 28 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 2, "max": 5 },
+      "power": 140,
+      "scaling": "attack",
+      "accuracyBonus": 25
+    },
+    "arrow_volley": {
+      "name": "Arrow Volley",
+      "classId": "archer",
+      "unlockLevel": 5,
+      "kind": "damage",
+      "cost": { "stm": 28 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 2, "max": 5 },
+      "power": 90,
+      "scaling": "attack",
+      "shape": "cross"
+    },
+    "cinder_bolt": {
+      "name": "Cinder Bolt",
+      "classId": "fire_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 12 },
+      "cooldown": 0,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 110,
+      "scaling": "magic",
+      "element": "fire",
+      "status": { "type": "burn", "chance": 30, "duration": 3 }
+    },
+    "fireball": {
+      "name": "Fireball",
+      "classId": "fire_mage",
+      "unlockLevel": 2,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "fire",
+      "shape": "radius",
+      "radius": 1,
+      "status": { "type": "burn", "chance": 20, "duration": 3 }
+    },
+    "pyroclasm": {
+      "name": "Pyroclasm",
+      "classId": "fire_mage",
+      "unlockLevel": 5,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 110,
+      "scaling": "magic",
+      "element": "fire",
+      "shape": "line",
+      "debuff": { "stat": "defensePercent", "amount": -15, "duration": 2 }
+    },
+    "mend": {
+      "name": "Mend",
+      "classId": "priest",
+      "unlockLevel": 1,
+      "kind": "heal",
+      "cost": { "mp": 12 },
+      "cooldown": 1,
+      "target": "ally",
+      "range": { "min": 0, "max": 3 },
+      "healPercent": 25
+    },
+    "radiant_smite": {
+      "name": "Radiant Smite",
+      "classId": "priest",
+      "unlockLevel": 2,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "faith",
+      "element": "holy"
+    },
+    "ward_of_faith": {
+      "name": "Ward of Faith",
+      "classId": "priest",
+      "unlockLevel": 5,
+      "kind": "buff",
+      "cost": { "mp": 20 },
+      "cooldown": 3,
+      "target": "ally",
+      "range": { "min": 0, "max": 3 },
+      "duration": 2,
+      "modifiers": { "defensePercent": 20, "magicResPercent": 20 }
+    }
+  },
+  "enemyAbilities": {
+    "bite": {
+      "name": "Bite",
+      "power": 100,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0
+    },
+    "pounce": {
+      "name": "Pounce",
+      "power": 120,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 1,
+      "leapRange": 3
+    },
+    "gore": {
+      "name": "Gore",
+      "power": 110,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0
+    },
+    "charge": {
+      "name": "Charge",
+      "power": 110,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 2,
+      "bonusPerTile": 20,
+      "maxBonusTiles": 3
+    },
+    "splash": {
+      "name": "Splash",
+      "power": 80,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0
+    }
+  },
+  "enemyLoadouts": {
+    "wolf": ["bite", "pounce"],
+    "boar": ["gore", "charge"],
+    "slime": ["splash"]
+  },
+  "statuses": {
+    "burn": { "name": "Burn", "duration": 3, "damagePercent": 5 },
+    "poison": { "name": "Poison", "duration": 4, "damagePercent": 4 },
+    "bleed": { "name": "Bleed", "duration": 4, "damagePercent": 4, "maxStacks": 6 },
+    "wet": { "name": "Wet", "duration": 3 },
+    "stun": { "name": "Stun", "duration": 1, "hardDisable": true }
+  },
+  "items": {
+    "potion": {
+      "name": "Potion",
+      "target": "ally",
+      "range": { "min": 0, "max": 1 },
+      "healPercent": 35
+    },
+    "phoenix_down": {
+      "name": "Phoenix Down",
+      "target": "fallen",
+      "range": { "min": 0, "max": 1 },
+      "revivePercent": 40
+    }
+  },
+  "startingInventory": { "potion": 3, "phoenix_down": 1 },
+  "drops": {
+    "Forest Wolf": { "chance": 60, "materials": ["Beast Fang", "Rawhide", "Raw Meat"] },
+    "Wild Boar": { "chance": 60, "materials": ["Beast Bone", "Raw Meat", "Rawhide"] },
+    "Green Slime": { "chance": 60, "materials": ["Slime Gel", "Mana Crystal Dust"] }
+  },
+  "rewards": { "gold": 250, "xpBase": 50, "xpPerEnemyLevel": 5 }
+}

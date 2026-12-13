@@ -1,4 +1,5 @@
 import combatData from "../data/combat.json";
+import sliceOneData from "../data/slice1.json";
 import type {
   ChapterMap,
   EnemyUnit,
@@ -8,7 +9,8 @@ import type {
 } from "./map";
 
 type AttributeTier = "H" | "M" | "L";
-type AttributeName = "str" | "dex" | "spd" | "con";
+type AttributeName = "str" | "dex" | "spd" | "con" | "int" | "fth";
+type ResourcePool = "physical" | "caster";
 
 interface NumericRange {
   min: number;
@@ -21,6 +23,7 @@ interface ClassProfile {
   defenseModifier: number;
   movement: number;
   weapon?: string;
+  pool: string;
 }
 
 interface RaceProfile {
@@ -37,7 +40,9 @@ interface WeaponProfile {
 
 interface EnemyRoleProfile {
   hp: number;
+  offense: number;
   defense: number;
+  magicRes: number;
   evasion: number;
   speed: number;
   movement: number;
@@ -51,9 +56,12 @@ interface CombatData {
   weapons: Record<string, WeaponProfile>;
   standardEnemy: {
     hp: { base: number; perLevel: number };
+    offense: { base: number; perLevel: number };
     defense: { base: number; perLevel: number };
+    magicRes: { base: number; perLevel: number };
     speed: { base: number; perLevel: number };
     accuracy: number;
+    critRate: number;
   };
   enemyRoles: Record<string, EnemyRoleProfile>;
   terrain: Record<
@@ -67,6 +75,7 @@ interface CombatData {
 }
 
 const combatConfig: CombatData = combatData;
+const resourceConfig = sliceOneData.resources;
 
 export interface PlayerAttackProfile {
   weaponName: string;
@@ -77,18 +86,32 @@ export interface PlayerAttackProfile {
 export interface PlayerCombatStats {
   maxHp: number;
   attack: number;
+  magic: number;
+  faithPower: number;
   defense: number;
+  magicRes: number;
+  statusResistance: number;
   accuracy: number;
   critRate: number;
   evasion: number;
   speed: number;
   movement: number;
+  resourcePool: ResourcePool;
+  maxStm: number;
+  maxMp: number;
+  stmRegen: number;
+  mpRegen: number;
   basicAttack: PlayerAttackProfile | null;
 }
 
 export interface EnemyCombatStats {
   maxHp: number;
+  offense: number;
   defense: number;
+  magicRes: number;
+  statusResistance: number;
+  accuracy: number;
+  critRate: number;
   evasion: number;
   speed: number;
   movement: number;
@@ -129,6 +152,16 @@ export function getTerrainMovementCost(code: string): number | null {
   return getTerrainProfile(code).movementCost;
 }
 
+export function getCombatTerrainBonuses(
+  code: string,
+): { defenseBonus: number; evasionBonus: number } {
+  const terrain = getTerrainProfile(code);
+  return {
+    defenseBonus: terrain.defenseBonus,
+    evasionBonus: terrain.evasionBonus,
+  };
+}
+
 export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
   const classProfile = combatConfig.classes[unit.classId];
   if (!classProfile) {
@@ -159,13 +192,28 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
     unit.level,
     raceProfile.attributes.con,
   );
+  const int = getAttributeValue(
+    classProfile.attributes.int,
+    unit.level,
+    raceProfile.attributes.int,
+  );
+  const fth = getAttributeValue(
+    classProfile.attributes.fth,
+    unit.level,
+    raceProfile.attributes.fth,
+  );
   const maxHp = Math.round(
     (30 + 4 * con + 6 * unit.level) * classProfile.hpModifier,
   );
   const defense = Math.round(
     (5 + 1.2 * con) * classProfile.defenseModifier,
   );
+  const magicRes = 4 + 0.8 * (int + fth);
   const movement = Math.max(3, classProfile.movement + raceProfile.movement);
+  if (classProfile.pool !== "physical" && classProfile.pool !== "caster") {
+    throw new Error(`Unknown resource pool "${classProfile.pool}".`);
+  }
+  const resources = resourceConfig[classProfile.pool];
 
   let basicAttack: PlayerAttackProfile | null = null;
   let attack = 0;
@@ -191,12 +239,21 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
   return {
     maxHp,
     attack,
+    magic: 2 * int,
+    faithPower: 2 * fth,
     defense,
+    magicRes,
+    statusResistance: magicRes * 0.4,
     accuracy: 80 + 0.4 * dex,
     critRate: Math.min(75, 2 + 0.2 * dex),
     evasion: 0.4 * spd,
     speed: spd,
     movement,
+    resourcePool: classProfile.pool,
+    maxStm: resources.maxStm,
+    maxMp: resources.maxMp,
+    stmRegen: resources.stmRegen,
+    mpRegen: resources.mpRegen,
     basicAttack,
   };
 }
@@ -218,10 +275,21 @@ export function deriveEnemyCombatStats(
   const baseSpeed =
     combatConfig.standardEnemy.speed.base +
     combatConfig.standardEnemy.speed.perLevel * level;
+  const baseOffense =
+    combatConfig.standardEnemy.offense.base +
+    combatConfig.standardEnemy.offense.perLevel * level;
+  const baseMagicRes =
+    combatConfig.standardEnemy.magicRes.base +
+    combatConfig.standardEnemy.magicRes.perLevel * level;
 
   return {
     maxHp: Math.round(baseHp * role.hp),
+    offense: baseOffense * role.offense,
     defense: baseDefense * role.defense,
+    magicRes: baseMagicRes * role.magicRes,
+    statusResistance: baseMagicRes * role.magicRes * 0.4,
+    accuracy: combatConfig.standardEnemy.accuracy,
+    critRate: combatConfig.standardEnemy.critRate,
     evasion: role.evasion,
     speed: baseSpeed * role.speed,
     movement: role.movement,

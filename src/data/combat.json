@@ -7,47 +7,51 @@
   "races": {
     "human": {
       "movement": 0,
-      "attributes": { "str": 0, "dex": 0, "spd": 0, "con": 0 }
+      "attributes": { "str": 0, "dex": 0, "spd": 0, "con": 0, "int": 0, "fth": 0 }
     },
     "elf": {
       "movement": 0,
-      "attributes": { "str": -2, "dex": 2, "spd": 0, "con": -3 }
+      "attributes": { "str": -2, "dex": 2, "spd": 0, "con": -3, "int": 3, "fth": 0 }
     },
     "dwarf": {
       "movement": -1,
-      "attributes": { "str": 2, "dex": -2, "spd": -3, "con": 3 }
+      "attributes": { "str": 2, "dex": -2, "spd": -3, "con": 3, "int": 0, "fth": 0 }
     },
     "beastkin": {
       "movement": 1,
-      "attributes": { "str": 0, "dex": 2, "spd": 3, "con": 0 }
+      "attributes": { "str": 0, "dex": 2, "spd": 3, "con": 0, "int": -3, "fth": -2 }
     }
   },
   "classes": {
     "warrior": {
-      "attributes": { "str": "H", "dex": "M", "spd": "L", "con": "H" },
+      "attributes": { "str": "H", "dex": "M", "spd": "L", "con": "H", "int": "L", "fth": "L" },
       "hpModifier": 1.1,
       "defenseModifier": 1.1,
       "movement": 4,
-      "weapon": "greatsword"
+      "weapon": "greatsword",
+      "pool": "physical"
     },
     "archer": {
-      "attributes": { "str": "M", "dex": "H", "spd": "M", "con": "M" },
+      "attributes": { "str": "M", "dex": "H", "spd": "M", "con": "M", "int": "L", "fth": "L" },
       "hpModifier": 0.9,
       "defenseModifier": 0.9,
       "movement": 5,
-      "weapon": "bow"
+      "weapon": "bow",
+      "pool": "physical"
     },
     "priest": {
-      "attributes": { "str": "L", "dex": "L", "spd": "M", "con": "M" },
+      "attributes": { "str": "L", "dex": "L", "spd": "M", "con": "M", "int": "M", "fth": "H" },
       "hpModifier": 0.95,
       "defenseModifier": 0.85,
-      "movement": 4
+      "movement": 4,
+      "pool": "caster"
     },
     "fire_mage": {
-      "attributes": { "str": "L", "dex": "M", "spd": "M", "con": "M" },
+      "attributes": { "str": "L", "dex": "M", "spd": "M", "con": "M", "int": "H", "fth": "L" },
       "hpModifier": 0.85,
       "defenseModifier": 0.75,
-      "movement": 4
+      "movement": 4,
+      "pool": "caster"
     }
   },
   "weapons": {
@@ -66,14 +70,19 @@
   },
   "standardEnemy": {
     "hp": { "base": 50, "perLevel": 8.5 },
+    "offense": { "base": 24, "perLevel": 2.8 },
     "defense": { "base": 19.5, "perLevel": 1.5 },
+    "magicRes": { "base": 16.6, "perLevel": 1.4 },
     "speed": { "base": 5.4, "perLevel": 0.6 },
-    "accuracy": 90
+    "accuracy": 90,
+    "critRate": 5
   },
   "enemyRoles": {
     "Skirmisher": {
       "hp": 0.9,
+      "offense": 1,
       "defense": 0.8,
+      "magicRes": 0.9,
       "evasion": 15,
       "speed": 1.25,
       "movement": 5,
@@ -81,7 +90,9 @@
     },
     "Brute": {
       "hp": 1.2,
+      "offense": 1.1,
       "defense": 1.1,
+      "magicRes": 0.8,
       "evasion": 5,
       "speed": 0.85,
       "movement": 4,
@@ -89,7 +100,9 @@
     },
     "Swarm": {
       "hp": 0.5,
+      "offense": 0.8,
       "defense": 0.6,
+      "magicRes": 0.6,
       "evasion": 15,
       "speed": 1.1,
       "movement": 5,

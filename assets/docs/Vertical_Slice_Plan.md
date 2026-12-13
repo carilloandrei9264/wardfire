@@ -123,7 +123,7 @@ A player can play **one complete, fun battle** (Chapter 1, **A Quiet Road**) fro
 | **Actions** | Move, Attack, Skill, Item (Potion), Guard, Wait |
 | **Rules** | Hit, crit, damage pipeline, follow-ups, flank and rear, Guard, STM and MP regeneration, cooldowns, status timing, Death Countdown (fall, revive with Phoenix Down, Defeated), Wounded flag |
 | **Skills** | Each class's Signature plus 2 Basics, using real costs and cooldowns from `Skill_Values.md` |
-| **Statuses** | Poison, Burn, Bleed, Wet, and Stun (enough to test timing and combos) |
+| **Statuses** | Exercise the status effects actually granted by Chapter 1 skills, enemies, and terrain. Burn is available in the current level-gated loadouts; statuses and combos without a Chapter 1 source are deferred. |
 | **AI** | Aggressive and Pack (`NPC_System.md` §5.3) |
 | **UI** | Grid, tokens, overlays, action menu, forecast panel, unit info, turn banner, victory and defeat screens |
 | **Rewards** | XP, gold, drops shown on the victory screen. Level-up applies stats from `Stat_System.md` |
@@ -139,6 +139,7 @@ A player can play **one complete, fun battle** (Chapter 1, **A Quiet Road**) fro
 | Promotion, Elemental / Light / Dark paths | Slice 4 |
 | Boss fight (Elder Treant) | Slice 4 |
 | Route splits, world map, story scenes | Slice 5 |
+| Status types and elemental/status combos with no source in the Chapter 1 loadouts or map | A later slice that adds the relevant skills, enemies, or terrain |
 | Audio, animations beyond simple tweens | Later |
 
 ---
@@ -176,8 +177,9 @@ data/ (JSON)  →  engine/ (pure TypeScript)  →  render/ (Canvas)  +  ui/ (HTM
 /src
   /data       ch01.json  combat.json
   /engine     map.ts (data validation), combat.ts, movement.ts, battle.ts
+              slice-battle.ts (M2 battle rules), save.ts (IndexedDB persistence)
               map.test.ts, combat.test.ts, movement.test.ts, battle.test.ts
-              actions.ts, rules.ts, statuses.ts, ai.ts (planned)
+              slice-battle.test.ts, save.test.ts
   /render     assets.ts  battle-map.ts  camera.ts  camera.test.ts
   app.ts  main.ts  styles.css
   /save       storage.ts  migrate.ts (planned)
@@ -320,7 +322,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 |---|---|---|
 | **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser — **Complete (2026-12-13)** |
 | **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass — **Complete (2026-12-13)** |
-| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **Next** |
+| **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **In progress** |
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable |
 | **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through |
@@ -331,9 +333,11 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 1. A fresh game starts Chapter 1 with the four named units at the correct levels and stats from `Stat_System.md`.
 2. Every damage number shown matches the formulas in `Battle_System.md` §7.2.
 3. Enemy AI behaves as in `NPC_System.md` §5.3 (Pack flanks; Aggressive attacks the nearest unit).
-4. A unit at 0 HP falls, shows a Countdown starting at 4, can be revived with Phoenix Down, and is Wounded if the Countdown ends (Normal mode).
+4. A unit at 0 HP falls, shows a Countdown starting at 4, can be revived with Phoenix Down, and is Wounded if the Countdown ends (Normal mode). Status timing is exercised for effects that the Chapter 1 content can actually apply; other statuses and combos are deferred until their content sources are introduced.
 5. Autosave runs after each completed action and phase/turn or battle-state transition; reloading restores the latest completed battle and roster state.
 6. The battle works with the mouse on desktop and, as a secondary check, with touch on a phone held in landscape.
+
+**M2 implementation status (2026-12-13):** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. TypeScript/build and unit tests pass; desktop browser smoke checks cover activation, a self-targeted skill, movement, enemy-phase advancement, and save restoration. The status scope was clarified: only effects with an actual Chapter 1 source are required; the remaining status types and combos are deferred. M2 is not yet marked complete because end-to-end battle outcome and mobile acceptance checks remain. See the [M2 progress handoff](../../progress/2026-12-13-m2-combat-and-ui.md) for the current detail and next actions.
 
 ---
 
