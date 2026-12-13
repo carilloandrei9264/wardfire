@@ -302,10 +302,10 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 
 ### 6.2 Controls
 
-- **Desktop:** click a unit, click a blue tile to move, click an action, click a target. Right-click or Esc cancels. Keyboard shortcuts for End Phase, Next Unit, and Cancel.
-- **Mobile (landscape):** tap to select, tap to move, tap again to confirm. A side or bottom sheet shows the action menu and forecast. Pinch to zoom, drag to pan.
+- **Desktop:** select a ready unit to show blue movement tiles and red attack targets. Click a blue tile to move; click an in-range enemy to review its forecast, then confirm. Undo a move before taking the unit's main action. Use **Enemy Threat** to show enemy attack danger tiles. Right-click a map tile or enable **Inspect Map** and click to inspect a unit or terrain; info buttons open unit details.
+- **Mobile (landscape):** tap the same controls. Use the on-screen zoom buttons and drag to pan; pinch-to-zoom is not implemented yet.
 - **Forecast first:** the player always sees the result of an action before confirming it.
-- **Undo move** before the main action is taken (not after).
+- The phase banner identifies Player Phase and Enemy Phase; enemy actions animate one at a time. A recent-event log stays visible and can be expanded.
 
 ### 6.3 Information rules
 
@@ -337,7 +337,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 5. Autosave runs after each completed action and phase/turn or battle-state transition; reloading restores the latest completed battle and roster state.
 6. The battle works with the mouse on desktop and, as a secondary check, with touch on a phone held in landscape.
 
-**M2 implementation status (2026-12-13):** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. TypeScript/build and unit tests pass; desktop browser smoke checks cover activation, a self-targeted skill, movement, enemy-phase advancement, and save restoration. The status scope was clarified: only effects with an actual Chapter 1 source are required; the remaining status types and combos are deferred. M2 is not yet marked complete because end-to-end battle outcome and mobile acceptance checks remain. See the [M2 progress handoff](../../progress/2026-12-13-m2-combat-and-ui.md) for the current detail and next actions.
+**M2 implementation status (2026-12-13):** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. The UI includes movement undo, attack and enemy-danger overlays, animated tiles, concise info dialogs, a persistent phase indicator/event log, and a visible terminal outcome dialog. TypeScript/build and unit tests pass; browser checks cover movement and undo across reload, info inspection, threat overlays, and victory-dialog visibility. The status scope was clarified: only effects with an actual Chapter 1 source are required; the remaining status types and combos are deferred. M2 still needs independently verified rewards from a full played battle after reload and touch acceptance. See the [M2 progress handoff](../../progress/2026-12-13-m2-combat-and-ui.md) for the current detail and next actions.
 
 ---
 
@@ -347,6 +347,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 |---|---|
 | Whether to revisit the Canvas renderer or add a UI framework after Slice 1 | **[OPEN]** |
 | Icon style: hand-drawn SVG, a free icon pack, or emoji | **[OPEN]** |
+| Full character dossiers and detailed terrain reference pages beyond the concise M2 inspect dialogs | **[DEFERRED: later UI/content milestone]** |
 | PWA and offline play | **[OPEN]** |
 | Native wrapper for phones | **[OPEN]** |
 | Audio plan | **[OPEN]** |

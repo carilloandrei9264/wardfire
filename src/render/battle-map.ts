@@ -58,6 +58,7 @@ export interface BattleMapScene {
   selectedTargetPosition: GridPosition | null;
   movementTiles: readonly GridPosition[];
   attackTiles: readonly GridPosition[];
+  threatTiles: readonly GridPosition[];
 }
 
 export class BattleMapView {
@@ -66,13 +67,18 @@ export class BattleMapView {
   private readonly canvas: HTMLCanvasElement;
   private readonly map: ChapterMap;
   private readonly onTileClick: (position: GridPosition) => void;
+  private readonly onTileInspect: (position: GridPosition) => void;
   private readonly onZoomChange: (zoom: ZoomLevel) => void;
+  private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private assets: MapAssets | null = null;
   private camera: CameraState = { zoom: 3, panX: 0, panY: 0 };
+  private userAdjustedCamera = false;
   private viewportWidth = 0;
   private viewportHeight = 0;
   private pixelRatio = 1;
   private drag: PointerDrag | null = null;
+  private overlayAnimationFrame: number | null = null;
+  private overlayPulse = 0;
   private scene: BattleMapScene = {
     playerUnits: [],
     enemies: [],
@@ -81,12 +87,14 @@ export class BattleMapView {
     selectedTargetPosition: null,
     movementTiles: [],
     attackTiles: [],
+    threatTiles: [],
   };
 
   constructor(
     canvas: HTMLCanvasElement,
     map: ChapterMap,
     onTileClick: (position: GridPosition) => void,
+    onTileInspect: (position: GridPosition) => void,
     onZoomChange: (zoom: ZoomLevel) => void,
   ) {
     const context = canvas.getContext("2d");
@@ -98,6 +106,7 @@ export class BattleMapView {
     this.context = context;
     this.map = map;
     this.onTileClick = onTileClick;
+    this.onTileInspect = onTileInspect;
     this.onZoomChange = onZoomChange;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement ?? canvas);
@@ -112,6 +121,7 @@ export class BattleMapView {
   setScene(scene: BattleMapScene): void {
     this.scene = scene;
     this.draw();
+    this.updateOverlayAnimation();
   }
 
   zoom(direction: -1 | 1, point?: { x: number; y: number }): void {
@@ -123,8 +133,8 @@ export class BattleMapView {
   }
 
   resetCamera(): void {
-    this.camera = { zoom: 3, panX: 0, panY: 0 };
-    this.onZoomChange(this.camera.zoom);
+    this.userAdjustedCamera = false;
+    this.fitCameraToViewport();
     this.draw();
   }
 
@@ -165,6 +175,7 @@ export class BattleMapView {
       this.camera.panY += event.clientY - this.drag.y;
       this.drag.x = event.clientX;
       this.drag.y = event.clientY;
+      this.userAdjustedCamera = true;
       this.draw();
     });
 
@@ -188,6 +199,18 @@ export class BattleMapView {
     this.canvas.addEventListener("pointercancel", (event) => {
       if (this.drag?.pointerId === event.pointerId) {
         this.drag = null;
+      }
+    });
+
+    this.canvas.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const bounds = this.canvas.getBoundingClientRect();
+      const position = this.getPositionAtPoint({
+        x: event.clientX - bounds.left,
+        y: event.clientY - bounds.top,
+      });
+      if (position) {
+        this.onTileInspect(position);
       }
     });
 
@@ -223,6 +246,7 @@ export class BattleMapView {
       } else {
         return;
       }
+      this.userAdjustedCamera = true;
       event.preventDefault();
       this.draw();
     });
@@ -239,10 +263,33 @@ export class BattleMapView {
     this.canvas.width = Math.round(bounds.width * this.pixelRatio);
     this.canvas.height = Math.round(bounds.height * this.pixelRatio);
     this.context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+    if (!this.userAdjustedCamera) {
+      this.fitCameraToViewport();
+    }
     this.draw();
   }
 
+  private fitCameraToViewport(): void {
+    const levels: readonly ZoomLevel[] = [1, 2, 3, 4, 5];
+    const widthFit = this.viewportWidth / (this.map.width * SOURCE_TILE_SIZE);
+    const heightFit = this.viewportHeight / (this.map.height * SOURCE_TILE_SIZE);
+    const zoomIndex = Math.max(
+      0,
+      Math.min(levels.length - 1, Math.round(Math.min(widthFit, heightFit)) - 1),
+    );
+    const zoom = levels[zoomIndex] ?? 3;
+    const mapPixelWidth = this.map.width * SOURCE_TILE_SIZE * zoom;
+    const mapPixelHeight = this.map.height * SOURCE_TILE_SIZE * zoom;
+    this.camera = {
+      zoom,
+      panX: Math.min(0, (this.viewportWidth - mapPixelWidth) / 2),
+      panY: Math.min(0, (this.viewportHeight - mapPixelHeight) / 2),
+    };
+    this.onZoomChange(zoom);
+  }
+
   private setZoom(zoom: ZoomLevel, point: { x: number; y: number }): void {
+    this.userAdjustedCamera = true;
     this.camera = zoomAtPoint(
       this.camera,
       zoom,
@@ -338,6 +385,35 @@ export class BattleMapView {
     this.drawEnemies(offset.x, offset.y, tileSize);
   }
 
+  private updateOverlayAnimation(): void {
+    const hasOverlays =
+      this.scene.movementTiles.length > 0 ||
+      this.scene.attackTiles.length > 0 ||
+      this.scene.threatTiles.length > 0;
+    if (hasOverlays && !this.reduceMotion && this.overlayAnimationFrame === null) {
+      this.overlayAnimationFrame = window.requestAnimationFrame(this.animateOverlays);
+    } else if (!hasOverlays && this.overlayAnimationFrame !== null) {
+      window.cancelAnimationFrame(this.overlayAnimationFrame);
+      this.overlayAnimationFrame = null;
+      this.overlayPulse = 0;
+      this.draw();
+    }
+  }
+
+  private animateOverlays = (time: number): void => {
+    this.overlayAnimationFrame = null;
+    if (
+      this.scene.movementTiles.length === 0 &&
+      this.scene.attackTiles.length === 0 &&
+      this.scene.threatTiles.length === 0
+    ) {
+      return;
+    }
+    this.overlayPulse = 0.65 + Math.sin(time / 420) * 0.2;
+    this.draw();
+    this.overlayAnimationFrame = window.requestAnimationFrame(this.animateOverlays);
+  };
+
   private drawOverlays(offsetX: number, offsetY: number, tileSize: number): void {
     if (!this.assets) {
       return;
@@ -352,12 +428,28 @@ export class BattleMapView {
       );
     };
 
+    this.context.save();
+    this.context.globalAlpha = 0.18 + this.overlayPulse * 0.16;
+    this.context.fillStyle = "#ef6157";
+    this.context.strokeStyle = "#ff8775";
+    this.context.lineWidth = Math.max(2, this.camera.zoom);
+    for (const tile of this.scene.threatTiles) {
+      const left = offsetX + tile.x * tileSize;
+      const top = offsetY + tile.y * tileSize;
+      this.context.fillRect(left, top, tileSize, tileSize);
+      this.context.strokeRect(left + 1, top + 1, tileSize - 2, tileSize - 2);
+    }
+    this.context.restore();
+
+    this.context.save();
+    this.context.globalAlpha = 0.72 + this.overlayPulse * 0.2;
     for (const tile of this.scene.movementTiles) {
       drawOverlay(tile, this.assets.overlays.movement);
     }
     for (const tile of this.scene.attackTiles) {
       drawOverlay(tile, this.assets.overlays.attack);
     }
+    this.context.restore();
     if (this.scene.selectedUnitId) {
       const selectedUnit = this.scene.playerUnits.find(
         (unit) => unit.id === this.scene.selectedUnitId,

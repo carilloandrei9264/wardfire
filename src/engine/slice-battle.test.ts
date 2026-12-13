@@ -6,10 +6,18 @@ import {
   basicAttack,
   createSliceBattleState,
   endPlayerPhase,
+  getEnemyTurnOrder,
+  getEnemyThreatTiles,
+  getReachablePlayerTiles,
   getPlayerSkills,
   guardPlayer,
+  movePlayer,
+  prepareEnemyPhase,
+  resolveEnemyTurn,
+  undoPlayerMovement,
   usePlayerItem,
   usePlayerSkill,
+  waitPlayer,
   type RandomSource,
   type SliceBattleState,
 } from "./slice-battle";
@@ -165,6 +173,62 @@ describe("Chapter 1 complete battle rules", () => {
     );
     const followingRound = endPlayerPhase(next, chapterOne, missRolls);
     expect(followingRound.log.some((entry) => entry.includes("uses"))).toBe(true);
+  });
+
+  it("exposes enemy turns as separate movement and action steps", () => {
+    const playerPhase = createSliceBattleState(chapterOne);
+    const enemyPhase = prepareEnemyPhase(playerPhase, chapterOne, missRolls);
+    expect(enemyPhase.phase).toBe("enemy");
+
+    const firstEnemyId = getEnemyTurnOrder(enemyPhase)[0];
+    if (!firstEnemyId) {
+      throw new Error("The Chapter 1 test map is missing active enemies.");
+    }
+    const resolution = resolveEnemyTurn(
+      enemyPhase,
+      chapterOne,
+      firstEnemyId,
+      missRolls,
+    );
+    expect(resolution.movementPath.length).toBeGreaterThan(0);
+    expect(resolution.movementState.enemies.find((enemy) => enemy.id === firstEnemyId)?.position)
+      .toEqual(resolution.movementPath.at(-1));
+    expect(resolution.state.phase).toBe("enemy");
+  });
+
+  it("shows enemy threat tiles and excludes impassable terrain", () => {
+    const state = createSliceBattleState(chapterOne);
+    const threatTiles = getEnemyThreatTiles(state, chapterOne);
+    expect(threatTiles).toContainEqual({ x: 8, y: 4 });
+    expect(threatTiles).not.toContainEqual({ x: 0, y: 4 });
+    expect(getEnemyThreatTiles(
+      prepareEnemyPhase(state, chapterOne, missRolls),
+      chapterOne,
+    )).toEqual([]);
+  });
+
+  it("allows undoing movement before the unit takes its main action", () => {
+    const state = createSliceBattleState(chapterOne);
+    const bran = state.players.find((player) => player.id === "bran");
+    const destination = getReachablePlayerTiles(state, chapterOne, "bran")[0];
+    if (!bran || !destination) {
+      throw new Error("The Chapter 1 test map is missing Bran's reachable tiles.");
+    }
+
+    const moved = movePlayer(state, chapterOne, "bran", destination.position);
+    const undone = undoPlayerMovement(moved.state, "bran");
+
+    expect(undone.players.find((player) => player.id === "bran")).toMatchObject({
+      position: bran.position,
+      facing: bran.facing,
+      hasMoved: false,
+      turnStarted: true,
+    });
+    expect(undone.log[0]).toContain("reversed their movement");
+    const finished = waitPlayer(undone, chapterOne, "bran").state;
+    expect(() => undoPlayerMovement(finished, "bran")).toThrow(
+      /can no longer be undone/,
+    );
   });
 
   it("charges STM for basic attacks and follow-ups", () => {

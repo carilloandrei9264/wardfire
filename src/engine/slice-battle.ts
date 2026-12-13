@@ -257,6 +257,7 @@ export interface SlicePlayer extends PlayerUnit, PlayerCombatStats, BattleUnitSt
   mp: number;
   experience: number;
   skills: string[];
+  movementUndo: { position: GridPosition; facing: Facing } | null;
 }
 
 export interface SliceEnemy extends EnemyUnit, EnemyCombatStats, BattleUnitState {
@@ -296,6 +297,12 @@ export interface ActionReport {
   damage?: number;
   hit?: boolean;
   critical?: boolean;
+}
+
+export interface EnemyTurnResolution {
+  state: SliceBattleState;
+  movementState: SliceBattleState;
+  movementPath: GridPosition[];
 }
 
 const nativeRandom: RandomSource = { next: () => Math.random() };
@@ -425,6 +432,7 @@ export function createSliceBattleState(map: ChapterMap): SliceBattleState {
       experience: 0,
       skills: getUnlockedSkills(unit),
       facing: initialFacing(unit.position, map.enemies),
+      movementUndo: null,
     };
   });
   const enemies: SliceEnemy[] = map.enemies.map((enemy) => {
@@ -1222,6 +1230,7 @@ function resetPlayerPhase(state: SliceBattleState): SliceBattleState {
       turnStarted: false,
       mainActionBlocked: false,
       cooldownUsedThisTurn: [],
+      movementUndo: null,
     })),
     enemies: state.enemies.map((unit) => ({
       ...unit,
@@ -1382,6 +1391,64 @@ function getEnemyReachableTiles(
   );
 }
 
+export function getEnemyThreatTiles(
+  state: SliceBattleState,
+  map: ChapterMap,
+): GridPosition[] {
+  if (state.phase !== "player") {
+    return [];
+  }
+  const threatened = new Map<string, GridPosition>();
+  for (const enemy of state.enemies.filter((candidate) => isAlive(candidate))) {
+    const abilities = enemy.abilities
+      .map((id) => {
+        const ability = data.enemyAbilities[id];
+        if (!ability) {
+          throw new Error(`Enemy ability "${id}" has no runtime definition.`);
+        }
+        return { id, ability };
+      })
+      .filter(({ id }) => (enemy.cooldowns[id] ?? 0) === 0);
+    if (abilities.length === 0) {
+      continue;
+    }
+
+    const reachable = getEnemyReachableTiles(state, map, enemy);
+    const attackOrigins = [enemy.position, ...reachable.map((tile) => tile.position)];
+    for (let y = 0; y < map.height; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        const terrain = map.grid[y]?.[x];
+        if (
+          !terrain ||
+          terrain === "#" ||
+          state.enemies.some(
+            (blocker) =>
+              isAlive(blocker) &&
+              blocker.position.x === x &&
+              blocker.position.y === y,
+          )
+        ) {
+          continue;
+        }
+        const position = { x, y };
+        const canBeAttacked = attackOrigins.some((origin) =>
+          abilities.some(({ ability }) => {
+            const distance = manhattanDistance(origin, position);
+            return (
+              (distance >= ability.range.min && distance <= ability.range.max) ||
+              (ability.leapRange !== undefined && distance <= ability.leapRange)
+            );
+          }),
+        );
+        if (canBeAttacked) {
+          threatened.set(`${x},${y}`, position);
+        }
+      }
+    }
+  }
+  return [...threatened.values()];
+}
+
 function chooseEnemyDestination(
   map: ChapterMap,
   enemy: SliceEnemy,
@@ -1416,12 +1483,12 @@ function moveEnemy(
   map: ChapterMap,
   enemyId: string,
   target: SlicePlayer,
-): { state: SliceBattleState; movedTiles: number } {
+): { state: SliceBattleState; movedTiles: number; path: GridPosition[] } {
   const enemy = getEnemy(state, enemyId);
   const reachable = getEnemyReachableTiles(state, map, enemy);
   const destination = chooseEnemyDestination(map, enemy, target, reachable);
   if (!destination) {
-    return { state, movedTiles: 0 };
+    return { state, movedTiles: 0, path: [] };
   }
   const previous = enemy.position;
   const last = destination.path[destination.path.length - 1];
@@ -1439,7 +1506,11 @@ function moveEnemy(
     hasMoved: true,
   });
   next = triggerBleed(next, "enemy", enemyId);
-  return { state: next, movedTiles: destination.path.length };
+  return {
+    state: next,
+    movedTiles: destination.path.length,
+    path: destination.path,
+  };
 }
 
 function selectEnemyAbility(
@@ -1478,15 +1549,18 @@ function executeEnemyTurn(
   map: ChapterMap,
   enemyId: string,
   random: RandomSource,
-): SliceBattleState {
+): EnemyTurnResolution {
   let state = startEnemyActivation(initialState, enemyId);
+  let movementPath: GridPosition[] = [];
   let enemy = getEnemy(state, enemyId);
   if (!isAlive(enemy) || enemy.mainActionBlocked) {
-    return tickUnitEnd(state, "enemy", enemyId);
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState: state, movementPath };
   }
   let target = chooseEnemyTarget(state, enemy);
   if (!target) {
-    return tickUnitEnd(state, "enemy", enemyId);
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState: state, movementPath };
   }
 
   const currentDistance = manhattanDistance(enemy.position, target.position);
@@ -1500,16 +1574,20 @@ function executeEnemyTurn(
     const movement = moveEnemy(state, map, enemyId, target);
     state = movement.state;
     movedTiles = movement.movedTiles;
+    movementPath = movement.path;
     enemy = getEnemy(state, enemyId);
     target = chooseEnemyTarget(state, enemy) ?? target;
   }
+  const movementState = state;
   if (!isAlive(enemy) || !isAlive(target)) {
-    return tickUnitEnd(state, "enemy", enemyId);
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState, movementPath };
   }
 
   const ability = selectEnemyAbility(enemy, target);
   if (!ability) {
-    return tickUnitEnd(state, "enemy", enemyId);
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState, movementPath };
   }
   const abilityCostState: SliceEnemy = {
     ...enemy,
@@ -1543,7 +1621,11 @@ function executeEnemyTurn(
     : `${enemy.name} uses ${ability.ability.name} on ${target.name} and misses.`;
   state = addLog(state, message);
   state = tickUnitEnd(state, "enemy", enemyId);
-  return determineDefeat(state);
+  return {
+    state: determineDefeat(state),
+    movementState,
+    movementPath,
+  };
 }
 
 function finishPlayerPhase(
@@ -1560,7 +1642,11 @@ function finishPlayerPhase(
     const activated = getPlayer(state, current.id);
     if (!activated.turnEnded) {
       state = tickUnitEnd(
-        storeCombatant(state, { ...activated, turnEnded: true }),
+        storeCombatant(state, {
+          ...activated,
+          turnEnded: true,
+          movementUndo: null,
+        }),
         "player",
         current.id,
       );
@@ -1594,11 +1680,10 @@ function decrementFallCountdowns(state: SliceBattleState): SliceBattleState {
   return next;
 }
 
-export function endPlayerPhase(
+export function prepareEnemyPhase(
   state: SliceBattleState,
   map: ChapterMap,
   random: RandomSource = nativeRandom,
-  onChange?: (state: SliceBattleState) => void,
 ): SliceBattleState {
   if (state.phase !== "player") {
     throw new Error("The Player Phase has already ended.");
@@ -1607,43 +1692,78 @@ export function endPlayerPhase(
   if (next.phase !== "defeat") {
     next = resolveOutcome(next, random);
   }
-  onChange?.(next);
-  if (next.phase === "victory") {
-    return next;
+  if (next.phase === "enemy") {
+    next = addLog(next, `Enemy Phase ${state.turn} begins.`);
   }
-  if (next.phase === "defeat") {
-    return next;
+  return next;
+}
+
+export function getEnemyTurnOrder(state: SliceBattleState): string[] {
+  if (state.phase !== "enemy") {
+    return [];
   }
-  next = addLog(next, `Enemy Phase ${state.turn} begins.`);
-  onChange?.(next);
-  const order = [...next.enemies]
+  return [...state.enemies]
     .filter((enemy) => isAlive(enemy))
     .sort(
       (first, second) =>
         second.speed - first.speed ||
         first.position.y - second.position.y ||
         first.position.x - second.position.x,
-    );
-  for (const enemy of order) {
-    if (next.phase === "defeat" || next.phase === "victory") {
-      break;
-    }
-    const current = getEnemy(next, enemy.id);
-    if (!isAlive(current)) {
-      continue;
-    }
-    next = executeEnemyTurn(next, map, current.id, random);
-    next = resolveOutcome(next, random);
-    onChange?.(next);
+    )
+    .map((enemy) => enemy.id);
+}
+
+export function resolveEnemyTurn(
+  state: SliceBattleState,
+  map: ChapterMap,
+  enemyId: string,
+  random: RandomSource = nativeRandom,
+): EnemyTurnResolution {
+  if (state.phase !== "enemy") {
+    throw new Error("Enemy actions are only allowed during the Enemy Phase.");
   }
-  if (next.phase !== "victory") {
-    next = decrementFallCountdowns(next);
-    next = determineDefeat(next);
-    onChange?.(next);
+  const enemy = getEnemy(state, enemyId);
+  if (!isAlive(enemy)) {
+    return { state, movementState: state, movementPath: [] };
   }
+  const resolution = executeEnemyTurn(state, map, enemyId, random);
+  return {
+    ...resolution,
+    state: resolveOutcome(resolution.state, random),
+  };
+}
+
+export function finishEnemyPhase(state: SliceBattleState): SliceBattleState {
+  if (state.phase !== "enemy") {
+    return state;
+  }
+  let next = decrementFallCountdowns(state);
+  next = determineDefeat(next);
   if (next.phase !== "defeat" && next.phase !== "victory") {
     next = resetPlayerPhase(next);
     next = addLog(next, `Player Phase ${next.turn} begins.`);
+  }
+  return next;
+}
+
+export function endPlayerPhase(
+  state: SliceBattleState,
+  map: ChapterMap,
+  random: RandomSource = nativeRandom,
+  onChange?: (state: SliceBattleState) => void,
+): SliceBattleState {
+  let next = prepareEnemyPhase(state, map, random);
+  onChange?.(next);
+  for (const enemyId of getEnemyTurnOrder(next)) {
+    if (next.phase !== "enemy") {
+      break;
+    }
+    next = resolveEnemyTurn(next, map, enemyId, random).state;
+    onChange?.(next);
+  }
+  if (next.phase === "enemy") {
+    next = finishEnemyPhase(next);
+    onChange?.(next);
   }
   return next;
 }
@@ -1667,6 +1787,7 @@ function finishPlayerAction(
     ...unit,
     hasActed: true,
     turnEnded: true,
+    movementUndo: null,
   });
   next = triggerBleed(next, "player", unitId);
   next = tickUnitEnd(next, "player", unitId);
@@ -1846,6 +1967,7 @@ export function movePlayer(
     position: destination,
     facing: facingToward(beforeLast, last),
     hasMoved: true,
+    movementUndo: { position: unit.position, facing: unit.facing },
   };
   next = storeCombatant(next, updated);
   next = triggerBleed(next, "player", unitId);
@@ -1854,6 +1976,43 @@ export function movePlayer(
     ? `${unit.name} moved ${reachable.cost} movement.`
     : `${unit.name} fell while moving.`;
   return { state: addLog(next, message), message };
+}
+
+export function undoPlayerMovement(
+  state: SliceBattleState,
+  unitId: string,
+): SliceBattleState {
+  if (state.phase !== "player") {
+    throw new Error("Player movement can only be undone during the Player Phase.");
+  }
+  const unit = getPlayer(state, unitId);
+  const origin = unit.movementUndo;
+  if (!origin || !unit.hasMoved || unit.hasActed || unit.turnEnded) {
+    throw new Error(`${unit.name}'s movement can no longer be undone.`);
+  }
+  const occupied = [
+    ...state.players.filter(
+      (player) =>
+        player.id !== unitId &&
+        (isAlive(player) || isFallen(player)),
+    ),
+    ...state.enemies.filter((enemy) => isAlive(enemy)),
+  ].some(
+    (combatant) =>
+      combatant.position.x === origin.position.x &&
+      combatant.position.y === origin.position.y,
+  );
+  if (occupied) {
+    throw new Error("Another unit now occupies the original tile.");
+  }
+  const next = storeCombatant(state, {
+    ...unit,
+    position: origin.position,
+    facing: origin.facing,
+    hasMoved: false,
+    movementUndo: null,
+  });
+  return addLog(next, `${unit.name} reversed their movement.`);
 }
 
 export function setPlayerFacing(

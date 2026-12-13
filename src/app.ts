@@ -1,10 +1,16 @@
 import chapterOneData from "./data/ch01.json";
-import { parseChapterMap, type GridPosition } from "./engine/map";
+import {
+  getCombatTerrainBonuses,
+  getTerrainMovementCost,
+} from "./engine/combat";
+import { parseChapterMap, type GridPosition, type TerrainCode } from "./engine/map";
 import {
   activatePlayerUnit,
   basicAttack,
   createSliceBattleState,
-  endPlayerPhase,
+  finishEnemyPhase,
+  getEnemyTurnOrder,
+  getEnemyThreatTiles,
   getBattleInventory,
   getPlayerAttackTargets,
   getPlayerItemTargets,
@@ -15,9 +21,12 @@ import {
   movePlayer,
   previewPlayerAttack,
   previewPlayerSkill,
+  prepareEnemyPhase,
+  resolveEnemyTurn,
   setPlayerFacing,
   usePlayerItem,
   usePlayerSkill,
+  undoPlayerMovement,
   waitPlayer,
   type ActionReport,
   type SliceBattleState,
@@ -36,6 +45,24 @@ import type { ZoomLevel } from "./render/camera";
 type InteractionMode = "inspect" | "move" | "attack" | "skill" | "item";
 
 const chapterOne = parseChapterMap(chapterOneData);
+const PLAYER_MOVE_STEP_MS = 140;
+const PLAYER_ACTION_DELAY_MS = 300;
+const PHASE_START_DELAY_MS = 500;
+const ENEMY_MOVE_STEP_MS = 220;
+const ENEMY_ACTION_DELAY_MS = 400;
+
+const TERRAIN_NAMES: Record<TerrainCode, string> = {
+  ".": "Plain",
+  F: "Forest",
+  R: "Rough",
+  f: "Fort",
+  "#": "Wall",
+  P: "Deployment",
+};
+
+function isTerrainCode(value: string): value is TerrainCode {
+  return Object.hasOwn(TERRAIN_NAMES, value);
+}
 
 export function mountApp(root: HTMLElement): void {
   root.innerHTML = `
@@ -56,11 +83,12 @@ export function mountApp(root: HTMLElement): void {
         <div>
           <p class="eyebrow">WHISPERING FOREST</p>
           <h2>First steps on the road</h2>
+          <p class="phase-help">The Enemy Phase starts automatically after every active ally finishes.</p>
         </div>
         <div class="turn-controls">
-          <span data-turn-label class="turn-label">TURN 1 · PLAYER PHASE</span>
+          <span data-turn-label class="turn-label turn-label--player">TURN 1 · PLAYER PHASE</span>
           <button type="button" class="phase-button" data-action="end-phase">
-            End Player Phase
+            End Phase Early
           </button>
         </div>
       </section>
@@ -77,10 +105,9 @@ export function mountApp(root: HTMLElement): void {
           <ul class="unit-list" data-unit-list></ul>
           <section class="unit-detail" data-unit-detail aria-live="polite"></section>
           <div class="action-menu" data-action-menu>
-            <button type="button" data-action="move" disabled>Move</button>
-            <button type="button" data-action="attack" disabled>Basic Attack</button>
             <button type="button" data-action="guard" disabled>Guard</button>
-            <button type="button" data-action="wait" disabled>Wait</button>
+            <button type="button" data-action="wait" disabled>Wait / Finish Unit</button>
+            <button type="button" data-action="undo-movement" disabled>Undo Move</button>
             <button type="button" data-action="cancel" disabled>Cancel Targeting</button>
           </div>
           <section class="battle-message" data-battle-message role="status" aria-live="polite">
@@ -97,9 +124,13 @@ export function mountApp(root: HTMLElement): void {
             </div>
             <div class="camera-controls" aria-label="Map camera controls">
               <button type="button" data-camera="out" aria-label="Zoom out">−</button>
-              <span data-zoom-level aria-live="polite">3×</span>
+              <span data-zoom-level aria-live="polite">4×</span>
               <button type="button" data-camera="in" aria-label="Zoom in">+</button>
               <button type="button" data-camera="reset" aria-label="Reset map view">Reset</button>
+            </div>
+            <div class="map-tools" aria-label="Map inspection tools">
+              <button type="button" data-action="enemy-threat" aria-pressed="false">Enemy Threat</button>
+              <button type="button" data-action="inspect-map" aria-pressed="false">Inspect Map</button>
             </div>
           </div>
           <div class="canvas-viewport">
@@ -113,7 +144,7 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
-            <span>Click to select <b>·</b> Drag to pan <b>·</b> Wheel to zoom</span>
+            <span>Click to act <b>·</b> Right-click to inspect <b>·</b> Drag / wheel to pan / zoom</span>
           </div>
         </section>
 
@@ -144,15 +175,23 @@ export function mountApp(root: HTMLElement): void {
 
       <section class="battle-log-panel" aria-label="Battle log">
         <div>
-          <p class="eyebrow">FIELD REPORT</p>
+          <p class="eyebrow">BATTLE LOG</p>
           <p class="battle-log-note" data-save-status role="status" aria-live="polite">
             Autosave initializing…
           </p>
         </div>
-        <ol data-battle-log aria-live="polite"></ol>
+        <div class="battle-log-content">
+          <p class="battle-log-latest" data-battle-log-latest aria-live="polite"></p>
+          <button type="button" data-action="toggle-log" aria-expanded="false">Show history</button>
+          <ol data-battle-log aria-live="polite" hidden></ol>
+        </div>
       </section>
 
-      <section data-outcome></section>
+      <dialog class="outcome-dialog" data-outcome-dialog aria-labelledby="outcome-title"></dialog>
+      <dialog class="info-dialog" data-info-dialog aria-labelledby="info-dialog-title">
+        <button type="button" class="info-dialog__close" data-action="close-info" aria-label="Close details">×</button>
+        <div data-info-content></div>
+      </dialog>
       <footer class="page-footer">
         <span>WARDFIRE · THE FIRST BATTLE PROTOTYPE</span>
         <span>SLICE 1 · PROVISIONAL BALANCE</span>
@@ -172,6 +211,7 @@ export function mountApp(root: HTMLElement): void {
   const mapStatus = requireElement<HTMLElement>("[data-map-status]");
   const zoomLevel = requireElement<HTMLElement>("[data-zoom-level]");
   const turnLabel = requireElement<HTMLElement>("[data-turn-label]");
+  const phaseHelp = requireElement<HTMLElement>(".phase-help");
   const unitList = requireElement<HTMLElement>("[data-unit-list]");
   const unitDetail = requireElement<HTMLElement>("[data-unit-detail]");
   const battleMessage = requireElement<HTMLElement>("[data-battle-message]");
@@ -180,8 +220,12 @@ export function mountApp(root: HTMLElement): void {
   const forecastPanel = requireElement<HTMLElement>("[data-forecast]");
   const inventoryPanel = requireElement<HTMLElement>("[data-inventory]");
   const battleLog = requireElement<HTMLOListElement>("[data-battle-log]");
+  const latestLogEntry = requireElement<HTMLElement>("[data-battle-log-latest]");
   const saveStatus = requireElement<HTMLElement>("[data-save-status]");
-  const outcomePanel = requireElement<HTMLElement>("[data-outcome]");
+  const outcomeDialog = requireElement<HTMLDialogElement>("[data-outcome-dialog]");
+  const infoDialog = requireElement<HTMLDialogElement>("[data-info-dialog]");
+  const infoContent = requireElement<HTMLElement>("[data-info-content]");
+  outcomeDialog.addEventListener("cancel", (event) => event.preventDefault());
   const phaseButton = requireElement<HTMLButtonElement>('[data-action="end-phase"]');
 
   let state = createSliceBattleState(chapterOne);
@@ -190,15 +234,20 @@ export function mountApp(root: HTMLElement): void {
   let selectedSkillId: string | null = null;
   let selectedItemId: string | null = null;
   let mode: InteractionMode = "inspect";
-  let message = "Select a unit to inspect its status and orders.";
+  let message = "Select a unit. Blue tiles show movement; red enemies are attack targets.";
   let resolvingPhase = false;
+  let interactionLocked = false;
   let retreated = false;
+  let enemyThreatVisible = false;
+  let inspectionMode = false;
+  let battleLogExpanded = false;
   let saveQueue = Promise.resolve();
 
   const view = new BattleMapView(
     canvas,
     chapterOne,
     handleTileClick,
+    inspectTileAtPosition,
     (zoom: ZoomLevel) => {
       zoomLevel.textContent = `${zoom}×`;
     },
@@ -217,6 +266,94 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
+  function openInfoDialog(
+    title: string,
+    summary: string,
+    facts: { label: string; value: string }[],
+  ): void {
+    infoContent.innerHTML = `
+      <p class="eyebrow">FIELD NOTES</p>
+      <h2 id="info-dialog-title">${escapeHtml(title)}</h2>
+      <p class="info-dialog__summary">${escapeHtml(summary)}</p>
+      <dl>${facts.map(({ label, value }) => `
+        <div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>
+      `).join("")}</dl>
+      <p class="info-dialog__note">Full character and terrain reference pages are planned for a later milestone.</p>
+    `;
+    if (!infoDialog.open) {
+      infoDialog.showModal();
+    }
+  }
+
+  function showPlayerInfo(player: SlicePlayer): void {
+    openInfoDialog(
+      player.name,
+      `Level ${player.level} ${player.race} ${player.classId.replaceAll("_", " ")}.`,
+      [
+        { label: "HP", value: `${player.hp}/${player.maxHp}` },
+        { label: "STM / MP", value: `${player.stm}/${player.maxStm} · ${player.mp}/${player.maxMp}` },
+        { label: "Movement", value: String(player.movement) },
+        { label: "ATK / MAG / DEF", value: `${player.attack} / ${player.magic} / ${player.defense}` },
+        { label: "Facing", value: player.facing },
+        { label: "Statuses", value: player.statuses.map((status) => status.type).join(", ") || "None" },
+        { label: "Skills", value: getPlayerSkills(state, player.id).map(({ skill }) => skill.name).join(", ") },
+      ],
+    );
+  }
+
+  function showEnemyInfo(enemy: SliceEnemy): void {
+    openInfoDialog(
+      enemy.name,
+      `Level ${state.level} ${enemy.role.toLowerCase()} · ${enemy.ai} behavior.`,
+      [
+        { label: "HP", value: `${enemy.hp}/${enemy.maxHp}` },
+        { label: "ATK / DEF", value: `${enemy.offense} / ${enemy.defense}` },
+        { label: "Movement / range", value: `${enemy.movement} / ${enemy.range.min}–${enemy.range.max}` },
+        { label: "Abilities", value: enemy.abilities.join(", ") },
+        { label: "Statuses", value: enemy.statuses.map((status) => status.type).join(", ") || "None" },
+      ],
+    );
+  }
+
+  function showTerrainInfo(position: GridPosition): void {
+    const code = chapterOne.grid[position.y]?.[position.x];
+    if (!code || !isTerrainCode(code)) {
+      throw new Error(`No terrain data exists at ${position.x},${position.y}.`);
+    }
+    const bonuses = getCombatTerrainBonuses(code);
+    const movementCost = getTerrainMovementCost(code);
+    openInfoDialog(
+      TERRAIN_NAMES[code],
+      `Terrain at map coordinate ${position.x}, ${position.y}.`,
+      [
+        { label: "Movement cost", value: movementCost === null ? "Impassable" : String(movementCost) },
+        { label: "Defense bonus", value: `${bonuses.defenseBonus}%` },
+        { label: "Evasion bonus", value: `${bonuses.evasionBonus}%` },
+      ],
+    );
+  }
+
+  function inspectTileAtPosition(position: GridPosition): void {
+    if (resolvingPhase || interactionLocked) {
+      return;
+    }
+    const player = state.players.find(
+      (unit) => !unit.defeated && samePosition(unit.position, position),
+    );
+    if (player) {
+      showPlayerInfo(player);
+      return;
+    }
+    const enemy = state.enemies.find(
+      (unit) => samePosition(unit.position, position),
+    );
+    if (enemy) {
+      showEnemyInfo(enemy);
+      return;
+    }
+    showTerrainInfo(position);
+  }
+
   function samePosition(first: GridPosition, second: GridPosition): boolean {
     return first.x === second.x && first.y === second.y;
   }
@@ -228,7 +365,24 @@ export function mountApp(root: HTMLElement): void {
       !unit.defeated &&
       unit.fallCountdown === null &&
       !unit.turnEnded &&
-      !unit.mainActionBlocked
+      !unit.mainActionBlocked &&
+      !interactionLocked &&
+      !resolvingPhase
+    );
+  }
+
+  function delay(milliseconds: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+  }
+
+  function canAutoEndPlayerPhase(): boolean {
+    const activePlayers = state.players.filter(
+      (player) => player.hp > 0 && !player.defeated && player.fallCountdown === null,
+    );
+    return (
+      state.phase === "player" &&
+      activePlayers.length > 0 &&
+      activePlayers.every((player) => player.turnEnded)
     );
   }
 
@@ -266,12 +420,39 @@ export function mountApp(root: HTMLElement): void {
       });
   }
 
-  function commit(report: ActionReport): void {
+  async function commit(
+    report: ActionReport,
+    movement?: { unitId: string; path: GridPosition[] },
+  ): Promise<void> {
+    interactionLocked = true;
+    mode = "inspect";
+    message = movement ? "Moving unit…" : "Resolving action…";
+    if (movement?.path.length) {
+      for (const position of movement.path) {
+        state = {
+          ...report.state,
+          players: report.state.players.map((player) =>
+            player.id === movement.unitId ? { ...player, position } : player,
+          ),
+        };
+        render();
+        await delay(PLAYER_MOVE_STEP_MS);
+      }
+    } else {
+      render();
+      await delay(PLAYER_ACTION_DELAY_MS);
+    }
     state = report.state;
-    message = report.message;
+    message = movement
+      ? `${report.message} Choose a red enemy to attack, use an ability, Guard, or Wait to finish this unit.`
+      : report.message;
     resetTargeting();
+    interactionLocked = false;
     render();
     queueSave(state);
+    if (canAutoEndPlayerPhase()) {
+      await resolveEnemyPhase();
+    }
   }
 
   function commitState(next: SliceBattleState, nextMessage: string): void {
@@ -295,25 +476,39 @@ export function mountApp(root: HTMLElement): void {
     selectedTargetId = null;
     selectedSkillId = null;
     selectedItemId = null;
-    mode = "inspect";
     if (state.phase === "player" && !player.turnStarted && player.hp > 0 && !player.defeated) {
       try {
         const report = activatePlayerUnit(state, chapterOne, unitId);
         state = report.state;
-        message = report.message;
+        mode = getReachablePlayerTiles(state, chapterOne, unitId).length
+          ? "move"
+          : "inspect";
+        message = mode === "move"
+          ? `${player.name} selected. Blue tiles are reachable; red enemies can be attacked now. Select a blue tile or a red enemy.`
+          : `${player.name} selected. Red enemies are in attack range.`;
         render();
         queueSave(state);
+        if (canAutoEndPlayerPhase()) {
+          void resolveEnemyPhase();
+        }
         return;
       } catch (error: unknown) {
         reportError(error);
         return;
       }
     }
+    mode = state.phase === "player" &&
+      isPlayerReady(player) &&
+      getReachablePlayerTiles(state, chapterOne, unitId).length > 0
+      ? "move"
+      : "inspect";
     message = player.fallCountdown !== null
       ? `${player.name} is fallen. Revive them before their countdown expires.`
       : player.turnEnded
         ? `${player.name} has finished this turn.`
-        : `${player.name} is selected. Choose an action or inspect a target.`;
+        : mode === "move"
+          ? `${player.name} selected. Blue tiles are reachable; red enemies can be attacked now. Select a blue tile or a red enemy.`
+          : `${player.name} selected. Red enemies are in attack range.`;
     render();
   }
 
@@ -338,7 +533,7 @@ export function mountApp(root: HTMLElement): void {
     if (!unit) {
       return [];
     }
-    if (mode === "attack") {
+    if (mode === "attack" || mode === "inspect" || mode === "move") {
       return getPlayerAttackTargets(state, unit.id).map((target) => target.position);
     }
     if (mode === "skill" && selectedSkillId) {
@@ -360,14 +555,32 @@ export function mountApp(root: HTMLElement): void {
   function render(): void {
     const unit = selectedPlayer();
     const canAct = !!unit && isPlayerReady(unit) && !resolvingPhase && !retreated;
-    const reachable = unit ? getReachablePlayerTiles(state, chapterOne, unit.id) : [];
     const target = getSelectedTarget();
 
-    turnLabel.textContent = state.phase === "player" || state.phase === "enemy"
-      ? `TURN ${state.turn} · ${state.phase.toUpperCase()} PHASE`
+    const activePlayers = state.players.filter(
+      (player) => player.hp > 0 && !player.defeated && player.fallCountdown === null,
+    );
+    const completedPlayers = activePlayers.filter((player) => player.turnEnded).length;
+    turnLabel.textContent = state.phase === "player"
+      ? `TURN ${state.turn} · PLAYER PHASE · ${completedPlayers}/${activePlayers.length} DONE`
+      : state.phase === "enemy"
+        ? `TURN ${state.turn} · ENEMY PHASE`
       : `BATTLE · ${state.phase.toUpperCase()}`;
-    phaseButton.disabled = state.phase !== "player" || resolvingPhase || retreated;
-    phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Player Phase";
+    turnLabel.className = `turn-label turn-label--${state.phase}`;
+    phaseHelp.textContent = state.phase === "player"
+      ? "PLAYER PHASE · Select, move, and act with your allies."
+      : state.phase === "enemy"
+        ? "ENEMY PHASE · Watch each hostile act in sequence."
+        : state.phase === "victory"
+          ? "BATTLE COMPLETE · Rewards are ready."
+          : "BATTLE OVER · Retry or retreat.";
+    phaseButton.disabled =
+      state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
+    phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
+    requireElement<HTMLButtonElement>('[data-action="enemy-threat"]')
+      .setAttribute("aria-pressed", String(enemyThreatVisible));
+    requireElement<HTMLButtonElement>('[data-action="inspect-map"]')
+      .setAttribute("aria-pressed", String(inspectionMode));
 
     unitList.innerHTML = state.players.map((player) => {
       const healthPercent = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
@@ -384,7 +597,7 @@ export function mountApp(root: HTMLElement): void {
               ? "Ready"
               : "Unactivated";
       return `
-        <li>
+        <li class="unit-list__item">
           <button class="unit-button${selected}${knockedOut}" type="button" data-select-unit="${escapeHtml(player.id)}">
             <span class="unit-marker unit-marker--${escapeHtml(player.race)}"></span>
             <span class="unit-copy">
@@ -395,6 +608,7 @@ export function mountApp(root: HTMLElement): void {
             </span>
             <span class="level">Lv ${player.level}</span>
           </button>
+          <button type="button" class="info-trigger" data-info-player="${escapeHtml(player.id)}" aria-label="Inspect ${escapeHtml(player.name)}">i</button>
         </li>
       `;
     }).join("");
@@ -438,16 +652,44 @@ export function mountApp(root: HTMLElement): void {
       `;
     }
 
-    const moveButton = requireElement<HTMLButtonElement>('[data-action="move"]');
-    const attackButton = requireElement<HTMLButtonElement>('[data-action="attack"]');
     const guardButton = requireElement<HTMLButtonElement>('[data-action="guard"]');
     const waitButton = requireElement<HTMLButtonElement>('[data-action="wait"]');
+    const undoButton = requireElement<HTMLButtonElement>('[data-action="undo-movement"]');
     const cancelButton = requireElement<HTMLButtonElement>('[data-action="cancel"]');
-    moveButton.disabled = !canAct || unit!.hasMoved || unit!.hasActed || reachable.length === 0;
-    attackButton.disabled = !canAct || unit!.hasActed || !unit!.basicAttack || unit!.stm < 5;
+    const undoOrigin = unit?.movementUndo;
+    const originOccupied = Boolean(
+      undoOrigin && (
+        state.players.some(
+          (player) =>
+            player.id !== selectedUnitId &&
+            (player.hp > 0 || player.fallCountdown !== null) &&
+            samePosition(player.position, undoOrigin.position),
+        ) ||
+        state.enemies.some(
+          (enemy) =>
+            enemy.hp > 0 &&
+            !enemy.defeated &&
+            samePosition(enemy.position, undoOrigin.position),
+        )
+      ),
+    );
     guardButton.disabled = !canAct || unit!.hasActed;
     waitButton.disabled = !canAct;
-    cancelButton.disabled = mode === "inspect" || resolvingPhase;
+    undoButton.disabled =
+      !canAct ||
+      !undoOrigin ||
+      !!unit?.hasActed ||
+      !!unit?.turnEnded ||
+      !!originOccupied ||
+      resolvingPhase ||
+      interactionLocked;
+    undoButton.title = originOccupied
+      ? "Undo is unavailable because another unit occupies the original tile."
+      : "Return this unit to its position before moving.";
+    cancelButton.disabled =
+      (mode !== "attack" && mode !== "skill" && mode !== "item") ||
+      resolvingPhase ||
+      interactionLocked;
 
     enemyCount.textContent = String(state.enemies.filter((enemy) => enemy.hp > 0 && !enemy.defeated).length);
     enemyList.innerHTML = state.enemies.map((enemy) => {
@@ -455,13 +697,14 @@ export function mountApp(root: HTMLElement): void {
       const hpPercent = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
       const statuses = enemy.statuses.map((status) => status.type).join(", ");
       return `
-        <li class="${defeated ? "enemy-list__defeated" : ""}">
+        <li class="enemy-list__item${defeated ? " enemy-list__defeated" : ""}">
           <span class="enemy-glyph enemy-glyph--${escapeHtml(enemy.tag.toLowerCase())}">${escapeHtml(enemy.name.slice(0, 1))}</span>
           <span class="enemy-copy">
             <strong>${escapeHtml(enemy.name)}</strong>
             <small>${defeated ? "Defeated" : `${enemy.hp}/${enemy.maxHp} HP · Lv ${state.level}${statuses ? ` · ${escapeHtml(statuses)}` : ""}`}</small>
             <span class="health-bar enemy-health"><span style="width:${hpPercent}%"></span></span>
           </span>
+          <button type="button" class="info-trigger" data-info-enemy="${escapeHtml(enemy.id)}" aria-label="Inspect ${escapeHtml(enemy.name)}">i</button>
         </li>
       `;
     }).join("");
@@ -480,7 +723,12 @@ export function mountApp(root: HTMLElement): void {
 
     battleMessage.textContent = message;
     battleMessage.classList.toggle("battle-message--error", message.toLowerCase().includes("failed"));
-    battleLog.innerHTML = state.log.slice(0, 5).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("");
+    latestLogEntry.textContent = state.log[0] ?? "No battle events yet.";
+    battleLog.innerHTML = state.log.slice(0, 20).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("");
+    battleLog.hidden = !battleLogExpanded;
+    const logToggle = requireElement<HTMLButtonElement>('[data-action="toggle-log"]');
+    logToggle.textContent = battleLogExpanded ? "Hide history" : "Show history";
+    logToggle.setAttribute("aria-expanded", String(battleLogExpanded));
 
     renderOutcome();
     view.setScene({
@@ -490,15 +738,9 @@ export function mountApp(root: HTMLElement): void {
       selectedTargetId,
       selectedTargetPosition: target?.position ?? null,
       movementTiles: movementTiles(),
-      attackTiles: mode === "move" ? [] : targetingTiles(),
+      attackTiles: targetingTiles(),
+      threatTiles: enemyThreatVisible ? getEnemyThreatTiles(state, chapterOne) : [],
     });
-
-    if (!unit) {
-      moveButton.disabled = true;
-      attackButton.disabled = true;
-      guardButton.disabled = true;
-      waitButton.disabled = true;
-    }
   }
 
   function renderForecast(unit: SlicePlayer | undefined, target: SlicePlayer | SliceEnemy | undefined): string {
@@ -554,43 +796,45 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function renderOutcome(): void {
+    let content = "";
     if (retreated) {
-      outcomePanel.innerHTML = `
-        <section class="outcome-panel">
+      content = `
           <p class="eyebrow">BACK AT CAMP</p>
-          <h2>You retreated from the Whispering Forest.</h2>
+          <h2 id="outcome-title">You retreated from the Whispering Forest.</h2>
           <p>No battle rewards were claimed. The autosave was cleared.</p>
           <button type="button" data-action="new-battle">Start a new test battle</button>
-        </section>
       `;
-      return;
-    }
-    if (state.phase === "victory" && state.rewards) {
+    } else if (state.phase === "victory" && state.rewards) {
       const rewards = state.rewards;
-      outcomePanel.innerHTML = `
-        <section class="outcome-panel outcome-panel--victory">
+      content = `
           <p class="eyebrow">BATTLE COMPLETE</p>
-          <h2>Victory in the Whispering Forest</h2>
+          <h2 id="outcome-title">Victory in the Whispering Forest</h2>
           <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
           ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
           <button type="button" data-action="new-battle">Play test battle again</button>
-        </section>
       `;
-      return;
-    }
-    if (state.phase === "defeat") {
-      outcomePanel.innerHTML = `
-        <section class="outcome-panel outcome-panel--defeat">
+    } else if (state.phase === "defeat") {
+      content = `
           <p class="eyebrow">PARTY DEFEATED</p>
-          <h2>The party can no longer continue.</h2>
+          <h2 id="outcome-title">The party can no longer continue.</h2>
           <p>Retry the battle without a penalty, or retreat to camp without rewards.</p>
           <button type="button" data-action="retry">Retry battle</button>
           <button type="button" data-action="retreat">Retreat to camp</button>
-        </section>
       `;
+    }
+    if (!content) {
+      outcomeDialog.innerHTML = "";
+      if (outcomeDialog.open) {
+        outcomeDialog.close();
+      }
       return;
     }
-    outcomePanel.innerHTML = "";
+    outcomeDialog.className = `outcome-dialog outcome-dialog--${state.phase}`;
+    outcomeDialog.innerHTML = content;
+    if (!outcomeDialog.open) {
+      outcomeDialog.showModal();
+      outcomeDialog.querySelector<HTMLButtonElement>("button")?.focus();
+    }
   }
 
   function beginTargeting(nextMode: InteractionMode, skillId?: string, itemId?: string): void {
@@ -620,7 +864,7 @@ export function mountApp(root: HTMLElement): void {
       resetTargeting();
     } else if (options.length === 1 && options[0]?.id === unit.id && nextMode === "skill") {
       try {
-        commit(usePlayerSkill(state, chapterOne, unit.id, skillId!, unit.id));
+        void commit(usePlayerSkill(state, chapterOne, unit.id, skillId!, unit.id));
         return;
       } catch (error: unknown) {
         reportError(error);
@@ -638,7 +882,13 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function handleTileClick(position: GridPosition): void {
-    if (resolvingPhase || retreated) {
+    if (resolvingPhase || interactionLocked || retreated) {
+      return;
+    }
+    if (inspectionMode) {
+      inspectionMode = false;
+      inspectTileAtPosition(position);
+      render();
       return;
     }
     const playerAtPosition = state.players.find(
@@ -647,13 +897,13 @@ export function mountApp(root: HTMLElement): void {
     const enemyAtPosition = state.enemies.find(
       (enemy) => !enemy.defeated && enemy.hp > 0 && samePosition(enemy.position, position),
     );
-    if (mode === "inspect") {
-      if (playerAtPosition) {
-        selectPlayer(playerAtPosition.id);
-      } else if (enemyAtPosition) {
-        selectedTargetId = enemyAtPosition.id;
-        message = `${enemyAtPosition.name}: ${enemyAtPosition.hp}/${enemyAtPosition.maxHp} HP. Select a party member to act.`;
+    if (playerAtPosition && mode !== "skill" && mode !== "item") {
+      if (playerAtPosition.id === selectedUnitId && mode === "move") {
+        mode = "inspect";
+        message = `${playerAtPosition.name}'s movement preview is closed. Select them again to reopen it.`;
         render();
+      } else {
+        selectPlayer(playerAtPosition.id);
       }
       return;
     }
@@ -666,14 +916,42 @@ export function mountApp(root: HTMLElement): void {
       return;
     }
     try {
-      if (mode === "move") {
-        const report = movePlayer(state, chapterOne, unit.id, position);
-        commit(report);
+      if (
+        enemyAtPosition &&
+        (mode === "inspect" || mode === "move" || mode === "attack") &&
+        getPlayerAttackTargets(state, unit.id).some(
+          (enemy) => enemy.id === enemyAtPosition.id,
+        )
+      ) {
+        mode = "attack";
+        selectedTargetId = enemyAtPosition.id;
+        selectedSkillId = null;
+        selectedItemId = null;
+        message = `${enemyAtPosition.name} selected. Review the forecast and confirm the attack.`;
+        render();
         return;
       }
-      if (mode === "attack" && enemyAtPosition) {
+      if (mode === "move") {
+        const reachable = getReachablePlayerTiles(state, chapterOne, unit.id).find(
+          (tile) => samePosition(tile.position, position),
+        );
+        if (!reachable) {
+          message = enemyAtPosition
+            ? `${enemyAtPosition.name} is not in attack range yet. Move to a blue tile first.`
+            : "Select a blue tile to move, or a red enemy to attack.";
+          render();
+          return;
+        }
+        const report = movePlayer(state, chapterOne, unit.id, position);
+        void commit(report, {
+          unitId: unit.id,
+          path: reachable.path,
+        });
+        return;
+      }
+      if (mode === "inspect" && enemyAtPosition) {
         selectedTargetId = enemyAtPosition.id;
-        message = `${enemyAtPosition.name} selected. Review the forecast and confirm the attack.`;
+        message = `${enemyAtPosition.name}: ${enemyAtPosition.hp}/${enemyAtPosition.maxHp} HP. Move into range to attack.`;
         render();
         return;
       }
@@ -714,14 +992,114 @@ export function mountApp(root: HTMLElement): void {
     }
     try {
       if (mode === "attack") {
-        commit(basicAttack(state, chapterOne, unit.id, target.id));
+        void commit(basicAttack(state, chapterOne, unit.id, target.id));
       } else if (mode === "skill" && selectedSkillId) {
-        commit(usePlayerSkill(state, chapterOne, unit.id, selectedSkillId, target.id));
+        void commit(usePlayerSkill(state, chapterOne, unit.id, selectedSkillId, target.id));
       } else if (mode === "item" && selectedItemId) {
-        commit(usePlayerItem(state, chapterOne, unit.id, selectedItemId, target.id));
+        void commit(usePlayerItem(state, chapterOne, unit.id, selectedItemId, target.id));
       }
     } catch (error: unknown) {
       reportError(error);
+    }
+  }
+
+  function undoSelectedMovement(): void {
+    const unit = selectedPlayer();
+    if (!unit?.movementUndo) {
+      return;
+    }
+    try {
+      state = undoPlayerMovement(state, unit.id);
+      mode = "move";
+      message = `${unit.name}'s movement was cancelled. Choose another tile or take an action.`;
+      render();
+      queueSave(state);
+    } catch (error: unknown) {
+      reportError(error);
+    }
+  }
+
+  async function resolveEnemyPhase(): Promise<void> {
+    if (state.phase !== "player" || resolvingPhase || interactionLocked || retreated) {
+      return;
+    }
+    resolvingPhase = true;
+    enemyThreatVisible = false;
+    selectedUnitId = null;
+    resetTargeting();
+    message = "Player actions complete. The Enemy Phase is about to begin…";
+    render();
+    try {
+      await delay(PHASE_START_DELAY_MS);
+      state = prepareEnemyPhase(state, chapterOne);
+      message = state.phase === "enemy"
+        ? `Enemy Phase ${state.turn} begins. Watch each enemy take its turn.`
+        : state.phase === "victory"
+          ? "All hostiles have been defeated."
+          : "The party can no longer continue.";
+      render();
+      queueSave(state);
+
+      for (const enemyId of getEnemyTurnOrder(state)) {
+        if (state.phase !== "enemy") {
+          break;
+        }
+        const enemy = state.enemies.find((candidate) => candidate.id === enemyId);
+        if (!enemy || enemy.hp <= 0 || enemy.defeated) {
+          continue;
+        }
+        selectedTargetId = enemyId;
+        message = `${enemy.name} is taking its turn…`;
+        render();
+        await delay(ENEMY_ACTION_DELAY_MS);
+        const previousLogEntry = state.log[0];
+        const resolution = resolveEnemyTurn(state, chapterOne, enemyId);
+        for (const position of resolution.movementPath) {
+          state = {
+            ...resolution.movementState,
+            enemies: resolution.movementState.enemies.map((candidate) =>
+              candidate.id === enemyId ? { ...candidate, position } : candidate,
+            ),
+          };
+          message = `${enemy.name} advances.`;
+          render();
+          await delay(ENEMY_MOVE_STEP_MS);
+        }
+        state = resolution.state;
+        message = state.log[0] !== previousLogEntry
+          ? state.log[0] ?? `${enemy.name} finishes its turn.`
+          : resolution.movementPath.length > 0
+            ? `${enemy.name} advances but cannot reach a target.`
+            : `${enemy.name} holds position.`;
+        render();
+        queueSave(state);
+        await delay(ENEMY_ACTION_DELAY_MS);
+      }
+
+      if (state.phase === "enemy") {
+        selectedTargetId = null;
+        message = "Enemy actions complete. Resolving turn effects…";
+        render();
+        await delay(PHASE_START_DELAY_MS);
+        state = finishEnemyPhase(state);
+        message = state.phase === "player"
+          ? `Player Phase ${state.turn} begins. Select a unit to move or act.`
+          : "The party can no longer continue.";
+        selectedUnitId = null;
+        resetTargeting();
+        render();
+        queueSave(state);
+      } else {
+        selectedTargetId = null;
+        selectedUnitId = null;
+        resetTargeting();
+        render();
+      }
+    } catch (error: unknown) {
+      reportError(error);
+    } finally {
+      resolvingPhase = false;
+      render();
     }
   }
 
@@ -730,6 +1108,8 @@ export function mountApp(root: HTMLElement): void {
       await saveQueue;
       await deleteBattleSave();
       retreated = true;
+      enemyThreatVisible = false;
+      inspectionMode = false;
       message = "The battle save was cleared. No rewards were claimed.";
       render();
     } catch (error: unknown) {
@@ -743,6 +1123,9 @@ export function mountApp(root: HTMLElement): void {
       await saveQueue;
       await deleteBattleSave();
       state = createSliceBattleState(chapterOne);
+      enemyThreatVisible = false;
+      inspectionMode = false;
+      battleLogExpanded = false;
       selectedUnitId = null;
       selectedTargetId = null;
       selectedSkillId = null;
@@ -762,6 +1145,9 @@ export function mountApp(root: HTMLElement): void {
     if (!(event.target instanceof Element)) {
       return;
     }
+    if (resolvingPhase || interactionLocked) {
+      return;
+    }
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || !root.contains(button) || button.disabled) {
       return;
@@ -770,6 +1156,22 @@ export function mountApp(root: HTMLElement): void {
     const unitId = button.dataset.selectUnit;
     if (unitId) {
       selectPlayer(unitId);
+      return;
+    }
+    const infoPlayerId = button.dataset.infoPlayer;
+    if (infoPlayerId) {
+      const player = state.players.find((unit) => unit.id === infoPlayerId);
+      if (player) {
+        showPlayerInfo(player);
+      }
+      return;
+    }
+    const infoEnemyId = button.dataset.infoEnemy;
+    if (infoEnemyId) {
+      const enemy = state.enemies.find((unit) => unit.id === infoEnemyId);
+      if (enemy) {
+        showEnemyInfo(enemy);
+      }
       return;
     }
     const skillId = button.dataset.skill;
@@ -798,14 +1200,30 @@ export function mountApp(root: HTMLElement): void {
     }
 
     switch (button.dataset.action) {
-      case "move":
-        mode = "move";
-        selectedTargetId = null;
-        message = "Select a highlighted tile to move. Movement does not end the unit's action.";
+      case "enemy-threat":
+        enemyThreatVisible = !enemyThreatVisible;
+        inspectionMode = false;
+        message = enemyThreatVisible
+          ? "Red danger tiles show where enemies can attack this turn."
+          : "Enemy danger range hidden.";
         render();
         break;
-      case "attack":
-        beginTargeting("attack");
+      case "inspect-map":
+        inspectionMode = !inspectionMode;
+        message = inspectionMode
+          ? "Select any unit or terrain tile to inspect it."
+          : "Map inspection closed.";
+        render();
+        break;
+      case "undo-movement":
+        undoSelectedMovement();
+        break;
+      case "toggle-log":
+        battleLogExpanded = !battleLogExpanded;
+        render();
+        break;
+      case "close-info":
+        infoDialog.close();
         break;
       case "guard": {
         const unit = selectedPlayer();
@@ -813,7 +1231,7 @@ export function mountApp(root: HTMLElement): void {
           return;
         }
         try {
-          commit(guardPlayer(state, chapterOne, unit.id));
+          void commit(guardPlayer(state, chapterOne, unit.id));
         } catch (error: unknown) {
           reportError(error);
         }
@@ -825,7 +1243,7 @@ export function mountApp(root: HTMLElement): void {
           return;
         }
         try {
-          commit(waitPlayer(state, chapterOne, unit.id));
+          void commit(waitPlayer(state, chapterOne, unit.id));
         } catch (error: unknown) {
           reportError(error);
         }
@@ -833,7 +1251,12 @@ export function mountApp(root: HTMLElement): void {
       }
       case "cancel":
         resetTargeting();
-        message = "Targeting cancelled.";
+        const selected = selectedPlayer();
+        mode = selected &&
+          getReachablePlayerTiles(state, chapterOne, selected.id).length > 0
+          ? "move"
+          : "inspect";
+        message = "Targeting cancelled. Select a blue tile to move or a red enemy to attack.";
         render();
         break;
       case "confirm-target":
@@ -841,6 +1264,8 @@ export function mountApp(root: HTMLElement): void {
         break;
       case "retry":
         state = createSliceBattleState(chapterOne);
+        enemyThreatVisible = false;
+        inspectionMode = false;
         selectedUnitId = null;
         selectedTargetId = null;
         selectedSkillId = null;
@@ -860,24 +1285,14 @@ export function mountApp(root: HTMLElement): void {
         if (state.phase !== "player" || resolvingPhase || retreated) {
           return;
         }
-        resolvingPhase = true;
-        render();
-        try {
-          state = endPlayerPhase(state, chapterOne, undefined, (snapshot) => queueSave(snapshot));
-          message = state.phase === "defeat"
-            ? "The party was defeated during the Enemy Phase."
-            : state.phase === "victory"
-              ? "All hostiles were defeated."
-              : `Enemy Phase resolved. Player Phase ${state.turn} is ready.`;
-          render();
-          queueSave(state);
-        } catch (error: unknown) {
-          reportError(error);
-        } finally {
-          resolvingPhase = false;
-          render();
-        }
+        void resolveEnemyPhase();
         break;
+    }
+  });
+
+  infoDialog.addEventListener("click", (event) => {
+    if (event.target === infoDialog) {
+      infoDialog.close();
     }
   });
 

@@ -1,4 +1,4 @@
-export type ZoomLevel = 1 | 2 | 3;
+export type ZoomLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface CameraState {
   zoom: ZoomLevel;
@@ -77,8 +77,7 @@ export function zoomAtPoint(
 }
 
 export function stepZoom(current: ZoomLevel, direction: -1 | 1): ZoomLevel {
-  if (direction < 0) {
-    return current === 3 ? 2 : 1;
-  }
-  return current === 1 ? 2 : 3;
+  const levels: readonly ZoomLevel[] = [1, 2, 3, 4, 5];
+  const index = levels.indexOf(current);
+  return levels[Math.max(0, Math.min(levels.length - 1, index + direction))] ?? current;
 }

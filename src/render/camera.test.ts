@@ -41,9 +41,10 @@ describe("map camera", () => {
     expect((point.y - after.y) / 48).toBeCloseTo(worldPoint.y);
   });
 
-  it("keeps zoom within the documented 1x to 3x range", () => {
+  it("keeps zoom within the 1x to 5x range", () => {
     expect(stepZoom(1, -1)).toBe(1);
-    expect(stepZoom(1, 1)).toBe(2);
-    expect(stepZoom(3, 1)).toBe(3);
+    expect(stepZoom(4, 1)).toBe(5);
+    expect(stepZoom(5, 1)).toBe(5);
+    expect(stepZoom(2, -1)).toBe(1);
   });
 });
