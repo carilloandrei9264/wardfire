@@ -480,22 +480,28 @@ export function mountApp(root: HTMLElement): void {
       const durationName = ["Quick", "Standard", "Long", "Expedition"][index];
       return `<option value="${duration}">${durationName} · ${duration} battle${duration === 1 ? "" : "s"}</option>`;
     }).join("");
-    const dispatchControls = idleUnits.map((unit) => {
-      return `
-        <div class="guild-dispatch-unit">
-          <span>${escapeHtml(unit.name)} · idle</span>
-          <select data-dispatch-type aria-label="Dispatch type for ${escapeHtml(unit.name)}">
-            <option value="mining">Mining</option>
-            <option value="hunting">Hunting</option>
-            <option value="foraging">Foraging</option>
-            <option value="fishing">Fishing</option>
-            <option value="training">Training</option>
-            <option value="trade">Trade</option>
-          </select>
-          <select data-dispatch-duration aria-label="Dispatch duration for ${escapeHtml(unit.name)}">${durationOptions}</select>
-          <button type="button" data-guild-action="dispatch" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Send</button>
-        </div>`;
-    }).join("");
+    const dispatchControls = `
+      <div class="guild-dispatch-unit">
+        <span>Choose 1–3 idle units for a dispatch</span>
+        <fieldset class="guild-dispatch-crew" aria-label="Dispatch crew">
+          ${idleUnits.map((unit) => `
+            <label>
+              <input type="checkbox" data-dispatch-unit value="${escapeHtml(unit.id)}">
+              ${escapeHtml(unit.name)}
+            </label>`).join("")}
+        </fieldset>
+        <select data-dispatch-type aria-label="Dispatch type">
+          <option value="mining">Mining</option>
+          <option value="hunting">Hunting</option>
+          <option value="foraging">Foraging</option>
+          <option value="fishing">Fishing</option>
+          <option value="training">Training</option>
+          <option value="trade">Trade</option>
+        </select>
+        <select data-dispatch-duration aria-label="Dispatch duration">${durationOptions}</select>
+        <button type="button" data-guild-action="dispatch" disabled>Send</button>
+        <span data-dispatch-selection-status role="status">${guildState.dispatches.length >= rank.dispatchSlots ? "All dispatch slots are in use." : "Select 1–3 units to enable dispatch."}</span>
+      </div>`;
     guildContent.innerHTML = `
       <p class="eyebrow">CAMP · WHISPERING FOREST</p>
       <h2 id="guild-title">Guild Hall</h2>
@@ -1765,14 +1771,18 @@ export function mountApp(root: HTMLElement): void {
       const materialId = button.dataset.materialId;
       if (materialId) guildState = sellGuildMaterial(guildState, materialId);
     } else if (action === "dispatch") {
-      const unitId = button.dataset.unitId;
       const controls = button.closest<HTMLElement>(".guild-dispatch-unit");
+      const unitIds = Array.from(
+        controls?.querySelectorAll<HTMLInputElement>("[data-dispatch-unit]:checked") ?? [],
+        (input) => input.value,
+      );
       const dispatchType = controls?.querySelector<HTMLSelectElement>("[data-dispatch-type]")?.value;
       const selectedDuration = Number(
         controls?.querySelector<HTMLSelectElement>("[data-dispatch-duration]")?.value,
       );
       if (
-        unitId &&
+        unitIds.length >= 1 &&
+        unitIds.length <= 3 &&
         (
           dispatchType === "mining" ||
           dispatchType === "hunting" ||
@@ -1783,7 +1793,7 @@ export function mountApp(root: HTMLElement): void {
         )
       ) {
         const duration = dispatchType === "training" ? 1 : dispatchType === "trade" ? 2 : selectedDuration;
-        guildState = startGuildDispatch(guildState, [unitId], dispatchType, duration);
+        guildState = startGuildDispatch(guildState, unitIds, dispatchType, duration);
       }
     }
     persistGuild();
@@ -1791,16 +1801,33 @@ export function mountApp(root: HTMLElement): void {
   });
 
   guildDialog.addEventListener("change", (event) => {
-    const typeSelect = event.target;
-    if (!(typeSelect instanceof HTMLSelectElement) || !typeSelect.matches("[data-dispatch-type]")) {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.matches("[data-dispatch-unit]")) {
+      const controls = target.closest<HTMLElement>(".guild-dispatch-unit");
+      const selectedCount = controls?.querySelectorAll("[data-dispatch-unit]:checked").length ?? 0;
+      const sendButton = controls?.querySelector<HTMLButtonElement>('[data-guild-action="dispatch"]');
+      const status = controls?.querySelector<HTMLElement>("[data-dispatch-selection-status]");
+      if (!sendButton || !status) return;
+      const hasSlot = guildState.dispatches.length < getGuildRank(guildState.reputation).dispatchSlots;
+      sendButton.disabled = !hasSlot || selectedCount < 1 || selectedCount > 3;
+      status.textContent = !hasSlot
+        ? "All dispatch slots are in use."
+        : selectedCount > 3
+          ? "Choose no more than 3 units."
+          : selectedCount === 0
+            ? "Select 1–3 units to enable dispatch."
+            : `${selectedCount} unit${selectedCount === 1 ? "" : "s"} selected.`;
       return;
     }
-    const durationSelect = typeSelect
-      .closest(".guild-dispatch-unit")
+    if (!(target instanceof HTMLSelectElement) || !target.matches("[data-dispatch-type]")) {
+      return;
+    }
+    const durationSelect = target
+      .closest<HTMLElement>(".guild-dispatch-unit")
       ?.querySelector<HTMLSelectElement>("[data-dispatch-duration]");
     if (!durationSelect) return;
-    if (typeSelect.value === "training" || typeSelect.value === "trade") {
-      durationSelect.value = typeSelect.value === "training" ? "1" : "2";
+    if (target.value === "training" || target.value === "trade") {
+      durationSelect.value = target.value === "training" ? "1" : "2";
       durationSelect.disabled = true;
     } else {
       durationSelect.disabled = false;

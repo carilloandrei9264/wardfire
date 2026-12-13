@@ -25,6 +25,7 @@
 - Added Hunting, Foraging, and Fishing dispatches, rank-locked gathering durations, and yield scaling from duration, party size, and matching specialists.
 - Added Whispering Forest ambush risk to gathering returns, reduced by Scouts and further reduced for Hunting by Hunters; ambushes halve the material yield with floor rounding.
 - Added recent dispatch return messages for gathering, Trade, and Training; existing saves default the new history to empty.
+- Updated the Guild Hall dispatch form to select one to three idle units per dispatch, matching the engine's crew support.
 - Added legacy save migration from the earlier generic gathering dispatch type.
 - Added the initial persistent Wounded state: a wounded unit is excluded from the next battle and recovers after a completed battle.
 - Kept the M3 Mechanics Lab outside the campaign guild economy.
@@ -33,7 +34,7 @@
 
 - `npm test` — 8 test files, 66 tests passed.
 - `npm run build` — TypeScript check and Vite production build passed.
-- Earlier browser smoke check loaded the M4 build without runtime errors, opened the Guild Hall, removed a unit from the squad, and confirmed the idle unit exposes dispatch actions. The new recent-returns display has not yet been smoke-checked in a browser.
+- Browser smoke check loaded the M4 build without runtime errors and opened the Guild Hall. With the available idle unit, the crew checkbox correctly enabled and disabled Send; no dispatch was sent, so the user's save was not changed. The three-unit crew path is covered by engine tests. The recent-returns UI still needs a populated-history check.
 
 ## Remaining M4 work
 
@@ -44,4 +45,4 @@
 - Expand the recruit roster and add the remaining Wounded recovery/camp services.
 - Add more equipment, crafting recipes, and economy-table stock/price rules.
 - Validate the battle → camp → next battle loop across retries, reloads, dispatches, and chapter changes.
-- Smoke-check dispatch return history in the Guild Hall UI.
+- Smoke-check a completed dispatch return appearing in Guild Hall history.

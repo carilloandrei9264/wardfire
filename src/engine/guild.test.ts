@@ -88,6 +88,7 @@ describe("Guild Hall", () => {
     };
     const dispatched = startGuildDispatch(idleState, ["bran", "lirael", "mira"], "mining", 2);
     expect(dispatched.dispatches[0]?.reward).toBe("10 iron ore");
+    expect(dispatched.roster.filter((unit) => unit.state === "on-dispatch")).toHaveLength(3);
 
     const returned = completeGuildBattle(dispatched, "mining-1");
     const completed = completeGuildBattle(returned, "mining-2", undefined, () => 0.99);

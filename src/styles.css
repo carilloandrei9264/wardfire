@@ -1551,6 +1551,27 @@ button {
   grid-column: 1 / -1;
 }
 
+.guild-dispatch-crew {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 5px;
+}
+
+.guild-dispatch-crew label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.guild-dispatch-crew input {
+  accent-color: #c6db96;
+}
+
 .guild-dispatch-unit button,
 .guild-dispatch-unit select {
   border: 1px solid rgba(198, 219, 150, 0.22);
