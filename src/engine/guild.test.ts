@@ -5,6 +5,7 @@ import {
   craftGuildPotion,
   createGuildState,
   equipGuildItem,
+  GUILD_REGIONS,
   getGuildRank,
   setSquadMember,
   startGuildDispatch,
@@ -167,6 +168,30 @@ describe("Guild Hall", () => {
     expect(safeHunt.dispatchLog[0]).toContain("returned with 8 rawhide");
   });
 
+  it("uses the selected region's base ambush chance", () => {
+    const expected = [
+      { region: "whispering-forest", chance: 0.1, ambushed: false },
+      { region: "sunken-dungeon", chance: 0.15, ambushed: false },
+      { region: "ember-caverns", chance: 0.2, ambushed: true },
+      { region: "fallen-citadel", chance: 0.25, ambushed: true },
+    ] as const;
+
+    for (const [index, result] of expected.entries()) {
+      expect(GUILD_REGIONS[result.region].ambushChance).toBe(result.chance);
+      const state = { ...createGuildState(roster), squadIds: [] };
+      const dispatched = startGuildDispatch(
+        state,
+        ["bran"],
+        "mining",
+        1,
+        result.region,
+      );
+      const completed = completeGuildBattle(dispatched, `regional-${index}`, undefined, () => 0.18);
+      expect(completed.materials.iron_ore).toBe(result.ambushed ? 3 : 5);
+      expect(dispatched.dispatches[0]?.region).toBe(result.region);
+    }
+  });
+
   it("applies a battle only once and keeps rewards, inventory, and XP in the guild", () => {
     const state = createGuildState(roster);
     const completion = {
@@ -218,12 +243,27 @@ describe("Guild Hall", () => {
       dispatches: dispatched.dispatches.map((dispatch) => ({
         ...dispatch,
         type: "gathering",
+        region: undefined,
         duration: undefined,
       })),
     });
 
     expect(legacy.dispatches[0]?.type).toBe("mining");
+    expect(legacy.dispatches[0]?.region).toBe("whispering-forest");
     expect(legacy.dispatches[0]?.duration).toBe(2);
+  });
+
+  it("rejects an unsupported region in a saved dispatch", () => {
+    const state = { ...createGuildState(roster), squadIds: [] };
+    const dispatched = startGuildDispatch(state, ["bran"], "mining");
+
+    expect(() => parseGuildState({
+      ...dispatched,
+      dispatches: dispatched.dispatches.map((dispatch) => ({
+        ...dispatch,
+        region: "unknown-region",
+      })),
+    })).toThrow('The guild save contains an unsupported dispatch region "unknown-region".');
   });
 
   it("advances dispatch timers on a retreat without claiming victory rewards", () => {

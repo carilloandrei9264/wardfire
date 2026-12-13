@@ -12,11 +12,24 @@ export interface GuildUnit {
   equipment: string[];
 }
 
+export const GUILD_REGIONS = {
+  "whispering-forest": { name: "Whispering Forest", ambushChance: 0.1 },
+  "sunken-dungeon": { name: "Sunken Dungeon", ambushChance: 0.15 },
+  "ember-caverns": { name: "Ember Caverns", ambushChance: 0.2 },
+  "fallen-citadel": { name: "Fallen Citadel", ambushChance: 0.25 },
+} as const;
+
+export type GuildRegion = keyof typeof GUILD_REGIONS;
+
+export function isGuildRegion(value: unknown): value is GuildRegion {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(GUILD_REGIONS, value);
+}
+
 function getDispatchAmbushChance(
   dispatch: GuildDispatch,
   roster: GuildUnit[],
 ): number {
-  let chance = 0.1 + 0.05 * (dispatch.duration - 1);
+  let chance = GUILD_REGIONS[dispatch.region].ambushChance + 0.05 * (dispatch.duration - 1);
   const dispatchedUnits = dispatch.unitIds
     .map((id) => roster.find((unit) => unit.id === id))
     .filter((unit): unit is GuildUnit => unit !== undefined);
@@ -37,6 +50,7 @@ export interface GuildDispatch {
   name: string;
   type: "mining" | "hunting" | "foraging" | "fishing" | "training" | "trade";
   unitIds: string[];
+  region: GuildRegion;
   duration: number;
   battlesRemaining: number;
   reward: string;
@@ -233,6 +247,7 @@ export function startGuildDispatch(
   unitIds: string[],
   type: "mining" | "hunting" | "foraging" | "fishing" | "training" | "trade",
   duration = type === "training" ? 1 : 2,
+  region: GuildRegion = "whispering-forest",
 ): GuildState {
   const rank = getGuildRank(state.reputation);
   const maximumDuration = rank.rank >= 3 ? 4 : rank.rank === 2 ? 3 : 2;
@@ -270,6 +285,7 @@ export function startGuildDispatch(
     name,
     type,
     unitIds,
+    region,
     duration,
     battlesRemaining: duration,
     reward,

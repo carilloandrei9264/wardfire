@@ -23,7 +23,8 @@
 - Fixed battle-save record versioning after the IndexedDB database version increase.
 - Added Training and Trade dispatch actions, including mastery-point, gold, and gathered-material rewards.
 - Added Hunting, Foraging, and Fishing dispatches, rank-locked gathering durations, and yield scaling from duration, party size, and matching specialists.
-- Added Whispering Forest ambush risk to gathering returns, reduced by Scouts and further reduced for Hunting by Hunters; ambushes halve the material yield with floor rounding.
+- Added region-specific gathering ambush rates (Whispering Forest 10%, Sunken Dungeon 15%, Ember Caverns 20%, Fallen Citadel 25%), plus 5 points per battle beyond the first; Scouts and Hunters reduce risk as designed, and ambushes halve material yield with floor rounding.
+- Persisted the region on each dispatch and migrate older dispatch records to Whispering Forest.
 - Added recent dispatch return messages for gathering, Trade, and Training; existing saves default the new history to empty.
 - Updated the Guild Hall dispatch form to select one to three idle units per dispatch, matching the engine's crew support.
 - Added legacy save migration from the earlier generic gathering dispatch type.
@@ -32,7 +33,7 @@
 
 ## Validation
 
-- `npm test` — 8 test files, 66 tests passed.
+- `npm test` — 8 test files, 68 tests passed.
 - `npm run build` — TypeScript check and Vite production build passed.
 - Browser smoke check loaded the M4 build without runtime errors and opened the Guild Hall. With the available idle unit, the crew checkbox correctly enabled and disabled Send; no dispatch was sent, so the user's save was not changed. The three-unit crew path is covered by engine tests. The recent-returns UI still needs a populated-history check.
 
@@ -41,7 +42,8 @@
 - Expand the roster beyond the Chapter 1 test squad and add persistent wound/recovery states.
 - Add broader equipment and inventory screens with unit-specific loadouts.
 - Expand shop stock, crafting recipes, and sale prices toward the economy tables.
-- Add Performance, Gambling Den, Diplomacy, Recon, Research, and Appraisal dispatches, plus quest-board behavior and region-specific material pools and ambush values.
+- Add region-specific material pools and tier rolls to gathering dispatches.
+- Add Performance, Gambling Den, Diplomacy, Recon, Research, and Appraisal dispatches, plus quest-board behavior.
 - Expand the recruit roster and add the remaining Wounded recovery/camp services.
 - Add more equipment, crafting recipes, and economy-table stock/price rules.
 - Validate the battle → camp → next battle loop across retries, reloads, dispatches, and chapter changes.

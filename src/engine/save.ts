@@ -1,5 +1,5 @@
 import type { SliceBattleState } from "./slice-battle";
-import type { GuildState } from "./guild";
+import { isGuildRegion, type GuildState } from "./guild";
 
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 2;
@@ -289,9 +289,14 @@ export function parseGuildState(value: unknown): GuildState {
       if (!isGuildDispatchType(type)) {
         throw new Error(`The guild save contains an unsupported dispatch type "${savedType}".`);
       }
+      const region = dispatch.region === undefined ? "whispering-forest" : dispatch.region;
+      if (!isGuildRegion(region)) {
+        throw new Error(`The guild save contains an unsupported dispatch region "${String(region)}".`);
+      }
       return {
         ...dispatch,
         type,
+        region,
         duration: typeof dispatch.duration === "number"
           ? dispatch.duration
           : dispatch.battlesRemaining,
