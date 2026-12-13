@@ -174,14 +174,14 @@ data/ (JSON)  →  engine/ (pure TypeScript)  →  render/ (Canvas)  +  ui/ (HTM
 
 ```
 /src
-  /engine     state.ts  actions.ts  rules.ts  damage.ts  statuses.ts  ai.ts  rng.ts  events.ts
-  /data       classes.json  skills.json  enemies.json  items.json  terrain.json  maps/ch01.json
-  /render     canvas.ts  sprites.ts  overlays.ts  theme.ts
-  /assets     sprites/ (4 race PNGs)  emblems/ (17 class SVGs)  tiles/ (14 terrains x 3)  overlays/ (9)
-  /ui         app.ts  menus.ts  forecast.ts  panels.ts
-  /save       storage.ts  migrate.ts
-/tests        damage.test.ts  statuses.test.ts  ai.test.ts  battle.test.ts
-/tools        build-data.ts  simulate.ts
+  /data       ch01.json
+  /engine     map.ts (data validation); actions.ts, rules.ts, damage.ts, statuses.ts, ai.ts (planned)
+  /render     assets.ts  battle-map.ts  camera.ts
+  app.ts  main.ts  styles.css
+  /save       storage.ts  migrate.ts (planned)
+/src/engine   map.test.ts
+/src/render   camera.test.ts
+/assets       existing race sprites, terrain tiles, and overlays are loaded from assets/arts/
 ```
 
 ### 4.4 Testing
@@ -318,7 +318,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 
 | Slice | Goal | Done when |
 |---|---|---|
-| **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser |
+| **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser — **Complete (2026-12-13)** |
 | **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass |
 | **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI |
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable |

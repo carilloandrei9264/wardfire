@@ -1,6 +1,15 @@
 # Wardfire
 
-Wardfire is a solo, turn-based tactical RPG in the design and placeholder-art stage. The first playable web slice is planned in the vertical-slice plan; there is no game implementation in this repository yet.
+Wardfire is a solo, turn-based tactical RPG. Slice 1 implementation has started: milestone M0 now displays the Chapter 1 map and placeholder units in a browser. This is a static map prototype, not a playable battle yet.
+
+## Run and verify
+
+```powershell
+npm install
+npm run dev
+npm test
+npm run build
+```
 
 ## Design documents
 
@@ -22,9 +31,16 @@ Wardfire is a solo, turn-based tactical RPG in the design and placeholder-art st
 
 ## Project layout
 
-- [`assets/docs/`](assets/docs/) — current design documents
-- [`assets/arts/character-art/`](assets/arts/character-art/) — race sprites, class emblems, and character previews
-- [`assets/arts/terrain-art/`](assets/arts/terrain-art/) — terrain tiles, overlays, and terrain previews
-- [`assets/arts/previews/`](assets/arts/previews/) — combined artwork sheets and mockups
+- `src/` — TypeScript app, map data, validation, renderer, and tests
+- `assets/docs/` — authoritative design documents for Slice 1 data
+- `assets/arts/character-art/` — race sprites, class emblems, and previews
+- `assets/arts/terrain-art/` — terrain tiles, overlays, and previews
+- `progress/` — dated implementation handoffs; a new report is added at each completed milestone
 
-The art specifications are maintained in `assets/docs/`; the art directories contain the corresponding assets.
+Runtime JSON is transcribed from the Markdown design documents for Slice 1. Update the Markdown first and keep the JSON in sync.
+
+## Current milestone
+
+**M0 — Static Chapter 1 map: complete.** The current build draws the 12×9 map, four player tokens, six enemies, and deployment spaces. The view supports zoom and panning. Battle rules and interactions are the next milestone; they are not implemented yet.
+
+See the [M0 handoff](progress/2026-12-13-m0-static-map.md) for what changed, validation, limitations, and next steps.

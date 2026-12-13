@@ -1,0 +1,109 @@
+{
+  "id": "ch01",
+  "title": "A Quiet Road",
+  "width": 12,
+  "height": 9,
+  "objective": "Rout all enemies",
+  "deploymentTiles": 8,
+  "grid": [
+    "..FF....FF..",
+    ".FFF......FF",
+    "..F......R..",
+    ".....RR.....",
+    "##..R....F..",
+    "....FF.....#",
+    "PP..FF..f...",
+    "PPP.....F...",
+    "PPP........."
+  ],
+  "playerUnits": [
+    {
+      "id": "bran",
+      "name": "Bran Ironhand",
+      "race": "dwarf",
+      "className": "Warrior",
+      "level": 3,
+      "position": { "x": 0, "y": 6 }
+    },
+    {
+      "id": "lirael",
+      "name": "Lirael Windsong",
+      "race": "elf",
+      "className": "Archer",
+      "level": 3,
+      "position": { "x": 1, "y": 6 }
+    },
+    {
+      "id": "mira",
+      "name": "Mira Hollis",
+      "race": "human",
+      "className": "Priest",
+      "level": 4,
+      "position": { "x": 0, "y": 7 }
+    },
+    {
+      "id": "tobias",
+      "name": "Tobias Fenn",
+      "race": "human",
+      "className": "Fire Mage",
+      "level": 5,
+      "position": { "x": 1, "y": 7 }
+    }
+  ],
+  "enemies": [
+    {
+      "id": "wolf-1",
+      "name": "Forest Wolf",
+      "role": "Skirmisher",
+      "glyph": "K",
+      "tag": "BEAST",
+      "ai": "pack",
+      "position": { "x": 8, "y": 1 }
+    },
+    {
+      "id": "wolf-2",
+      "name": "Forest Wolf",
+      "role": "Skirmisher",
+      "glyph": "K",
+      "tag": "BEAST",
+      "ai": "pack",
+      "position": { "x": 9, "y": 2 }
+    },
+    {
+      "id": "wolf-3",
+      "name": "Forest Wolf",
+      "role": "Skirmisher",
+      "glyph": "K",
+      "tag": "BEAST",
+      "ai": "pack",
+      "position": { "x": 7, "y": 3 }
+    },
+    {
+      "id": "boar-1",
+      "name": "Wild Boar",
+      "role": "Brute",
+      "glyph": "B",
+      "tag": "BEAST",
+      "ai": "aggressive",
+      "position": { "x": 9, "y": 3 }
+    },
+    {
+      "id": "slime-1",
+      "name": "Green Slime",
+      "role": "Swarm",
+      "glyph": "w",
+      "tag": "SLIME",
+      "ai": "aggressive",
+      "position": { "x": 10, "y": 4 }
+    },
+    {
+      "id": "slime-2",
+      "name": "Green Slime",
+      "role": "Swarm",
+      "glyph": "w",
+      "tag": "SLIME",
+      "ai": "aggressive",
+      "position": { "x": 10, "y": 5 }
+    }
+  ]
+}
