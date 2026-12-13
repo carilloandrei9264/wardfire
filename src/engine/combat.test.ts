@@ -32,6 +32,20 @@ describe("Chapter 1 combat profiles", () => {
         range: { min: 1, max: 1 },
       },
     });
+
+  });
+
+  it("includes equipped bonuses in derived combat stats", () => {
+    const bran = chapterOne.playerUnits.find((unit) => unit.id === "bran");
+    if (!bran) {
+      throw new Error("The Chapter 1 test squad is missing Bran.");
+    }
+
+    const base = derivePlayerCombatStats(bran);
+    const equipped = derivePlayerCombatStats({ ...bran, equipmentAttackBonus: 4, equipmentDefenseBonus: 2 });
+    expect(equipped.attack).toBe(base.attack + 4);
+    expect(equipped.defense).toBe(base.defense + 2);
+    expect(equipped.basicAttack?.offense).toBe((base.basicAttack?.offense ?? 0) + 4);
   });
 
   it("uses the Chapter 1 enemy role and level formulas", () => {

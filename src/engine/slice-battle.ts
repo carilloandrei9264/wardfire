@@ -335,6 +335,8 @@ export interface BattleRewards {
 
 export interface SliceBattleState {
   schemaVersion: 1;
+  battleId: string;
+  usesGuildInventory: boolean;
   chapterId: string;
   turn: number;
   level: number;
@@ -533,7 +535,14 @@ function createSliceEnemy(
   };
 }
 
-export function createSliceBattleState(map: ChapterMap): SliceBattleState {
+export function createSliceBattleState(
+  map: ChapterMap,
+  options: {
+    inventory?: Record<string, number>;
+    gold?: number;
+    experienceByUnit?: Record<string, number>;
+  } = {},
+): SliceBattleState {
   const players: SlicePlayer[] = map.playerUnits.map((unit) => {
     const stats = derivePlayerCombatStats(unit);
     const skills = getUnlockedSkills(unit);
@@ -544,7 +553,7 @@ export function createSliceBattleState(map: ChapterMap): SliceBattleState {
       hp: stats.maxHp,
       stm: stats.maxStm,
       mp: stats.maxMp,
-      experience: 0,
+      experience: options.experienceByUnit?.[unit.id] ?? 0,
       skills: [...new Set([...skills, ...(map.testLoadout?.[unit.id] ?? [])])],
       skillUses: {},
       facing: initialFacing(unit.position, map.enemies),
@@ -557,6 +566,8 @@ export function createSliceBattleState(map: ChapterMap): SliceBattleState {
 
   return {
     schemaVersion: 1,
+    battleId: globalThis.crypto?.randomUUID?.() ?? `battle-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    usesGuildInventory: options.inventory !== undefined,
     chapterId: map.id,
     turn: 1,
     level: map.level,
@@ -571,9 +582,9 @@ export function createSliceBattleState(map: ChapterMap): SliceBattleState {
     ambushFirstPhasePending: map.ambushStart ?? false,
     players,
     enemies,
-    inventory: { ...data.startingInventory },
+    inventory: { ...(options.inventory ?? data.startingInventory) },
     materials: [],
-    gold: 0,
+    gold: options.gold ?? 0,
     log: [
       map.ambushStart
         ? `Ambush! Enemy Phase begins in ${map.title}.`

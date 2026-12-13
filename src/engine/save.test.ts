@@ -9,6 +9,19 @@ const chapterOne = parseChapterMap(chapterOneData);
 const chapterThree = parseChapterMap(chapterThreeData);
 
 describe("battle save records", () => {
+  it("starts a campaign battle with the guild inventory and player progression", () => {
+    const state = createSliceBattleState(chapterOne, {
+      inventory: { potion: 7 },
+      gold: 90,
+      experienceByUnit: { bran: 25 },
+    });
+
+    expect(state.inventory).toEqual({ potion: 7 });
+    expect(state.gold).toBe(90);
+    expect(state.usesGuildInventory).toBe(true);
+    expect(state.players.find((player) => player.id === "bran")?.experience).toBe(25);
+  });
+
   it("accepts a current-version battle save", () => {
     const state = createSliceBattleState(chapterOne);
     const saved = parseSavedBattle({
@@ -35,7 +48,12 @@ describe("battle save records", () => {
 
   it("fills M3 state defaults when loading a legacy Chapter 1 save", () => {
     const state = createSliceBattleState(chapterOne);
-    const legacyState = { ...state, turnLimit: undefined };
+    const legacyState = {
+      ...state,
+      turnLimit: undefined,
+      battleId: undefined,
+      usesGuildInventory: undefined,
+    };
     const saved = parseSavedBattle({
       key: "chapter-1",
       schemaVersion: 1,
@@ -44,6 +62,8 @@ describe("battle save records", () => {
     });
 
     expect(saved.state.turnLimit).toBeNull();
+    expect(saved.state.battleId).toBe("battle-ch01-789");
+    expect(saved.state.usesGuildInventory).toBe(false);
   });
 
   it("rejects malformed or unsupported save records", () => {

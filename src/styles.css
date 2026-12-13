@@ -1535,6 +1535,43 @@ button {
   font-size: 12px;
 }
 
+.guild-dispatch-unit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: #aab8aa;
+  font-size: 12px;
+}
+
+.guild-dispatch-unit span {
+  grid-column: 1 / -1;
+}
+
+.guild-dispatch-unit button {
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 5px;
+  padding: 6px;
+  color: #e7eedf;
+  background: #26362e;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.guild-dispatch-unit button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.guild-unowned {
+  padding: 6px;
+  color: #78877c;
+  font-size: 10px;
+}
+
 .guild-spacer {
   margin-top: 18px;
 }
@@ -1680,6 +1717,36 @@ button {
 @media (max-width: 760px) {
   .unit-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guild-dialog {
+    padding: 18px 14px;
+  }
+
+  .guild-summary {
+    flex-wrap: wrap;
+  }
+
+  .guild-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .guild-section {
+    max-height: 34vh;
+  }
+
+  .guild-side {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+    padding: 16px 0 0;
+  }
+
+  .guild-roster-card {
+    grid-template-columns: 1fr;
+  }
+
+  .guild-card-actions {
+    min-width: 0;
   }
 
   .outcome-dialog h2 {

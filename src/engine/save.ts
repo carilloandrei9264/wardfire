@@ -102,6 +102,8 @@ export function parseSavedBattle(
   const state: SliceBattleState = {
     ...legacyState,
     chapterId: legacyState.chapterId ?? expectedChapterId,
+    battleId: legacyState.battleId ?? `battle-${expectedChapterId}-${record.savedAt}`,
+    usesGuildInventory: legacyState.usesGuildInventory ?? false,
     objectiveType: legacyState.objectiveType ?? "rout",
     objectivePosition: legacyState.objectivePosition ?? null,
     objectiveTargetId: legacyState.objectiveTargetId ?? null,
@@ -136,7 +138,7 @@ export async function saveBattle(state: SliceBattleState): Promise<void> {
     const transaction = database.transaction(STORE_NAME, "readwrite");
     transaction.objectStore(STORE_NAME).put({
       key,
-      schemaVersion: DATABASE_VERSION,
+      schemaVersion: BATTLE_SCHEMA_VERSION,
       savedAt: Date.now(),
       state,
     } satisfies StoredBattle);
@@ -214,6 +216,69 @@ export async function saveGuild(state: GuildState): Promise<void> {
   }).finally(() => database.close());
 }
 
+export async function saveBattleAndGuild(
+  state: SliceBattleState,
+  guild: GuildState,
+): Promise<void> {
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction([STORE_NAME, GUILD_STORE_NAME], "readwrite");
+    transaction.objectStore(STORE_NAME).put({
+      key: saveKeyForChapter(state.chapterId),
+      schemaVersion: BATTLE_SCHEMA_VERSION,
+      savedAt: Date.now(),
+      state,
+    } satisfies StoredBattle);
+    transaction.objectStore(GUILD_STORE_NAME).put({
+      key: "guild",
+      schemaVersion: 1,
+      savedAt: Date.now(),
+      state: guild,
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Unable to save battle and guild progress."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Saving battle and guild progress was aborted."));
+  }).finally(() => database.close());
+}
+
+export function parseGuildState(value: unknown): GuildState {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save is malformed.");
+  }
+  const record = value as Partial<GuildState>;
+  if (
+    record.schemaVersion !== 1 ||
+    typeof record.gold !== "number" ||
+    typeof record.reputation !== "number" ||
+    !Array.isArray(record.roster) ||
+    !Array.isArray(record.squadIds) ||
+    typeof record.inventory !== "object" ||
+    record.inventory === null ||
+    typeof record.materials !== "object" ||
+    record.materials === null ||
+    !Array.isArray(record.dispatches)
+  ) {
+    throw new Error("The guild save is invalid or uses an unsupported version.");
+  }
+  return {
+    ...record,
+    appliedBattleIds: Array.isArray(record.appliedBattleIds) ? record.appliedBattleIds : [],
+    ownedEquipment: Array.isArray(record.ownedEquipment) ? record.ownedEquipment : [],
+    completedBattles: typeof record.completedBattles === "number" ? record.completedBattles : 0,
+    roster: record.roster.map((unit) => {
+      if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {
+        throw new Error("The guild roster contains a malformed unit.");
+      }
+      return {
+        ...unit,
+        experience: typeof unit.experience === "number" ? unit.experience : 0,
+        masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
+        equipment: Array.isArray(unit.equipment) ? unit.equipment : [],
+      };
+    }),
+  } as GuildState;
+}
+
 export async function loadGuild(): Promise<GuildState | null> {
   const database = await openDatabase();
   try {
@@ -230,7 +295,11 @@ export async function loadGuild(): Promise<GuildState | null> {
           reject(new Error("The guild save is invalid or uses an unsupported version."));
           return;
         }
-        resolve(record.state as GuildState);
+        try {
+          resolve(parseGuildState(record.state));
+        } catch (error: unknown) {
+          reject(error);
+        }
       };
       request.onerror = () => reject(request.error ?? new Error("Unable to read the guild save."));
     });

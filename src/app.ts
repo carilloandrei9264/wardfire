@@ -10,6 +10,7 @@ import {
 import { parseChapterMap, type ChapterMap, type GridPosition, type PlayerUnit, type TerrainCode } from "./engine/map";
 import {
   buyGuildItem,
+  buyGuildEquipment,
   craftGuildPotion,
   createGuildState,
   equipGuildItem,
@@ -60,6 +61,7 @@ import {
   deleteBattleSave,
   loadBattle,
   loadGuild,
+  saveBattleAndGuild,
   saveBattle,
   saveGuild,
 } from "./engine/save";
@@ -297,19 +299,25 @@ export function mountApp(root: HTMLElement): void {
     classId: unit.classId,
     className: unit.className,
     level: unit.level,
+    experience: 0,
+    masteryPoints: 0,
     subclass: ["Blacksmith", "Scout", "Herbalist", "Alchemist"][index] ?? "Caretaker",
     state: "idle",
     equipment: [],
   }));
   let guildState = createGuildState(initialRoster);
   let guildSaveQueue = Promise.resolve();
-  let guildBattleApplied = false;
 
   function guildBattleMap(map: ChapterMap): ChapterMap {
+    if (map.id === "m3-mechanics-lab") return map;
     const selected = new Set(guildState.squadIds);
     const rosterById = new Map(guildState.roster.map((unit) => [unit.id, unit]));
     const playerUnits: PlayerUnit[] = map.playerUnits
-      .filter((unit) => selected.has(unit.id))
+      .filter((unit) =>
+        selected.has(unit.id) &&
+        rosterById.get(unit.id)?.state !== "wounded" &&
+        rosterById.get(unit.id)?.state !== "on-dispatch",
+      )
       .map((unit) => {
         const guildUnit = rosterById.get(unit.id);
         if (!guildUnit) return unit;
@@ -328,7 +336,20 @@ export function mountApp(root: HTMLElement): void {
     return { ...map, playerUnits };
   }
 
-  let state = createSliceBattleState(guildBattleMap(activeMap));
+  function createGuildBattleState(map: ChapterMap): SliceBattleState {
+    if (map.id === "m3-mechanics-lab") {
+      return createSliceBattleState(map);
+    }
+    return createSliceBattleState(guildBattleMap(map), {
+      inventory: guildState.inventory,
+      gold: guildState.gold,
+      experienceByUnit: Object.fromEntries(
+        guildState.roster.map((unit) => [unit.id, unit.experience]),
+      ),
+    });
+  }
+
+  let state = createGuildBattleState(activeMap);
   let selectedUnitId: string | null = null;
   let selectedTargetId: string | null = null;
   let selectedSkillId: string | null = null;
@@ -369,7 +390,39 @@ export function mountApp(root: HTMLElement): void {
   function persistGuild(): void {
     guildSaveQueue = guildSaveQueue
       .then(() => saveGuild(guildState))
-      .catch((error: unknown) => console.error("Wardfire guild save failed.", error));
+      .catch((error: unknown) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        saveStatus.textContent = `Guild save failed: ${detail}`;
+        console.error("Wardfire guild save failed.", error);
+      });
+  }
+
+  function persistBattleAndGuild(snapshot: SliceBattleState): void {
+    guildSaveQueue = guildSaveQueue
+      .then(async () => {
+        await saveQueue;
+        await saveBattleAndGuild(snapshot, guildState);
+        saveStatus.textContent = `Battle and guild saved · ${new Date().toLocaleTimeString()}`;
+      })
+      .catch((error: unknown) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        saveStatus.textContent = `Battle and guild save failed: ${detail}`;
+        console.error("Wardfire battle and guild save failed.", error);
+      });
+  }
+
+  function getGuildProgress(experiencePerUnit: number): GuildBattleRewards["playerProgress"] {
+    const activePlayers = new Map(state.players.map((player) => [player.id, player]));
+    return guildState.roster.map((unit) => {
+      const active = activePlayers.get(unit.id);
+      let level = active?.level ?? unit.level;
+      let experience = active?.experience ?? unit.experience + Math.floor(experiencePerUnit / 2);
+      while (level < 25 && experience >= 100 + 10 * level) {
+        experience -= 100 + 10 * level;
+        level += 1;
+      }
+      return { id: unit.id, level, experience };
+    });
   }
 
   function openGuildHall(): void {
@@ -382,10 +435,18 @@ export function mountApp(root: HTMLElement): void {
     const rank = getGuildRank(guildState.reputation);
     const rosterRows = guildState.roster.map((unit) => {
       const selected = guildState.squadIds.includes(unit.id);
+      const stateLabel = unit.state === "on-dispatch"
+        ? "On dispatch"
+        : unit.state === "wounded"
+          ? "Wounded"
+          : selected ? "Deployed" : "Idle";
       const equipmentRows = EQUIPMENT
         .filter((item) => item.classIds.includes(unit.classId))
         .map((item) => {
           const equipped = unit.equipment.includes(item.id);
+          if (!guildState.ownedEquipment.includes(item.id)) {
+            return `<small class="guild-unowned">${escapeHtml(item.name)} · not owned</small>`;
+          }
           return `<button type="button" data-guild-action="equip" data-unit-id="${unit.id}" data-equipment-id="${item.id}"${equipped ? " disabled" : ""}>${equipped ? "Equipped" : `Equip ${escapeHtml(item.name)}`}</button>`;
         }).join("");
       return `
@@ -393,11 +454,12 @@ export function mountApp(root: HTMLElement): void {
           <div>
             <p class="eyebrow">${escapeHtml(unit.className)} · ${escapeHtml(unit.subclass)}</p>
             <h3>${escapeHtml(unit.name)}</h3>
-            <p>Lv ${unit.level} · ${escapeHtml(unit.state)}</p>
+            <p>Lv ${unit.level} · ${stateLabel}</p>
+            <p>Mastery points: ${unit.masteryPoints}</p>
             <p class="guild-equipment">${unit.equipment.length ? unit.equipment.map((id) => escapeHtml(EQUIPMENT.find((item) => item.id === id)?.name ?? id)).join(", ") : "No equipment"}</p>
           </div>
           <div class="guild-card-actions">
-            <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.state !== "idle" ? " disabled" : ""}>${selected ? "Remove from squad" : "Add to squad"}</button>
+            <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${selected ? "Remove from squad" : "Add to squad"}</button>
             ${equipmentRows}
           </div>
         </article>`;
@@ -427,18 +489,29 @@ export function mountApp(root: HTMLElement): void {
         </section>
         <section class="guild-section guild-side">
           <p class="eyebrow">SHOP</p>
-          <div class="guild-shop-row"><span>Potion · 45 gold</span><button type="button" data-guild-action="buy-potion">Buy</button></div>
-          <div class="guild-shop-row"><span>Phoenix Down · 450 gold</span><button type="button" data-guild-action="buy-phoenix">Buy</button></div>
+          <div class="guild-shop-row"><span>Potion · 45 gold</span><button type="button" data-guild-action="buy-potion" ${guildState.gold < 45 ? "disabled" : ""}>Buy</button></div>
+          <div class="guild-shop-row"><span>Phoenix Down · 450 gold</span><button type="button" data-guild-action="buy-phoenix" ${guildState.gold < 450 ? "disabled" : ""}>Buy</button></div>
+          <p class="eyebrow guild-spacer">EQUIPMENT</p>
+          ${EQUIPMENT.map((item) => `
+            <div class="guild-shop-row">
+              <span>${escapeHtml(item.name)} · ${item.price} gold</span>
+              <button type="button" data-guild-action="buy-equipment" data-equipment-id="${item.id}" ${guildState.ownedEquipment.includes(item.id) || guildState.gold < item.price ? "disabled" : ""}>${guildState.ownedEquipment.includes(item.id) ? "Owned" : "Buy"}</button>
+            </div>`).join("")}
           <p class="eyebrow guild-spacer">CRAFTING</p>
           <div class="guild-shop-row"><span>Potion · 1 Herb + 1 Water</span><button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button></div>
           <p class="eyebrow guild-spacer">MATERIALS &amp; INVENTORY</p>
           <ul class="guild-materials">${materials || "<li>Inventory empty</li>"}</ul>
           <p>Potion: <b>${guildState.inventory.potion ?? 0}</b> · Phoenix Down: <b>${guildState.inventory.phoenix_down ?? 0}</b></p>
           <p class="eyebrow guild-spacer">DISPATCH BOARD</p>
+          <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
           <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
-          ${idleUnits.length ? idleUnits.map((unit) =>
-            `<div class="guild-shop-row"><span>${escapeHtml(unit.name)} · idle</span><button type="button" data-guild-action="dispatch-mining" data-unit-id="${unit.id}">Send mining · 2 battles</button></div>`,
-          ).join("") : "<p>All idle units are deployed or away.</p>"}
+          ${idleUnits.length ? idleUnits.map((unit) => `
+            <div class="guild-dispatch-unit">
+              <span>${escapeHtml(unit.name)} · idle</span>
+              <button type="button" data-guild-action="dispatch" data-dispatch-type="mining" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Mining · 2 battles</button>
+              <button type="button" data-guild-action="dispatch" data-dispatch-type="training" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Training · 1 battle</button>
+              <button type="button" data-guild-action="dispatch" data-dispatch-type="trade" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Trade · 2 battles</button>
+            </div>`).join("") : "<p>All idle units are deployed or away.</p>"}
         </section>
       </div>
       <button type="button" class="guild-resume" data-action="close-guild">Return to battle</button>`;
@@ -1037,11 +1110,20 @@ export function mountApp(root: HTMLElement): void {
       `;
     } else if (state.phase === "victory" && state.rewards) {
       const rewards = state.rewards;
-      if (!guildBattleApplied) {
-        guildBattleApplied = true;
-        const guildRewards: GuildBattleRewards = { gold: rewards.gold, drops: rewards.drops };
-        guildState = completeGuildBattle(guildState, guildRewards);
-        persistGuild();
+      if (activeMap.id !== "m3-mechanics-lab") {
+        const guildRewards: GuildBattleRewards = {
+          victory: true,
+          gold: rewards.gold,
+          drops: rewards.drops,
+          inventory: state.usesGuildInventory ? state.inventory : undefined,
+          playerProgress: getGuildProgress(rewards.experiencePerUnit),
+          woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
+        };
+        const nextGuild = completeGuildBattle(guildState, state.battleId, guildRewards);
+        if (nextGuild !== guildState) {
+          guildState = nextGuild;
+          persistBattleAndGuild(state);
+        }
       }
       content = `
           <p class="eyebrow">BATTLE COMPLETE</p>
@@ -1359,12 +1441,23 @@ export function mountApp(root: HTMLElement): void {
   async function retreat(): Promise<void> {
     try {
       await saveQueue;
-      await deleteBattleSave(activeMap.id);
-      if (!guildBattleApplied) {
-        guildBattleApplied = true;
-        guildState = completeGuildBattle(guildState, { gold: 0 });
-        persistGuild();
+      await guildSaveQueue;
+      if (activeMap.id !== "m3-mechanics-lab") {
+        const nextGuild = completeGuildBattle(
+          guildState,
+          state.battleId,
+          {
+            victory: false,
+            inventory: state.usesGuildInventory ? state.inventory : undefined,
+            woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
+          },
+        );
+        if (nextGuild !== guildState) {
+          guildState = nextGuild;
+          await saveGuild(guildState);
+        }
       }
+      await deleteBattleSave(activeMap.id);
       retreated = true;
       enemyThreatVisible = false;
       inspectionMode = false;
@@ -1379,9 +1472,9 @@ export function mountApp(root: HTMLElement): void {
   async function startNewBattle(): Promise<void> {
     try {
       await saveQueue;
+      await guildSaveQueue;
       await deleteBattleSave(activeMap.id);
-      guildBattleApplied = false;
-      state = createSliceBattleState(guildBattleMap(activeMap));
+      state = createGuildBattleState(activeMap);
       enemyThreatVisible = false;
       inspectionMode = false;
       battleLogExpanded = false;
@@ -1416,11 +1509,11 @@ export function mountApp(root: HTMLElement): void {
     }
     try {
       await saveQueue;
+      await guildSaveQueue;
       const saved = await loadBattle(map.id);
       activeMap = map;
       view.setMap(activeMap);
-      guildBattleApplied = false;
-      state = saved?.state ?? createSliceBattleState(guildBattleMap(activeMap));
+      state = saved?.state ?? createGuildBattleState(activeMap);
       selectedUnitId = null;
       selectedTargetId = null;
       selectedSkillId = null;
@@ -1539,6 +1632,7 @@ export function mountApp(root: HTMLElement): void {
         break;
       case "close-guild":
         guildDialog.close();
+        render();
         break;
       case "guard": {
         const unit = selectedPlayer();
@@ -1578,8 +1672,7 @@ export function mountApp(root: HTMLElement): void {
         confirmTarget();
         break;
       case "retry":
-        guildBattleApplied = false;
-        state = createSliceBattleState(guildBattleMap(activeMap));
+        state = createGuildBattleState(activeMap);
         enemyThreatVisible = false;
         inspectionMode = false;
         selectedUnitId = null;
@@ -1644,14 +1737,23 @@ export function mountApp(root: HTMLElement): void {
       guildState = buyGuildItem(guildState, "potion");
     } else if (action === "buy-phoenix") {
       guildState = buyGuildItem(guildState, "phoenix_down");
+    } else if (action === "buy-equipment") {
+      const equipmentId = button.dataset.equipmentId;
+      if (equipmentId) guildState = buyGuildEquipment(guildState, equipmentId);
     } else if (action === "craft-potion") {
       guildState = craftGuildPotion(guildState);
     } else if (action === "sell-material") {
       const materialId = button.dataset.materialId;
       if (materialId) guildState = sellGuildMaterial(guildState, materialId);
-    } else if (action === "dispatch-mining") {
+    } else if (action === "dispatch") {
       const unitId = button.dataset.unitId;
-      if (unitId) guildState = startGuildDispatch(guildState, [unitId], "mining");
+      const dispatchType = button.dataset.dispatchType;
+      if (
+        unitId &&
+        (dispatchType === "mining" || dispatchType === "training" || dispatchType === "trade")
+      ) {
+        guildState = startGuildDispatch(guildState, [unitId], dispatchType);
+      }
     }
     persistGuild();
     renderGuildHall();
@@ -1686,9 +1788,13 @@ export function mountApp(root: HTMLElement): void {
       message = `Battle restored from autosave (${new Date(saved.savedAt).toLocaleString()}).`;
       saveStatus.textContent = `Restored · ${new Date(saved.savedAt).toLocaleString()}`;
     } else {
+      state = createGuildBattleState(activeMap);
       saveStatus.textContent = "Autosave ready · no previous battle";
     }
     render();
+    if (!saved) {
+      queueSave(state);
+    }
     if (state.phase === "enemy") {
       void resolveEnemyPhase(false);
     }
