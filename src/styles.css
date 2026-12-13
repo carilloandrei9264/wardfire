@@ -1551,17 +1551,23 @@ button {
   grid-column: 1 / -1;
 }
 
-.guild-dispatch-unit button {
+.guild-dispatch-unit button,
+.guild-dispatch-unit select {
   border: 1px solid rgba(198, 219, 150, 0.22);
   border-radius: 5px;
   padding: 6px;
   color: #e7eedf;
   background: #26362e;
-  cursor: pointer;
-  font-size: 10px;
+  font: inherit;
+  font-size: 11px;
 }
 
-.guild-dispatch-unit button:disabled {
+.guild-dispatch-unit button {
+  cursor: pointer;
+}
+
+.guild-dispatch-unit button:disabled,
+.guild-dispatch-unit select:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }

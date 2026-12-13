@@ -471,9 +471,31 @@ export function mountApp(root: HTMLElement): void {
           <button type="button" data-guild-action="sell-material" data-material-id="${id}">Sell 1</button>
         </li>`).join("");
     const dispatches = guildState.dispatches.map((dispatch) =>
-      `<li><b>${escapeHtml(dispatch.name)}</b><span>${dispatch.battlesRemaining} battle${dispatch.battlesRemaining === 1 ? "" : "s"} left · ${escapeHtml(dispatch.reward)}</span></li>`,
+      `<li><b>${escapeHtml(dispatch.name)}</b><span>${dispatch.battlesRemaining}/${dispatch.duration} battles · ${escapeHtml(dispatch.reward)}</span></li>`,
     ).join("");
     const idleUnits = guildState.roster.filter((unit) => unit.state === "idle" && !guildState.squadIds.includes(unit.id));
+    const maxDispatchDuration = rank.rank >= 3 ? 4 : rank.rank === 2 ? 3 : 2;
+    const durationOptions = Array.from({ length: maxDispatchDuration }, (_, index) => {
+      const duration = index + 1;
+      const durationName = ["Quick", "Standard", "Long", "Expedition"][index];
+      return `<option value="${duration}">${durationName} · ${duration} battle${duration === 1 ? "" : "s"}</option>`;
+    }).join("");
+    const dispatchControls = idleUnits.map((unit) => {
+      return `
+        <div class="guild-dispatch-unit">
+          <span>${escapeHtml(unit.name)} · idle</span>
+          <select data-dispatch-type aria-label="Dispatch type for ${escapeHtml(unit.name)}">
+            <option value="mining">Mining</option>
+            <option value="hunting">Hunting</option>
+            <option value="foraging">Foraging</option>
+            <option value="fishing">Fishing</option>
+            <option value="training">Training</option>
+            <option value="trade">Trade</option>
+          </select>
+          <select data-dispatch-duration aria-label="Dispatch duration for ${escapeHtml(unit.name)}">${durationOptions}</select>
+          <button type="button" data-guild-action="dispatch" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Send</button>
+        </div>`;
+    }).join("");
     guildContent.innerHTML = `
       <p class="eyebrow">CAMP · WHISPERING FOREST</p>
       <h2 id="guild-title">Guild Hall</h2>
@@ -505,13 +527,7 @@ export function mountApp(root: HTMLElement): void {
           <p class="eyebrow guild-spacer">DISPATCH BOARD</p>
           <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
           <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
-          ${idleUnits.length ? idleUnits.map((unit) => `
-            <div class="guild-dispatch-unit">
-              <span>${escapeHtml(unit.name)} · idle</span>
-              <button type="button" data-guild-action="dispatch" data-dispatch-type="mining" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Mining · 2 battles</button>
-              <button type="button" data-guild-action="dispatch" data-dispatch-type="training" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Training · 1 battle</button>
-              <button type="button" data-guild-action="dispatch" data-dispatch-type="trade" data-unit-id="${unit.id}" ${guildState.dispatches.length >= rank.dispatchSlots ? "disabled" : ""}>Trade · 2 battles</button>
-            </div>`).join("") : "<p>All idle units are deployed or away.</p>"}
+          ${idleUnits.length ? dispatchControls : "<p>All idle units are deployed or away.</p>"}
         </section>
       </div>
       <button type="button" class="guild-resume" data-action="close-guild">Return to battle</button>`;
@@ -1747,16 +1763,45 @@ export function mountApp(root: HTMLElement): void {
       if (materialId) guildState = sellGuildMaterial(guildState, materialId);
     } else if (action === "dispatch") {
       const unitId = button.dataset.unitId;
-      const dispatchType = button.dataset.dispatchType;
+      const controls = button.closest<HTMLElement>(".guild-dispatch-unit");
+      const dispatchType = controls?.querySelector<HTMLSelectElement>("[data-dispatch-type]")?.value;
+      const selectedDuration = Number(
+        controls?.querySelector<HTMLSelectElement>("[data-dispatch-duration]")?.value,
+      );
       if (
         unitId &&
-        (dispatchType === "mining" || dispatchType === "training" || dispatchType === "trade")
+        (
+          dispatchType === "mining" ||
+          dispatchType === "hunting" ||
+          dispatchType === "foraging" ||
+          dispatchType === "fishing" ||
+          dispatchType === "training" ||
+          dispatchType === "trade"
+        )
       ) {
-        guildState = startGuildDispatch(guildState, [unitId], dispatchType);
+        const duration = dispatchType === "training" ? 1 : dispatchType === "trade" ? 2 : selectedDuration;
+        guildState = startGuildDispatch(guildState, [unitId], dispatchType, duration);
       }
     }
     persistGuild();
     renderGuildHall();
+  });
+
+  guildDialog.addEventListener("change", (event) => {
+    const typeSelect = event.target;
+    if (!(typeSelect instanceof HTMLSelectElement) || !typeSelect.matches("[data-dispatch-type]")) {
+      return;
+    }
+    const durationSelect = typeSelect
+      .closest(".guild-dispatch-unit")
+      ?.querySelector<HTMLSelectElement>("[data-dispatch-duration]");
+    if (!durationSelect) return;
+    if (typeSelect.value === "training" || typeSelect.value === "trade") {
+      durationSelect.value = typeSelect.value === "training" ? "1" : "2";
+      durationSelect.disabled = true;
+    } else {
+      durationSelect.disabled = false;
+    }
   });
 
   requireElement<HTMLButtonElement>('[data-camera="out"]').addEventListener("click", () => view.zoom(-1));

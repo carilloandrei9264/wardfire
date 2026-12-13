@@ -48,7 +48,7 @@ describe("Guild Hall", () => {
     const dispatched = startGuildDispatch(state, ["bran"], "training");
     expect(dispatched.roster[0]?.state).toBe("on-dispatch");
     expect(dispatched.dispatches).toHaveLength(1);
-    const returned = completeGuildBattle(dispatched, "battle-1", { gold: 250 });
+    const returned = completeGuildBattle(dispatched, "battle-1", { victory: true, gold: 250 });
     expect(returned.roster[0]?.state).toBe("idle");
     expect(returned.dispatches).toHaveLength(0);
     expect(returned.completedBattles).toBe(1);
@@ -61,6 +61,74 @@ describe("Guild Hall", () => {
 
     expect(returned.roster[0]?.masteryPoints).toBe(1);
     expect(returned.roster[0]?.state).toBe("idle");
+  });
+
+  it("unlocks longer mining dispatches at Guild Rank 2 and 3", () => {
+    const state = createGuildState(roster);
+    const idleState = { ...state, squadIds: [] };
+    expect(startGuildDispatch(idleState, ["bran"], "mining", 3)).toBe(idleState);
+
+    const rankTwo = { ...idleState, reputation: 300 };
+    const longDispatch = startGuildDispatch(rankTwo, ["bran"], "mining", 3);
+    expect(longDispatch.dispatches[0]?.battlesRemaining).toBe(3);
+
+    const rankThree = { ...idleState, reputation: 800 };
+    const expedition = startGuildDispatch(rankThree, ["bran"], "mining", 4);
+    expect(expedition.dispatches[0]?.battlesRemaining).toBe(4);
+  });
+
+  it("applies gathering yield from duration, extra units, and a matching Miner", () => {
+    const state = createGuildState(roster);
+    const idleState = {
+      ...state,
+      squadIds: [],
+      roster: state.roster.map((unit) =>
+        unit.id === "bran" ? { ...unit, subclass: "Miner" } : unit,
+      ),
+    };
+    const dispatched = startGuildDispatch(idleState, ["bran", "lirael", "mira"], "mining", 2);
+    expect(dispatched.dispatches[0]?.reward).toBe("10 iron ore");
+
+    const returned = completeGuildBattle(dispatched, "mining-1");
+    const completed = completeGuildBattle(returned, "mining-2");
+    expect(completed.materials.iron_ore).toBe(12);
+  });
+
+  it("produces the matching T1 resource for Hunting, Foraging, and Fishing", () => {
+    const cases = [
+      { type: "hunting", subclass: "Hunter", material: "rawhide" },
+      { type: "foraging", subclass: "Herbalist", material: "field_herb" },
+      { type: "fishing", subclass: "Fisher", material: "fresh_fish" },
+    ] as const;
+    for (const [index, dispatchCase] of cases.entries()) {
+      const state = {
+        ...createGuildState(roster),
+        squadIds: [],
+        roster: roster.map((unit) =>
+          unit.id === "bran" ? { ...unit, subclass: dispatchCase.subclass } : unit,
+        ),
+      };
+      const dispatched = startGuildDispatch(state, ["bran"], dispatchCase.type, 1);
+      const completed = completeGuildBattle(dispatched, `gathering-${index}`);
+      expect(completed.materials[dispatchCase.material]).toBe(
+        (state.materials[dispatchCase.material] ?? 0) + 4,
+      );
+    }
+  });
+
+  it("calculates trade dispatch gold and the Merchant bonus", () => {
+    const state = createGuildState(roster);
+    const idleState = {
+      ...state,
+      squadIds: [],
+      roster: state.roster.map((unit) =>
+        unit.id === "bran" ? { ...unit, subclass: "Merchant" } : unit,
+      ),
+    };
+    const dispatched = startGuildDispatch(idleState, ["bran"], "trade");
+    const waiting = completeGuildBattle(dispatched, "trade-1");
+    const completed = completeGuildBattle(waiting, "trade-2");
+    expect(completed.gold).toBe(563);
   });
 
   it("applies a battle only once and keeps rewards, inventory, and XP in the guild", () => {
@@ -104,6 +172,22 @@ describe("Guild Hall", () => {
     expect(legacy.roster[0]?.masteryPoints).toBe(0);
   });
 
+  it("migrates existing generic gathering dispatches to Mining", () => {
+    const state = { ...createGuildState(roster), squadIds: [] };
+    const dispatched = startGuildDispatch(state, ["bran"], "mining", 2);
+    const legacy = parseGuildState({
+      ...dispatched,
+      dispatches: dispatched.dispatches.map((dispatch) => ({
+        ...dispatch,
+        type: "gathering",
+        duration: undefined,
+      })),
+    });
+
+    expect(legacy.dispatches[0]?.type).toBe("mining");
+    expect(legacy.dispatches[0]?.duration).toBe(2);
+  });
+
   it("advances dispatch timers on a retreat without claiming victory rewards", () => {
     const state = setSquadMember(createGuildState(roster), "bran");
     const dispatched = startGuildDispatch(state, ["bran"], "mining");
@@ -114,7 +198,7 @@ describe("Guild Hall", () => {
     expect(returned.gold).toBe(state.gold);
     expect(returned.reputation).toBe(0);
     expect(returned.roster[0]?.state).toBe("idle");
-    expect(returned.materials.iron_ore).toBe(5);
+    expect(returned.materials.iron_ore).toBe(9);
   });
 
   it("keeps a wounded unit out for the next battle, then recovers them", () => {

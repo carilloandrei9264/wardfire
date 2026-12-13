@@ -15,8 +15,9 @@ export interface GuildUnit {
 export interface GuildDispatch {
   id: string;
   name: string;
-  type: "gathering" | "training" | "trade";
+  type: "mining" | "hunting" | "foraging" | "fishing" | "training" | "trade";
   unitIds: string[];
+  duration: number;
   battlesRemaining: number;
   reward: string;
 }
@@ -63,6 +64,41 @@ export const EQUIPMENT: EquipmentDefinition[] = [
   { id: "healing_staff", name: "Healing Staff", slot: "weapon", classIds: ["priest"], attackBonus: 0, defenseBonus: 0, magicBonus: 4, price: 200 },
   { id: "ember_staff", name: "Ember Staff", slot: "weapon", classIds: ["fire_mage"], attackBonus: 0, defenseBonus: 0, magicBonus: 5, price: 200 },
 ];
+
+const GATHERING_DISPATCHES = {
+  mining: { name: "Ore Prospect", material: "iron_ore", specialist: ["miner"], materialName: "iron ore" },
+  hunting: { name: "Hunt", material: "rawhide", specialist: ["hunter"], materialName: "rawhide" },
+  foraging: { name: "Forage", material: "field_herb", specialist: ["herbalist", "scout"], materialName: "field herbs" },
+  fishing: { name: "Fishing Trip", material: "fresh_fish", specialist: ["fisher"], materialName: "fresh fish" },
+} as const;
+
+function getGatheringDispatch(type: GuildDispatch["type"]) {
+  switch (type) {
+    case "mining":
+    case "hunting":
+    case "foraging":
+    case "fishing":
+      return GATHERING_DISPATCHES[type];
+    default:
+      return undefined;
+  }
+}
+
+function getGatheringYield(
+  duration: number,
+  unitIds: string[],
+  roster: GuildUnit[],
+  specialists: readonly string[],
+): number {
+  const baseYield = [0, 3, 7, 12, 16][duration] ?? 0;
+  const matchingSpecialist = unitIds.some((id) => {
+    const unit = roster.find((candidate) => candidate.id === id);
+    return unit && specialists.some((specialist) => specialist === unit.subclass.toLowerCase());
+  });
+  return baseYield +
+    Math.ceil(duration / 2) * (unitIds.length - 1) +
+    (matchingSpecialist ? Math.ceil(duration / 2) : 0);
+}
 
 export function createGuildState(roster: GuildUnit[]): GuildState {
   return {
@@ -173,14 +209,21 @@ export function craftGuildPotion(state: GuildState): GuildState {
 export function startGuildDispatch(
   state: GuildState,
   unitIds: string[],
-  type: "mining" | "training" | "trade",
+  type: "mining" | "hunting" | "foraging" | "fishing" | "training" | "trade",
+  duration = type === "training" ? 1 : 2,
 ): GuildState {
   const rank = getGuildRank(state.reputation);
+  const maximumDuration = rank.rank >= 3 ? 4 : rank.rank === 2 ? 3 : 2;
   if (
     state.dispatches.length >= rank.dispatchSlots ||
     unitIds.length < 1 ||
     unitIds.length > 3 ||
-    new Set(unitIds).size !== unitIds.length
+    new Set(unitIds).size !== unitIds.length ||
+    !Number.isInteger(duration) ||
+    duration < 1 ||
+    duration > maximumDuration ||
+    (type === "training" && duration !== 1) ||
+    (type === "trade" && duration !== 2)
   ) {
     return state;
   }
@@ -190,14 +233,22 @@ export function startGuildDispatch(
   })) {
     return state;
   }
-  const duration = type === "training" ? 1 : type === "trade" ? 2 : 2;
-  const names = { mining: "Ore Prospect", training: "Combat Training", trade: "Forest Caravan" };
-  const reward = type === "mining" ? "3 iron ore" : type === "training" ? "+1 mastery point" : "gold";
+  const gathering = getGatheringDispatch(type);
+  const name = gathering
+    ? `${["Quick", "Standard", "Long", "Expedition"][duration - 1]} ${gathering.name}`
+    : type === "training" ? "Combat Training" : "Forest Caravan";
+  const gatheringYield = gathering
+    ? getGatheringYield(duration, unitIds, state.roster, gathering.specialist)
+    : 0;
+  const reward = gathering
+    ? `${gatheringYield} ${gathering.materialName}`
+    : type === "training" ? "+1 mastery point" : "gold";
   const dispatch: GuildDispatch = {
     id: `dispatch-${state.completedBattles}-${state.dispatches.length}`,
-    name: names[type],
-    type: type === "trade" ? "trade" : type === "training" ? "training" : "gathering",
+    name,
+    type,
     unitIds,
+    duration,
     battlesRemaining: duration,
     reward,
   };
@@ -232,10 +283,26 @@ export function completeGuildBattle(
     .flatMap((dispatch) => dispatch.unitIds));
   let materials = { ...state.materials };
   for (const dispatch of state.dispatches.filter((candidate) => candidate.battlesRemaining === 1)) {
-    if (dispatch.type === "gathering") {
-      materials = { ...materials, iron_ore: (materials.iron_ore ?? 0) + 3 };
-    } else if (dispatch.type === "trade") {
-      gold += 125;
+    if (dispatch.type === "trade") {
+      const merchantOnDispatch = dispatch.unitIds.some((id) =>
+        state.roster.find((unit) => unit.id === id)?.subclass.toLowerCase() === "merchant",
+      );
+      const extraUnitMultiplier = 1 + 0.1 * (dispatch.unitIds.length - 1);
+      const merchantMultiplier = merchantOnDispatch ? 1.25 : 1;
+      gold += Math.round(250 * 0.5 * dispatch.duration * extraUnitMultiplier * merchantMultiplier);
+    } else {
+      const gathering = getGatheringDispatch(dispatch.type);
+      if (!gathering) continue;
+      const amount = getGatheringYield(
+        dispatch.duration,
+        dispatch.unitIds,
+        state.roster,
+        gathering.specialist,
+      );
+      materials = {
+        ...materials,
+        [gathering.material]: (materials[gathering.material] ?? 0) + amount,
+      };
     }
   }
   for (const drop of rewards?.victory ? rewards.drops ?? [] : []) {

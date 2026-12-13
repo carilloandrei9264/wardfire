@@ -7,6 +7,12 @@ const STORE_NAME = "battle-saves";
 const GUILD_STORE_NAME = "guild-saves";
 const BATTLE_SCHEMA_VERSION = 1;
 
+function isGuildDispatchType(
+  value: string,
+): value is GuildState["dispatches"][number]["type"] {
+  return ["mining", "hunting", "foraging", "fishing", "training", "trade"].includes(value);
+}
+
 function saveKeyForChapter(chapterId: string): string {
   return chapterId === "ch01" ? "chapter-1" : `chapter-${chapterId}`;
 }
@@ -274,6 +280,20 @@ export function parseGuildState(value: unknown): GuildState {
         experience: typeof unit.experience === "number" ? unit.experience : 0,
         masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
         equipment: Array.isArray(unit.equipment) ? unit.equipment : [],
+      };
+    }),
+    dispatches: record.dispatches.map((dispatch) => {
+      const savedType = String(dispatch.type);
+      const type = savedType === "gathering" ? "mining" : savedType;
+      if (!isGuildDispatchType(type)) {
+        throw new Error(`The guild save contains an unsupported dispatch type "${savedType}".`);
+      }
+      return {
+        ...dispatch,
+        type,
+        duration: typeof dispatch.duration === "number"
+          ? dispatch.duration
+          : dispatch.battlesRemaining,
       };
     }),
   } as GuildState;
