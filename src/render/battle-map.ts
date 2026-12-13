@@ -35,6 +35,10 @@ const PLAYER_COLORS: Record<PlayerRace, string> = {
 const ENEMY_COLORS: Record<EnemyTag, string> = {
   BEAST: "#a97543",
   SLIME: "#86bb61",
+  PLANT: "#638c4a",
+  INSECT: "#9a8250",
+  ELEMENTAL: "#6d86c7",
+  CONSTRUCT: "#858b91",
 };
 
 function isTerrainCode(code: string): code is TerrainCode {
@@ -59,13 +63,16 @@ export interface BattleMapScene {
   movementTiles: readonly GridPosition[];
   attackTiles: readonly GridPosition[];
   threatTiles: readonly GridPosition[];
+  fogTiles: readonly GridPosition[];
+  chargeTiles: readonly GridPosition[];
+  objectivePosition: GridPosition | null;
 }
 
 export class BattleMapView {
   private readonly context: CanvasRenderingContext2D;
   private readonly resizeObserver: ResizeObserver;
   private readonly canvas: HTMLCanvasElement;
-  private readonly map: ChapterMap;
+  private map: ChapterMap;
   private readonly onTileClick: (position: GridPosition) => void;
   private readonly onTileInspect: (position: GridPosition) => void;
   private readonly onZoomChange: (zoom: ZoomLevel) => void;
@@ -88,6 +95,9 @@ export class BattleMapView {
     movementTiles: [],
     attackTiles: [],
     threatTiles: [],
+    fogTiles: [],
+    chargeTiles: [],
+    objectivePosition: null,
   };
 
   constructor(
@@ -122,6 +132,13 @@ export class BattleMapView {
     this.scene = scene;
     this.draw();
     this.updateOverlayAnimation();
+  }
+
+  setMap(map: ChapterMap): void {
+    this.map = map;
+    this.userAdjustedCamera = false;
+    this.fitCameraToViewport();
+    this.draw();
   }
 
   zoom(direction: -1 | 1, point?: { x: number; y: number }): void {
@@ -379,17 +396,76 @@ export class BattleMapView {
       }
     }
 
+    this.drawFog(offset.x, offset.y, tileSize);
     this.drawOverlays(offset.x, offset.y, tileSize);
     this.drawGrid(offset.x, offset.y, tileSize);
     this.drawPlayers(offset.x, offset.y, tileSize);
     this.drawEnemies(offset.x, offset.y, tileSize);
+    this.drawObjective(offset.x, offset.y, tileSize);
+    this.drawCharges(offset.x, offset.y, tileSize);
+  }
+
+  private drawFog(offsetX: number, offsetY: number, tileSize: number): void {
+    this.context.save();
+    this.context.fillStyle = "rgba(5, 9, 8, 0.72)";
+    for (const tile of this.scene.fogTiles) {
+      this.context.fillRect(
+        offsetX + tile.x * tileSize,
+        offsetY + tile.y * tileSize,
+        tileSize,
+        tileSize,
+      );
+    }
+    this.context.restore();
+  }
+
+  private drawObjective(offsetX: number, offsetY: number, tileSize: number): void {
+    const position = this.scene.objectivePosition;
+    if (!position) {
+      return;
+    }
+    const left = offsetX + position.x * tileSize;
+    const top = offsetY + position.y * tileSize;
+    this.context.save();
+    this.context.fillStyle = "rgba(244, 198, 92, 0.32)";
+    this.context.strokeStyle = "#f4c65c";
+    this.context.lineWidth = Math.max(2, this.camera.zoom);
+    this.context.fillRect(left, top, tileSize, tileSize);
+    this.context.strokeRect(left + 2, top + 2, tileSize - 4, tileSize - 4);
+    this.context.fillStyle = "#fff2be";
+    this.context.font = `700 ${Math.max(9, tileSize * 0.4)}px system-ui, sans-serif`;
+    this.context.textAlign = "center";
+    this.context.textBaseline = "middle";
+    this.context.fillText("S", left + tileSize / 2, top + tileSize / 2);
+    this.context.restore();
+  }
+
+  private drawCharges(offsetX: number, offsetY: number, tileSize: number): void {
+    this.context.save();
+    this.context.strokeStyle = "#ffb54d";
+    this.context.fillStyle = `rgba(255, 139, 43, ${0.14 + this.overlayPulse * 0.1})`;
+    this.context.lineWidth = Math.max(1, this.camera.zoom);
+    for (const tile of this.scene.chargeTiles) {
+      const left = offsetX + tile.x * tileSize;
+      const top = offsetY + tile.y * tileSize;
+      this.context.fillRect(left, top, tileSize, tileSize);
+      this.context.strokeRect(left + 1, top + 1, tileSize - 2, tileSize - 2);
+      for (let shift = -tileSize; shift < tileSize * 2; shift += tileSize / 3) {
+        this.context.beginPath();
+        this.context.moveTo(left + shift, top + tileSize);
+        this.context.lineTo(left + shift + tileSize, top);
+        this.context.stroke();
+      }
+    }
+    this.context.restore();
   }
 
   private updateOverlayAnimation(): void {
     const hasOverlays =
       this.scene.movementTiles.length > 0 ||
       this.scene.attackTiles.length > 0 ||
-      this.scene.threatTiles.length > 0;
+      this.scene.threatTiles.length > 0 ||
+      this.scene.chargeTiles.length > 0;
     if (hasOverlays && !this.reduceMotion && this.overlayAnimationFrame === null) {
       this.overlayAnimationFrame = window.requestAnimationFrame(this.animateOverlays);
     } else if (!hasOverlays && this.overlayAnimationFrame !== null) {
@@ -405,7 +481,8 @@ export class BattleMapView {
     if (
       this.scene.movementTiles.length === 0 &&
       this.scene.attackTiles.length === 0 &&
-      this.scene.threatTiles.length === 0
+      this.scene.threatTiles.length === 0 &&
+      this.scene.chargeTiles.length === 0
     ) {
       return;
     }

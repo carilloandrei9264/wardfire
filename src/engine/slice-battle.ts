@@ -9,15 +9,37 @@ import {
 } from "./combat";
 import { findReachableTiles, type ReachableTile } from "./movement";
 import type {
+  BattleObjective,
   ChapterMap,
   EnemyUnit,
+  EnemyWave,
   GridPosition,
   PlayerUnit,
 } from "./map";
 
 export type Facing = "north" | "east" | "south" | "west";
 export type BattlePhase = "player" | "enemy" | "victory" | "defeat";
-export type StatusType = "burn" | "poison" | "bleed" | "wet" | "stun";
+export type StatusType =
+  | "burn"
+  | "poison"
+  | "bleed"
+  | "wet"
+  | "stun"
+  | "shock"
+  | "chill"
+  | "silence"
+  | "sleep"
+  | "paralysis"
+  | "freeze"
+  | "regen";
+export type SpiritType =
+  | "salamander"
+  | "undine"
+  | "gnome"
+  | "sylph"
+  | "raiju"
+  | "dryad"
+  | "rimewolf";
 
 interface NumericRange {
   min: number;
@@ -136,8 +158,12 @@ interface StatusDefinition {
   name: string;
   duration: number;
   damagePercent?: number;
+  healingPercent?: number;
   maxStacks?: number;
   hardDisable?: boolean;
+  interruptsCharge?: boolean;
+  actionBlockChance?: number;
+  chargeInterruptChance?: number;
 }
 
 export interface SkillDefinition {
@@ -162,6 +188,10 @@ export interface SkillDefinition {
   debuff?: { stat: string; amount: number; duration: number };
   tauntRadius?: number;
   damagePercent?: number;
+  chargeTurns?: number;
+  usesPerBattle?: number;
+  spirit?: string;
+  testOnly?: boolean;
 }
 
 interface EnemyAbility {
@@ -169,6 +199,17 @@ interface EnemyAbility {
   power: number;
   range: NumericRange;
   cooldown: number;
+  kind?: string;
+  scaling?: string;
+  status?: { type: string; chance: number; duration: number };
+  shape?: string;
+  radius?: number;
+  healPercent?: number;
+  duration?: number;
+  modifiers?: Record<string, number>;
+  movementPenalty?: number;
+  chargeTurns?: number;
+  element?: string;
   leapRange?: number;
   bonusPerTile?: number;
   maxBonusTiles?: number;
@@ -211,6 +252,7 @@ export interface BattleStatus {
   type: StatusType;
   turns: number;
   stacks: number;
+  healingPercent?: number;
 }
 
 export interface TimedModifier {
@@ -224,6 +266,21 @@ export interface TimedModifier {
   damagePercent?: number;
   movementBonus?: number;
   evasionBonus?: number;
+  regenPercent?: number;
+  speedPercent?: number;
+}
+
+export interface PendingCharge {
+  abilityId: string;
+  side: "player" | "enemy";
+  center: GridPosition;
+  direction: Facing;
+  dueTurn: number;
+}
+
+export interface ActiveSpiritPact {
+  spirit: SpiritType;
+  turns: number;
 }
 
 interface BattleUnitState {
@@ -250,6 +307,9 @@ interface BattleUnitState {
   markedTurns: number;
   markedDamagePercent: number;
   bleedTriggeredThisTurn: boolean;
+  barrier: number;
+  pendingCharge: PendingCharge | null;
+  spiritPact: ActiveSpiritPact | null;
 }
 
 export interface SlicePlayer extends PlayerUnit, PlayerCombatStats, BattleUnitState {
@@ -257,12 +317,13 @@ export interface SlicePlayer extends PlayerUnit, PlayerCombatStats, BattleUnitSt
   mp: number;
   experience: number;
   skills: string[];
+  skillUses: Record<string, number>;
   movementUndo: { position: GridPosition; facing: Facing } | null;
 }
 
 export interface SliceEnemy extends EnemyUnit, EnemyCombatStats, BattleUnitState {
   abilities: string[];
-  rank: "normal";
+  rank: NonNullable<EnemyUnit["rank"]>;
 }
 
 export interface BattleRewards {
@@ -274,9 +335,18 @@ export interface BattleRewards {
 
 export interface SliceBattleState {
   schemaVersion: 1;
+  chapterId: string;
   turn: number;
   level: number;
   phase: BattlePhase;
+  objectiveType: BattleObjective;
+  objectivePosition: GridPosition | null;
+  objectiveTargetId: string | null;
+  surviveTurns: number | null;
+  turnLimit: number | null;
+  fog: boolean;
+  pendingWaves: EnemyWave[];
+  ambushFirstPhasePending: boolean;
   players: SlicePlayer[];
   enemies: SliceEnemy[];
   inventory: Record<string, number>;
@@ -306,6 +376,19 @@ export interface EnemyTurnResolution {
 }
 
 const nativeRandom: RandomSource = { next: () => Math.random() };
+const SPIRIT_TYPES: ReadonlySet<string> = new Set([
+  "salamander",
+  "undine",
+  "gnome",
+  "sylph",
+  "raiju",
+  "dryad",
+  "rimewolf",
+]);
+
+function isSpiritType(value: string): value is SpiritType {
+  return SPIRIT_TYPES.has(value);
+}
 
 function randomValue(random: RandomSource): number {
   const value = random.next();
@@ -338,6 +421,9 @@ function initialUnitState(): Pick<
   | "markedTurns"
   | "markedDamagePercent"
   | "bleedTriggeredThisTurn"
+  | "barrier"
+  | "pendingCharge"
+  | "spiritPact"
 > {
   return {
     statuses: [],
@@ -361,6 +447,9 @@ function initialUnitState(): Pick<
     markedTurns: 0,
     markedDamagePercent: 0,
     bleedTriggeredThisTurn: false,
+    barrier: 0,
+    pendingCharge: null,
+    spiritPact: null,
   };
 }
 
@@ -390,6 +479,9 @@ function nearestPosition(
 }
 
 function loadoutKey(enemy: EnemyUnit): string {
+  if (enemy.typeId) {
+    return enemy.typeId;
+  }
   if (enemy.id.startsWith("wolf-")) {
     return "wolf";
   }
@@ -406,7 +498,9 @@ function getUnlockedSkills(unit: PlayerUnit): string[] {
   return Object.entries(data.playerSkills)
     .filter(
       ([, skill]) =>
-        skill.classId === unit.classId && skill.unlockLevel <= unit.level,
+        !skill.testOnly &&
+        skill.classId === unit.classId &&
+        skill.unlockLevel <= unit.level,
     )
     .map(([id]) => id);
 }
@@ -419,9 +513,30 @@ function initialFacing(
   return nearest ? facingToward(unit, nearest) : "south";
 }
 
+function createSliceEnemy(
+  enemy: EnemyUnit,
+  level: number,
+  playerUnits: readonly PlayerUnit[],
+): SliceEnemy {
+  const rank = enemy.rank ?? "normal";
+  const enemyLevel =
+    level + (rank === "elite" ? 1 : rank === "mini-boss" ? 2 : 0);
+  const stats = deriveEnemyCombatStats(enemy, enemyLevel);
+  return {
+    ...enemy,
+    ...stats,
+    ...initialUnitState(),
+    hp: stats.maxHp,
+    abilities: data.enemyLoadouts[loadoutKey(enemy)] ?? [],
+    rank,
+    facing: initialFacing(enemy.position, playerUnits),
+  };
+}
+
 export function createSliceBattleState(map: ChapterMap): SliceBattleState {
   const players: SlicePlayer[] = map.playerUnits.map((unit) => {
     const stats = derivePlayerCombatStats(unit);
+    const skills = getUnlockedSkills(unit);
     return {
       ...unit,
       ...stats,
@@ -430,35 +545,40 @@ export function createSliceBattleState(map: ChapterMap): SliceBattleState {
       stm: stats.maxStm,
       mp: stats.maxMp,
       experience: 0,
-      skills: getUnlockedSkills(unit),
+      skills: [...new Set([...skills, ...(map.testLoadout?.[unit.id] ?? [])])],
+      skillUses: {},
       facing: initialFacing(unit.position, map.enemies),
       movementUndo: null,
     };
   });
-  const enemies: SliceEnemy[] = map.enemies.map((enemy) => {
-    const stats = deriveEnemyCombatStats(enemy, map.level);
-    return {
-      ...enemy,
-      ...stats,
-      ...initialUnitState(),
-      hp: stats.maxHp,
-      abilities: data.enemyLoadouts[loadoutKey(enemy)] ?? [],
-      rank: "normal",
-      facing: initialFacing(enemy.position, map.playerUnits),
-    };
-  });
+  const enemies = map.enemies.map((enemy) =>
+    createSliceEnemy(enemy, map.level, map.playerUnits),
+  );
 
   return {
     schemaVersion: 1,
+    chapterId: map.id,
     turn: 1,
     level: map.level,
-    phase: "player",
+    phase: map.ambushStart ? "enemy" : "player",
+    objectiveType: map.objectiveType ?? "rout",
+    objectivePosition: map.objectivePosition ?? null,
+    objectiveTargetId: map.objectiveTargetId ?? null,
+    surviveTurns: map.surviveTurns ?? null,
+    turnLimit: map.turnLimit ?? null,
+    fog: map.fog ?? false,
+    pendingWaves: [...(map.waves ?? [])].sort((a, b) => a.turn - b.turn),
+    ambushFirstPhasePending: map.ambushStart ?? false,
     players,
     enemies,
     inventory: { ...data.startingInventory },
     materials: [],
     gold: 0,
-    log: ["Chapter 1 battle started. Select a unit to begin."],
+    log: [
+      map.ambushStart
+        ? `Ambush! Enemy Phase begins in ${map.title}.`
+        : `${map.title} battle started. Select a unit to begin.`,
+    ],
     rewards: null,
   };
 }
@@ -489,6 +609,34 @@ function isFallen(unit: BattleUnitState): boolean {
 
 function isAlive(unit: BattleUnitState): boolean {
   return unit.hp > 0 && !unit.defeated;
+}
+
+function isHardDisabled(unit: BattleUnitState): boolean {
+  return unit.statuses.some((status) => data.statuses[status.type].hardDisable);
+}
+
+function getHardDisableStatus(
+  unit: BattleUnitState,
+): BattleStatus | undefined {
+  return unit.statuses.find((status) => data.statuses[status.type].hardDisable);
+}
+
+function statusCancelsCharge(
+  target: BattleCombatant,
+  type: StatusType,
+): boolean {
+  const definition = data.statuses[type];
+  if (!target.pendingCharge) {
+    return false;
+  }
+  if (definition.hardDisable) {
+    return true;
+  }
+  if (type === "silence") {
+    const skill = data.playerSkills[target.pendingCharge.abilityId];
+    return (skill?.cost.mp ?? 0) > 0;
+  }
+  return definition.interruptsCharge ?? false;
 }
 
 function statusOf(unit: BattleUnitState, type: StatusType): BattleStatus | undefined {
@@ -528,11 +676,21 @@ export function getPlayerSkills(
     const cooldown = unit.cooldowns[id] ?? 0;
     const enoughStm = unit.stm >= (skill.cost.stm ?? 0);
     const enoughMp = unit.mp >= (skill.cost.mp ?? 0);
+    const usesRemaining = skill.usesPerBattle === undefined
+      ? Infinity
+      : skill.usesPerBattle - (unit.skillUses[id] ?? 0);
     let reason: string | undefined;
     if (unit.turnEnded || unit.mainActionBlocked || state.phase !== "player") {
       reason = "The unit cannot act right now.";
+    } else if (
+      unit.statuses.some((status) => status.type === "silence") &&
+      (skill.cost.mp ?? 0) > 0
+    ) {
+      reason = "Silence prevents Mana skills.";
     } else if (cooldown > 0) {
       reason = `Cooldown: ${cooldown} owner turn${cooldown === 1 ? "" : "s"}.`;
+    } else if (usesRemaining <= 0) {
+      reason = "No uses remain this battle.";
     } else if (!enoughStm || !enoughMp) {
       reason = "Not enough resources.";
     }
@@ -551,8 +709,7 @@ export function getReachablePlayerTiles(
     !isAlive(unit) ||
     unit.hasMoved ||
     unit.hasActed ||
-    unit.turnEnded ||
-    unit.mainActionBlocked
+    unit.turnEnded
   ) {
     return [];
   }
@@ -569,6 +726,7 @@ export function activatePlayerUnit(
   state: SliceBattleState,
   map: ChapterMap,
   unitId: string,
+  random: RandomSource = nativeRandom,
 ): ActionReport {
   if (state.phase !== "player") {
     throw new Error("Player units cannot activate during the Enemy Phase.");
@@ -603,9 +761,19 @@ export function activatePlayerUnit(
     bleedTriggeredThisTurn: false,
   };
   const messages: string[] = [];
-  if (statusOf(updated, "stun")) {
+  const hardDisable = getHardDisableStatus(updated);
+  if (hardDisable) {
     updated = { ...updated, mainActionBlocked: true, turnEnded: true };
-    messages.push(`${updated.name} is Stunned and loses this turn.`);
+    messages.push(
+      `${updated.name} is affected by ${data.statuses[hardDisable.type].name} and loses this turn.`,
+    );
+  } else {
+    const shock = statusOf(updated, "shock");
+    const chance = shock ? data.statuses.shock.actionBlockChance ?? 0 : 0;
+    if (chance > 0 && randomValue(random) * 100 < chance) {
+      updated = { ...updated, mainActionBlocked: true };
+      messages.push(`${updated.name} is Shocked and loses their main action, but can still move.`);
+    }
   }
   let next = {
     ...state,
@@ -713,7 +881,18 @@ function effectiveOffense(
   throw new Error(`Unknown damage scaling "${scaling}".`);
 }
 
-function getDamageAffinity(tag: string, element: string | undefined): number {
+export function getEffectiveSpeed(unit: SlicePlayer | SliceEnemy): number {
+  return unit.speed * (1 + modifierTotal(unit, "speedPercent") / 100);
+}
+
+function getDamageAffinity(
+  tag: string,
+  element: string | undefined,
+  weaknesses: readonly string[] = [],
+): number {
+  if (element && weaknesses.includes(element)) {
+    return 1.5;
+  }
   if (element === "fire" && tag === "SLIME") {
     return 1.25;
   }
@@ -799,6 +978,7 @@ function calculateForecast(
   const affinity = getDamageAffinity(
     "tag" in target ? target.tag : "",
     element,
+    "weaknesses" in target ? target.weaknesses : undefined,
   );
   const damageBonus = effectiveAttackPercent(
     attacker,
@@ -874,6 +1054,9 @@ function applyStatus<T extends BattleCombatant>(
       ...target.statuses.filter((status) => status.type !== type),
       nextStatus,
     ],
+    pendingCharge: statusCancelsCharge(target, type)
+      ? null
+      : target.pendingCharge,
   };
   return { target: updated, applied: true };
 }
@@ -892,19 +1075,22 @@ function applyUnitDamage(
     if (!isAlive(target)) {
       return { state, fell: false, defeated: target.defeated };
     }
-    const hp = Math.max(0, target.hp - damage);
+    const absorbed = Math.min(target.barrier, damage);
+    const hp = Math.max(0, target.hp - (damage - absorbed));
     fell = hp === 0;
     const updated: SlicePlayer = fell
       ? {
           ...target,
           hp,
+          barrier: target.barrier - absorbed,
           statuses: [],
           modifiers: [],
           fallCountdown: FALL_COUNTDOWN,
           guarded: false,
           turnEnded: true,
+          pendingCharge: null,
         }
-      : { ...target, hp };
+      : { ...target, hp, barrier: target.barrier - absorbed };
     let next = {
       ...state,
       players: state.players.map((player) =>
@@ -921,18 +1107,21 @@ function applyUnitDamage(
   if (!isAlive(target)) {
     return { state, fell: false, defeated: true };
   }
-  const hp = Math.max(0, target.hp - damage);
+  const absorbed = Math.min(target.barrier, damage);
+  const hp = Math.max(0, target.hp - (damage - absorbed));
   defeated = hp === 0;
   const updated: SliceEnemy = defeated
     ? {
         ...target,
         hp,
+        barrier: target.barrier - absorbed,
         defeated: true,
         statuses: [],
         modifiers: [],
         turnEnded: true,
+        pendingCharge: null,
       }
-    : { ...target, hp };
+    : { ...target, hp, barrier: target.barrier - absorbed };
   let next = {
     ...state,
     enemies: state.enemies.map((enemy) =>
@@ -1045,9 +1234,348 @@ function applyHitToTarget(
       next = storeCombatant(next, damagedTarget);
       const status = data.statuses[options.status.type as StatusType];
       next = addLog(next, `${target.name} is afflicted with ${status.name}.`);
+      if (target.pendingCharge && !damagedTarget.pendingCharge) {
+        next = addLog(next, `${target.name}'s charge is interrupted.`);
+      }
     }
   }
   return { state: next, forecast, hit, critical, damage };
+}
+
+function addStatusDirect<T extends BattleCombatant>(
+  target: T,
+  type: StatusType,
+  turns: number,
+): T {
+  return {
+    ...target,
+    statuses: [
+      ...target.statuses.filter((status) => status.type !== type),
+      { type, turns, stacks: 1 },
+    ],
+  };
+}
+
+function addRegenerationDirect<T extends BattleCombatant>(
+  target: T,
+  turns: number,
+  healingPercent: number,
+): T {
+  return {
+    ...target,
+    statuses: [
+      ...target.statuses.filter((status) => status.type !== "regen"),
+      { type: "regen", turns, stacks: 1, healingPercent },
+    ],
+  };
+}
+
+function nearestLivingAlly(
+  state: SliceBattleState,
+  unit: SlicePlayer,
+): SlicePlayer | undefined {
+  return [...state.players]
+    .filter((ally) => isAlive(ally))
+    .sort(
+      (first, second) =>
+        manhattanDistance(unit.position, first.position) -
+          manhattanDistance(unit.position, second.position) ||
+        first.position.y - second.position.y ||
+        first.position.x - second.position.x,
+    )[0];
+}
+
+function lowestHpAlly(
+  state: SliceBattleState,
+  unit: SlicePlayer,
+): SlicePlayer | undefined {
+  return [...state.players]
+    .filter(
+      (ally) =>
+        isAlive(ally) &&
+        ally.hp < ally.maxHp &&
+        manhattanDistance(unit.position, ally.position) <= 4,
+    )
+    .sort(
+      (first, second) =>
+        first.hp / first.maxHp - second.hp / second.maxHp ||
+        first.position.y - second.position.y ||
+        first.position.x - second.position.x,
+    )[0];
+}
+
+function applyEchoDamage(
+  state: SliceBattleState,
+  attacker: SlicePlayer,
+  target: SliceEnemy,
+  map: ChapterMap,
+  power: number,
+  element: string,
+  random: RandomSource,
+): SliceBattleState {
+  const forecast = calculateForecast(
+    attacker,
+    state.players,
+    target,
+    state.enemies,
+    map,
+    power,
+    "magic",
+    element,
+  );
+  if (randomValue(random) * 100 >= forecast.hitChance) {
+    return addLog(state, `${attacker.spiritPact?.spirit ?? "Spirit"}'s echo misses ${target.name}.`);
+  }
+  const result = applyUnitDamage(
+    state,
+    target.id,
+    "enemy",
+    forecast.damage,
+    `${attacker.spiritPact?.spirit ?? "Spirit"}'s echo`,
+  );
+  return addLog(
+    result.state,
+    `${attacker.spiritPact?.spirit ?? "Spirit"} echoes against ${target.name} for ${forecast.damage} damage.`,
+  );
+}
+
+function triggerSpiritEcho(
+  initialState: SliceBattleState,
+  unitId: string,
+  skill: SkillDefinition,
+  targetId: string | undefined,
+  map: ChapterMap,
+  random: RandomSource,
+): SliceBattleState {
+  const caster = getPlayer(initialState, unitId);
+  const pact = caster.spiritPact;
+  if (!pact) {
+    return initialState;
+  }
+  const target = targetId
+    ? initialState.enemies.find((enemy) => enemy.id === targetId) ??
+      initialState.players.find((player) => player.id === targetId)
+    : undefined;
+  const element: Record<SpiritType, string> = {
+    salamander: "fire",
+    undine: "water",
+    gnome: "earth",
+    sylph: "wind",
+    raiju: "lightning",
+    dryad: "verdant",
+    rimewolf: "ice",
+  };
+  const echoPower = (skill.power ?? 100) / 2;
+  let state = initialState;
+  const primaryEnemy =
+    target && !isPlayerUnit(target) && isAlive(target) ? target : undefined;
+  if (skill.kind === "damage" && primaryEnemy) {
+    const echoTargets = pact.spirit === "salamander"
+      ? state.enemies.filter(
+          (enemy) =>
+            isAlive(enemy) &&
+            isEnemyVisible(state, enemy) &&
+            manhattanDistance(primaryEnemy.position, enemy.position) <= 1,
+        )
+      : pact.spirit === "raiju"
+        ? [
+            primaryEnemy,
+            ...state.enemies
+              .filter(
+                (enemy) =>
+                  enemy.id !== primaryEnemy.id &&
+                  isAlive(enemy) &&
+                  isEnemyVisible(state, enemy) &&
+                  manhattanDistance(primaryEnemy.position, enemy.position) === 1,
+              )
+              .sort(
+                (first, second) =>
+                  first.position.y - second.position.y ||
+                  first.position.x - second.position.x,
+              )
+              .slice(0, 1),
+          ]
+      : skill.shape
+        ? areaTargets(state, caster, primaryEnemy.position, skill)
+        : [primaryEnemy];
+    for (const echoTarget of echoTargets) {
+      state = applyEchoDamage(
+        state,
+        caster,
+        getEnemy(state, echoTarget.id),
+        map,
+        pact.spirit === "raiju" && echoTarget.id !== primaryEnemy.id
+          ? echoPower / 2
+          : echoPower,
+        element[pact.spirit],
+        random,
+      );
+    }
+  }
+
+  const currentTarget = primaryEnemy
+    ? state.enemies.find((enemy) => enemy.id === primaryEnemy.id)
+    : undefined;
+  if (currentTarget && isAlive(currentTarget)) {
+    const riderStatus: Partial<Record<SpiritType, { type: StatusType; chance: number; turns: number }>> = {
+      salamander: { type: "burn", chance: 25, turns: 3 },
+      undine: { type: "wet", chance: 60, turns: 3 },
+      gnome: { type: "stun", chance: 15, turns: 1 },
+      raiju: { type: "shock", chance: 25, turns: 2 },
+      dryad: { type: "poison", chance: 25, turns: 4 },
+      rimewolf: { type: "chill", chance: 25, turns: 2 },
+    };
+    const rider = riderStatus[pact.spirit];
+    if (rider) {
+      const applied = applyStatus(
+        currentTarget,
+        rider.type,
+        rider.chance,
+        rider.turns,
+        random,
+      );
+      if (applied.applied) {
+        state = storeCombatant(state, applied.target);
+        state = addLog(
+          state,
+          `${currentTarget.name} is afflicted with ${data.statuses[rider.type].name} by the ${pact.spirit} echo.`,
+        );
+      }
+    }
+    if (pact.spirit === "sylph") {
+      state = storeCombatant(state, replaceModifier(currentTarget, {
+        id: `sylph:${unitId}`,
+        turns: 1,
+        accuracyBonus: -15,
+      }));
+    }
+  }
+
+  if (pact.spirit === "undine") {
+    const ally = lowestHpAlly(state, caster);
+    if (ally) {
+      const healed = Math.ceil(ally.maxHp * 0.08);
+      state = storeCombatant(state, {
+        ...ally,
+        hp: Math.min(ally.maxHp, ally.hp + healed),
+      });
+      state = addLog(state, `Undine restores ${healed} HP to ${ally.name}.`);
+    }
+  } else if (pact.spirit === "gnome") {
+    const ally = nearestLivingAlly(state, caster);
+    if (ally) {
+      state = storeCombatant(state, replaceModifier(ally, {
+        id: `gnome:${unitId}`,
+        turns: 1,
+        defensePercent: 15,
+      }));
+    }
+  } else if (pact.spirit === "sylph") {
+    const ally = nearestLivingAlly(state, caster);
+    if (ally) {
+      state = storeCombatant(state, replaceModifier(ally, {
+        id: `sylph:${unitId}`,
+        turns: 1,
+        movementBonus: 1,
+      }));
+    }
+  } else if (pact.spirit === "dryad") {
+    const ally = nearestLivingAlly(state, caster);
+    if (ally) {
+      state = storeCombatant(state, addStatusDirect(ally, "regen", 2));
+    }
+  } else if (pact.spirit === "rimewolf") {
+    const ally = nearestLivingAlly(state, caster);
+    if (ally) {
+      const barrier = Math.ceil(ally.maxHp * 0.08);
+      state = storeCombatant(state, { ...ally, barrier: ally.barrier + barrier });
+      state = addLog(state, `Rimewolf grants ${ally.name} a ${barrier} HP barrier.`);
+    }
+  }
+  return state;
+}
+
+function resolveDueCharges(
+  initialState: SliceBattleState,
+  side: "player" | "enemy",
+  map: ChapterMap,
+  random: RandomSource,
+): SliceBattleState {
+  let state = initialState;
+  const casters = side === "player" ? [...state.players] : [...state.enemies];
+  for (const originalCaster of casters) {
+    const caster = side === "player"
+      ? getPlayer(state, originalCaster.id)
+      : getEnemy(state, originalCaster.id);
+    const charge = caster.pendingCharge;
+    if (!charge || charge.side !== side || charge.dueTurn > state.turn) {
+      continue;
+    }
+    const shock = statusOf(caster, "shock");
+    const interruptChance = shock
+      ? data.statuses.shock.chargeInterruptChance ?? 0
+      : 0;
+    if (interruptChance > 0 && randomValue(random) * 100 < interruptChance) {
+      state = storeCombatant(state, { ...caster, pendingCharge: null });
+      state = addLog(state, `${caster.name}'s charge is interrupted by Shock.`);
+      continue;
+    }
+    state = storeCombatant(state, { ...caster, pendingCharge: null });
+    if (!isAlive(caster)) {
+      state = addLog(state, `${caster.name}'s charge fizzles.`);
+      continue;
+    }
+    const definition = side === "player"
+      ? data.playerSkills[charge.abilityId]
+      : data.enemyAbilities[charge.abilityId];
+    if (!definition) {
+      throw new Error(`Pending charge "${charge.abilityId}" has no definition.`);
+    }
+    const opponents = side === "player" ? state.enemies : state.players;
+    const targets = opponents.filter(
+      (unit) =>
+        isAlive(unit) &&
+        isWithinShape(
+          charge.center,
+          unit.position,
+          definition.shape,
+          definition.radius ?? (definition.shape === "line" ? definition.range.max : 1),
+          charge.direction,
+        ),
+    );
+    let totalDamage = 0;
+    for (const target of targets) {
+      const currentCaster = side === "player"
+        ? getPlayer(state, caster.id)
+        : getEnemy(state, caster.id);
+      const result = applyHitToTarget(
+        state,
+        currentCaster,
+        target,
+        map,
+        random,
+        {
+          power: definition.power ?? 100,
+          scaling: side === "player"
+            ? (definition.scaling ?? "magic")
+            : "attack",
+          element: definition.element,
+          status: definition.status,
+        },
+      );
+      state = result.state;
+      totalDamage += result.damage;
+    }
+    state = addLog(
+      state,
+      `${caster.name}'s charged ${definition.name} resolves for ${totalDamage} total damage.`,
+    );
+    state = resolveOutcome(state, random);
+    if (state.phase === "victory" || state.phase === "defeat") {
+      break;
+    }
+  }
+  return state;
 }
 
 function tickUnitEnd(
@@ -1064,7 +1592,8 @@ function tickUnitEnd(
   }
   for (const status of initialUnit.statuses) {
     const definition = data.statuses[status.type];
-    if (!definition.damagePercent) {
+    const healingPercent = status.healingPercent ?? definition.healingPercent;
+    if (!definition.damagePercent && !healingPercent) {
       continue;
     }
     const current = side === "player"
@@ -1073,18 +1602,27 @@ function tickUnitEnd(
     if (!isAlive(current) || !statusOf(current, status.type)) {
       continue;
     }
-    const damage = Math.max(
-      1,
-      Math.ceil((current.maxHp * definition.damagePercent * status.stacks) / 100),
-    );
-    state = applyUnitDamage(
-      state,
-      unitId,
-      side,
-      damage,
-      definition.name,
-    ).state;
-    state = addLog(state, `${current.name} takes ${damage} ${definition.name} damage.`);
+    if (definition.damagePercent) {
+      const damage = Math.max(
+        1,
+        Math.ceil((current.maxHp * definition.damagePercent * status.stacks) / 100),
+      );
+      state = applyUnitDamage(
+        state,
+        unitId,
+        side,
+        damage,
+        definition.name,
+      ).state;
+      state = addLog(state, `${current.name} takes ${damage} ${definition.name} damage.`);
+    } else if (healingPercent) {
+      const healing = Math.ceil(current.maxHp * healingPercent / 100);
+      state = storeCombatant(state, {
+        ...current,
+        hp: Math.min(current.maxHp, current.hp + healing),
+      });
+      state = addLog(state, `${current.name} recovers ${healing} HP from ${definition.name}.`);
+    }
   }
 
   const current = side === "player"
@@ -1130,6 +1668,11 @@ function tickUnitEnd(
     markedDamagePercent: current.markedTurns > 1
       ? current.markedDamagePercent
       : 0,
+    spiritPact: current.spiritPact
+      ? current.spiritPact.turns > 1
+        ? { ...current.spiritPact, turns: current.spiritPact.turns - 1 }
+        : null
+      : null,
     turnEnded: true,
     turnStarted: false,
   };
@@ -1179,10 +1722,14 @@ function triggerBleed(
 function startEnemyActivation(
   state: SliceBattleState,
   unitId: string,
+  random: RandomSource,
 ): SliceBattleState {
   const unit = getEnemy(state, unitId);
+  const shock = statusOf(unit, "shock");
+  const losesAction = shock !== undefined &&
+    randomValue(random) * 100 < (data.statuses.shock.actionBlockChance ?? 0);
   if (unit.activationCount > 0) {
-    return {
+    const next = {
       ...state,
       enemies: state.enemies.map((enemy) =>
         enemy.id === unitId
@@ -1192,14 +1739,17 @@ function startEnemyActivation(
               turnStarted: true,
               guarded: false,
               doubleRegenPending: false,
-              mainActionBlocked: Boolean(statusOf(enemy, "stun")),
+              mainActionBlocked: isHardDisabled(enemy) || losesAction,
               bleedTriggeredThisTurn: false,
             }
           : enemy,
       ),
     };
+    return losesAction
+      ? addLog(next, `${unit.name} is Shocked and will lose its main action.`)
+      : next;
   }
-  return {
+  const next = {
     ...state,
     enemies: state.enemies.map((enemy) =>
       enemy.id === unitId
@@ -1209,18 +1759,24 @@ function startEnemyActivation(
             turnStarted: true,
             guarded: false,
             doubleRegenPending: false,
-            mainActionBlocked: Boolean(statusOf(enemy, "stun")),
+            mainActionBlocked: isHardDisabled(enemy) || losesAction,
             bleedTriggeredThisTurn: false,
           }
         : enemy,
     ),
   };
+  return losesAction
+    ? addLog(next, `${unit.name} is Shocked and will lose its main action.`)
+    : next;
 }
 
-function resetPlayerPhase(state: SliceBattleState): SliceBattleState {
+function resetPlayerPhase(
+  state: SliceBattleState,
+  incrementTurn = true,
+): SliceBattleState {
   return {
     ...state,
-    turn: state.turn + 1,
+    turn: state.turn + (incrementTurn ? 1 : 0),
     phase: "player",
     players: state.players.map((unit) => ({
       ...unit,
@@ -1326,10 +1882,87 @@ function resolveOutcome(
   state: SliceBattleState,
   random: RandomSource,
 ): SliceBattleState {
-  if (state.enemies.every((enemy) => enemy.defeated)) {
+  const objectiveComplete =
+    state.objectiveType === "rout"
+      ? state.pendingWaves.length === 0 &&
+        state.enemies.every((enemy) => enemy.defeated)
+      : state.objectiveType === "defeat-boss"
+        ? state.enemies.some(
+            (enemy) => enemy.id === state.objectiveTargetId && enemy.defeated,
+          )
+        : state.objectiveType === "seize"
+          ? state.players.some(
+              (player) =>
+                isAlive(player) &&
+                player.turnEnded &&
+                state.objectivePosition !== null &&
+                player.position.x === state.objectivePosition.x &&
+                player.position.y === state.objectivePosition.y,
+            )
+          : false;
+  if (objectiveComplete) {
     return distributeVictoryRewards(state, random);
   }
   return determineDefeat(state);
+}
+
+function findWaveSpawnPosition(
+  state: SliceBattleState,
+  map: ChapterMap,
+  preferred: GridPosition,
+): GridPosition {
+  const occupied = new Set(
+    [...state.players, ...state.enemies]
+      .filter((unit) => isAlive(unit))
+      .map((unit) => `${unit.position.x},${unit.position.y}`),
+  );
+  const candidates: GridPosition[] = [];
+  for (let y = 0; y < map.height; y += 1) {
+    for (let x = 0; x < map.width; x += 1) {
+      const terrain = map.grid[y]?.[x];
+      if (terrain && terrain !== "#" && terrain !== "P" && !occupied.has(`${x},${y}`)) {
+        candidates.push({ x, y });
+      }
+    }
+  }
+  const selected = candidates.sort(
+    (first, second) =>
+      manhattanDistance(first, preferred) - manhattanDistance(second, preferred) ||
+      first.y - second.y ||
+      first.x - second.x,
+  )[0];
+  if (!selected) {
+    throw new Error(`Map "${map.id}" has no free tile for a scheduled enemy wave.`);
+  }
+  return selected;
+}
+
+function spawnScheduledWaves(
+  state: SliceBattleState,
+  map: ChapterMap,
+): SliceBattleState {
+  const due = state.pendingWaves.filter((wave) => wave.turn === state.turn);
+  if (!due.length) {
+    return state;
+  }
+  let next: SliceBattleState = {
+    ...state,
+    pendingWaves: state.pendingWaves.filter((wave) => wave.turn !== state.turn),
+  };
+  for (const wave of due) {
+    for (const enemy of wave.enemies) {
+      const position = findWaveSpawnPosition(next, map, enemy.position);
+      next = {
+        ...next,
+        enemies: [
+          ...next.enemies,
+          createSliceEnemy({ ...enemy, position }, map.level, next.players),
+        ],
+      };
+      next = addLog(next, `${enemy.name} arrives as reinforcements.`);
+    }
+  }
+  return next;
 }
 
 function getEnemyTargets(
@@ -1385,7 +2018,10 @@ function getEnemyReachableTiles(
   }
   return findReachableTiles(
     map,
-    enemy,
+    {
+      ...enemy,
+      movement: Math.max(0, enemy.movement + modifierTotal(enemy, "movementBonus")),
+    },
     state.enemies.filter((candidate) => isAlive(candidate)),
     state.players.filter((candidate) => candidate.hp > 0 || isFallen(candidate)),
   );
@@ -1399,7 +2035,7 @@ export function getEnemyThreatTiles(
     return [];
   }
   const threatened = new Map<string, GridPosition>();
-  for (const enemy of state.enemies.filter((candidate) => isAlive(candidate))) {
+  for (const enemy of getVisibleEnemies(state).filter((candidate) => isAlive(candidate))) {
     const abilities = enemy.abilities
       .map((id) => {
         const ability = data.enemyAbilities[id];
@@ -1408,7 +2044,13 @@ export function getEnemyThreatTiles(
         }
         return { id, ability };
       })
-      .filter(({ id }) => (enemy.cooldowns[id] ?? 0) === 0);
+      .filter(
+        ({ id, ability }) =>
+          ability.kind !== "heal" &&
+          ability.kind !== "regen" &&
+          ability.kind !== "buff" &&
+          (enemy.cooldowns[id] ?? 0) === 0,
+      );
     if (abilities.length === 0) {
       continue;
     }
@@ -1447,6 +2089,75 @@ export function getEnemyThreatTiles(
     }
   }
   return [...threatened.values()];
+}
+
+function isEnemyVisible(state: SliceBattleState, enemy: SliceEnemy): boolean {
+  return !state.fog || state.players.some(
+    (player) =>
+      isAlive(player) &&
+      manhattanDistance(player.position, enemy.position) <= 5,
+  );
+}
+
+export function getVisibleEnemies(state: SliceBattleState): SliceEnemy[] {
+  return state.enemies.filter((enemy) => isEnemyVisible(state, enemy));
+}
+
+export function getFogTiles(
+  state: SliceBattleState,
+  map: ChapterMap,
+): GridPosition[] {
+  if (!state.fog) {
+    return [];
+  }
+  const visible = new Set<string>();
+  for (const player of state.players.filter((unit) => isAlive(unit))) {
+    for (let y = 0; y < map.height; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        if (manhattanDistance(player.position, { x, y }) <= 5) {
+          visible.add(`${x},${y}`);
+        }
+      }
+    }
+  }
+  const hidden: GridPosition[] = [];
+  for (let y = 0; y < map.height; y += 1) {
+    for (let x = 0; x < map.width; x += 1) {
+      if (!visible.has(`${x},${y}`)) {
+        hidden.push({ x, y });
+      }
+    }
+  }
+  return hidden;
+}
+
+export function getPendingChargeTiles(
+  state: SliceBattleState,
+  map: ChapterMap,
+): GridPosition[] {
+  const charges = [...state.players, ...state.enemies]
+    .map((unit) => unit.pendingCharge)
+    .filter((charge): charge is PendingCharge => charge !== null);
+  const positions = new Map<string, GridPosition>();
+  for (const charge of charges) {
+    const definition = charge.side === "player"
+      ? data.playerSkills[charge.abilityId]
+      : data.enemyAbilities[charge.abilityId];
+    if (!definition) {
+      throw new Error(`Pending charge "${charge.abilityId}" has no definition.`);
+    }
+    const shape = definition.shape;
+    const radius = definition.radius ?? (shape === "line" ? definition.range.max : 1);
+    for (let y = 0; y < map.height; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        const position = { x, y };
+        if (isWithinShape(charge.center, position, shape, radius, charge.direction)) {
+          positions.set(`${x},${y}`, position);
+        }
+      }
+    }
+  }
+  return [...positions.values()];
 }
 
 function chooseEnemyDestination(
@@ -1529,6 +2240,9 @@ function selectEnemyAbility(
     .filter(
       ({ id, ability }) =>
         (enemy.cooldowns[id] ?? 0) === 0 &&
+        ability.kind !== "heal" &&
+        ability.kind !== "regen" &&
+        ability.kind !== "buff" &&
         distance >= ability.range.min &&
         distance <= ability.range.max,
     );
@@ -1544,18 +2258,212 @@ function selectEnemyAbility(
   )[0];
 }
 
+function chooseEnemyHeal(
+  state: SliceBattleState,
+  enemy: SliceEnemy,
+): { id: string; ability: EnemyAbility; targets: SliceEnemy[] } | undefined {
+  const options = enemy.abilities
+    .map((id) => {
+      const ability = data.enemyAbilities[id];
+      if (!ability) {
+        throw new Error(`Enemy ability "${id}" has no runtime definition.`);
+      }
+      if (
+        (ability.kind !== "heal" && ability.kind !== "regen") ||
+        (enemy.cooldowns[id] ?? 0) > 0
+      ) {
+        return undefined;
+      }
+      const targets = state.enemies.filter((ally) => {
+        if (!isAlive(ally)) {
+          return false;
+        }
+        const distance = manhattanDistance(enemy.position, ally.position);
+        const inRange = ability.radius !== undefined
+          ? distance <= ability.radius
+          : distance >= ability.range.min && distance <= ability.range.max;
+        if (!inRange) {
+          return false;
+        }
+        if (ability.kind === "regen") {
+          return (
+            !ally.statuses.some((status) => status.type === "regen")
+          );
+        }
+        return ally.hp < ally.maxHp;
+      });
+      return targets.length ? { id, ability, targets } : undefined;
+    })
+    .filter(
+      (
+        candidate,
+      ): candidate is { id: string; ability: EnemyAbility; targets: SliceEnemy[] } =>
+        candidate !== undefined,
+    )
+    .sort(
+      (first, second) =>
+      (second.ability.healPercent ?? 0) * second.targets.length -
+        (first.ability.healPercent ?? 0) * first.targets.length ||
+        first.id.localeCompare(second.id),
+    );
+  return options[0];
+}
+
+function executeEnemyHeal(
+  state: SliceBattleState,
+  enemy: SliceEnemy,
+  action: { id: string; ability: EnemyAbility; targets: SliceEnemy[] },
+): SliceBattleState {
+  let next = storeCombatant(state, {
+    ...enemy,
+    cooldowns: {
+      ...enemy.cooldowns,
+      [action.id]: action.ability.cooldown,
+    },
+    cooldownUsedThisTurn: [...enemy.cooldownUsedThisTurn, action.id],
+    hasActed: true,
+  });
+  let restored = 0;
+  for (const target of action.targets) {
+    const current = getEnemy(next, target.id);
+    if (action.ability.kind === "regen") {
+      next = storeCombatant(
+        next,
+        addRegenerationDirect(
+          current,
+          action.ability.duration ?? 3,
+          action.ability.healPercent ?? 8,
+        ),
+      );
+      continue;
+    }
+    const healingPercent = statusOf(current, "poison")
+      ? (action.ability.healPercent ?? 0) * 0.7
+      : action.ability.healPercent ?? 0;
+    const healing = Math.ceil(current.maxHp * healingPercent / 100);
+    restored += Math.min(healing, current.maxHp - current.hp);
+    next = storeCombatant(next, {
+      ...current,
+      hp: Math.min(current.maxHp, current.hp + healing),
+    });
+  }
+  next = addLog(
+    next,
+    action.ability.kind === "regen"
+      ? `${enemy.name} uses ${action.ability.name} and grants regeneration to ${action.targets.length} allies.`
+      : `${enemy.name} uses ${action.ability.name} and restores ${restored} HP to its allies.`,
+  );
+  return tickUnitEnd(next, "enemy", enemy.id);
+}
+
+function chooseEnemyBuff(
+  state: SliceBattleState,
+  enemy: SliceEnemy,
+): { id: string; ability: EnemyAbility; targets: SliceEnemy[] } | undefined {
+  const options = enemy.abilities
+    .map((id) => {
+      const ability = data.enemyAbilities[id];
+      if (!ability) {
+        throw new Error(`Enemy ability "${id}" has no runtime definition.`);
+      }
+      if (ability.kind !== "buff" || (enemy.cooldowns[id] ?? 0) > 0) {
+        return undefined;
+      }
+      const modifierId = `${id}:${enemy.id}`;
+      const targets = state.enemies.filter(
+        (ally) =>
+          isAlive(ally) &&
+          manhattanDistance(enemy.position, ally.position) <= (ability.radius ?? 0) &&
+          !ally.modifiers.some(
+            (modifier) => modifier.id === modifierId && modifier.turns > 1,
+          ),
+      );
+      return targets.length ? { id, ability, targets } : undefined;
+    })
+    .filter(
+      (
+        candidate,
+      ): candidate is { id: string; ability: EnemyAbility; targets: SliceEnemy[] } =>
+        candidate !== undefined,
+    )
+    .sort(
+      (first, second) =>
+        second.targets.length - first.targets.length ||
+        first.id.localeCompare(second.id),
+    );
+  return options[0];
+}
+
+function executeEnemyBuff(
+  state: SliceBattleState,
+  enemy: SliceEnemy,
+  action: { id: string; ability: EnemyAbility; targets: SliceEnemy[] },
+): SliceBattleState {
+  let next = storeCombatant(state, {
+    ...enemy,
+    cooldowns: {
+      ...enemy.cooldowns,
+      [action.id]: action.ability.cooldown,
+    },
+    cooldownUsedThisTurn: [...enemy.cooldownUsedThisTurn, action.id],
+    hasActed: true,
+  });
+  const modifiers = action.ability.modifiers ?? {};
+  const modifier: TimedModifier = {
+    id: `${action.id}:${enemy.id}`,
+    turns: (action.ability.duration ?? 1) + 1,
+    speedPercent: modifiers.speedPercent,
+  };
+  for (const target of action.targets) {
+    const current = getEnemy(next, target.id);
+    next = storeCombatant(next, replaceModifier(current, modifier));
+  }
+  next = addLog(
+    next,
+    `${enemy.name} uses ${action.ability.name} to strengthen ${action.targets.length} allies.`,
+  );
+  return tickUnitEnd(next, "enemy", enemy.id);
+}
+
 function executeEnemyTurn(
   initialState: SliceBattleState,
   map: ChapterMap,
   enemyId: string,
   random: RandomSource,
 ): EnemyTurnResolution {
-  let state = startEnemyActivation(initialState, enemyId);
+  let state = startEnemyActivation(initialState, enemyId, random);
   let movementPath: GridPosition[] = [];
   let enemy = getEnemy(state, enemyId);
-  if (!isAlive(enemy) || enemy.mainActionBlocked) {
+  if (!isAlive(enemy)) {
     state = tickUnitEnd(state, "enemy", enemyId);
     return { state, movementState: state, movementPath };
+  }
+  const hardDisable = getHardDisableStatus(enemy);
+  if (hardDisable) {
+    state = addLog(
+      state,
+      `${enemy.name} is affected by ${data.statuses[hardDisable.type].name} and cannot act.`,
+    );
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState: state, movementPath };
+  }
+  const healing = chooseEnemyHeal(state, enemy);
+  if (healing) {
+    state = executeEnemyHeal(state, enemy, healing);
+    return {
+      state: determineDefeat(state),
+      movementState: state,
+      movementPath,
+    };
+  }
+  const buff = chooseEnemyBuff(state, enemy);
+  if (buff) {
+    state = executeEnemyBuff(state, enemy, buff);
+    return {
+      state: determineDefeat(state),
+      movementState: state,
+      movementPath,
+    };
   }
   let target = chooseEnemyTarget(state, enemy);
   if (!target) {
@@ -1583,6 +2491,10 @@ function executeEnemyTurn(
     state = tickUnitEnd(state, "enemy", enemyId);
     return { state, movementState, movementPath };
   }
+  if (enemy.mainActionBlocked) {
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState, movementPath };
+  }
 
   const ability = selectEnemyAbility(enemy, target);
   if (!ability) {
@@ -1600,6 +2512,24 @@ function executeEnemyTurn(
     facing: facingToward(enemy.position, target.position),
   };
   state = storeCombatant(state, abilityCostState);
+  if (ability.ability.chargeTurns) {
+    state = storeCombatant(state, {
+      ...abilityCostState,
+      pendingCharge: {
+        abilityId: ability.id,
+        side: "enemy",
+        center: target.position,
+        direction: facingToward(enemy.position, target.position),
+        dueTurn: state.turn + 1,
+      },
+    });
+    state = addLog(
+      state,
+      `${enemy.name} begins charging ${ability.ability.name}; marked tiles are dangerous next turn.`,
+    );
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state: determineDefeat(state), movementState, movementPath };
+  }
   const distanceMoved = Math.min(
     ability.ability.maxBonusTiles ?? 0,
     movedTiles,
@@ -1607,19 +2537,51 @@ function executeEnemyTurn(
   const power =
     ability.ability.power +
     (ability.ability.bonusPerTile ?? 0) * distanceMoved;
-  const result = applyHitToTarget(
+  const attackTargets = ability.ability.shape
+    ? state.players.filter(
+        (player) =>
+          isAlive(player) &&
+          isWithinShape(
+            target.position,
+            player.position,
+            ability.ability.shape,
+            ability.ability.radius ?? 1,
+            facingToward(enemy.position, target.position),
+          ),
+      )
+    : [target];
+  let totalDamage = 0;
+  for (const attackTarget of attackTargets) {
+    const result = applyHitToTarget(
+      state,
+      abilityCostState,
+      attackTarget,
+      map,
+      random,
+      {
+        power,
+        scaling: "attack",
+        element: ability.ability.element,
+        status: ability.ability.status,
+      },
+    );
+    state = result.state;
+    totalDamage += result.damage;
+    if (result.hit && ability.ability.movementPenalty) {
+      const currentTarget = getPlayer(state, attackTarget.id);
+      state = storeCombatant(state, replaceModifier(currentTarget, {
+        id: `${ability.id}:${enemy.id}`,
+        turns: 1,
+        movementBonus: -Math.max(1, ability.ability.movementPenalty),
+      }));
+    }
+  }
+  state = addLog(
     state,
-    abilityCostState,
-    target,
-    map,
-    random,
-    { power, scaling: "attack" },
+    `${enemy.name} uses ${ability.ability.name} on ${target.name}${
+      attackTargets.length > 1 ? ` and hits ${attackTargets.length} units` : ""
+    } for ${totalDamage} damage.`,
   );
-  state = result.state;
-  const message = result.hit
-    ? `${enemy.name} uses ${ability.ability.name} on ${target.name} for ${result.damage} damage.`
-    : `${enemy.name} uses ${ability.ability.name} on ${target.name} and misses.`;
-  state = addLog(state, message);
   state = tickUnitEnd(state, "enemy", enemyId);
   return {
     state: determineDefeat(state),
@@ -1631,6 +2593,7 @@ function executeEnemyTurn(
 function finishPlayerPhase(
   initialState: SliceBattleState,
   map: ChapterMap,
+  random: RandomSource,
 ): SliceBattleState {
   let state = initialState;
   for (const player of state.players) {
@@ -1638,7 +2601,7 @@ function finishPlayerPhase(
     if (!isAlive(current) || current.turnEnded) {
       continue;
     }
-    state = activatePlayerUnit(state, map, current.id).state;
+    state = activatePlayerUnit(state, map, current.id, random).state;
     const activated = getPlayer(state, current.id);
     if (!activated.turnEnded) {
       state = tickUnitEnd(
@@ -1688,8 +2651,13 @@ export function prepareEnemyPhase(
   if (state.phase !== "player") {
     throw new Error("The Player Phase has already ended.");
   }
-  let next = finishPlayerPhase(state, map);
+  let next = finishPlayerPhase(state, map, random);
   if (next.phase !== "defeat") {
+    next = resolveOutcome(next, random);
+  }
+  if (next.phase === "enemy") {
+    next = spawnScheduledWaves(next, map);
+    next = resolveDueCharges(next, "enemy", map, random);
     next = resolveOutcome(next, random);
   }
   if (next.phase === "enemy") {
@@ -1703,10 +2671,10 @@ export function getEnemyTurnOrder(state: SliceBattleState): string[] {
     return [];
   }
   return [...state.enemies]
-    .filter((enemy) => isAlive(enemy))
+    .filter((enemy) => isAlive(enemy) && !enemy.turnEnded)
     .sort(
       (first, second) =>
-        second.speed - first.speed ||
+        getEffectiveSpeed(second) - getEffectiveSpeed(first) ||
         first.position.y - second.position.y ||
         first.position.x - second.position.x,
     )
@@ -1723,7 +2691,7 @@ export function resolveEnemyTurn(
     throw new Error("Enemy actions are only allowed during the Enemy Phase.");
   }
   const enemy = getEnemy(state, enemyId);
-  if (!isAlive(enemy)) {
+  if (!isAlive(enemy) || enemy.turnEnded) {
     return { state, movementState: state, movementPath: [] };
   }
   const resolution = executeEnemyTurn(state, map, enemyId, random);
@@ -1733,15 +2701,44 @@ export function resolveEnemyTurn(
   };
 }
 
-export function finishEnemyPhase(state: SliceBattleState): SliceBattleState {
+export function finishEnemyPhase(
+  state: SliceBattleState,
+  map: ChapterMap,
+  random: RandomSource = nativeRandom,
+): SliceBattleState {
   if (state.phase !== "enemy") {
     return state;
   }
   let next = decrementFallCountdowns(state);
   next = determineDefeat(next);
+  if (
+    next.phase !== "defeat" &&
+    next.phase !== "victory" &&
+    next.turnLimit !== null &&
+    next.turn >= next.turnLimit
+  ) {
+    return addLog({ ...next, phase: "defeat" }, `The turn limit of ${next.turnLimit} is reached.`);
+  }
+  if (
+    next.phase !== "defeat" &&
+    next.objectiveType === "survive" &&
+    next.surviveTurns !== null &&
+    next.turn >= next.surviveTurns
+  ) {
+    return distributeVictoryRewards(next, random);
+  }
   if (next.phase !== "defeat" && next.phase !== "victory") {
-    next = resetPlayerPhase(next);
+    const openingAmbush = next.ambushFirstPhasePending;
+    next = {
+    ...next,
+    ambushFirstPhasePending: false,
+    };
+    next = resetPlayerPhase(next, !openingAmbush);
+    next = resolveDueCharges(next, "player", map, random);
+    next = resolveOutcome(next, random);
+    if (next.phase === "player") {
     next = addLog(next, `Player Phase ${next.turn} begins.`);
+    }
   }
   return next;
 }
@@ -1762,7 +2759,7 @@ export function endPlayerPhase(
     onChange?.(next);
   }
   if (next.phase === "enemy") {
-    next = finishEnemyPhase(next);
+    next = finishEnemyPhase(next, map, random);
     onChange?.(next);
   }
   return next;
@@ -1832,7 +2829,7 @@ export function getPlayerAttackTargets(
     return [];
   }
   return state.enemies.filter((enemy) => {
-    if (!isAlive(enemy)) {
+    if (!isAlive(enemy) || !isEnemyVisible(state, enemy)) {
       return false;
     }
     const distance = manhattanDistance(attacker.position, enemy.position);
@@ -1866,7 +2863,10 @@ export function getPlayerSkillTargets(
     skill.target === "enemy" ? state.enemies : state.players;
   return candidates
     .filter((target) => {
-      if (!isAlive(target)) {
+      if (
+        !isAlive(target) ||
+        (!isPlayerUnit(target) && !isEnemyVisible(state, target))
+      ) {
         return false;
       }
       const distance = manhattanDistance(unit.position, target.position);
@@ -1915,6 +2915,7 @@ function areaTargets(
   return state.enemies.filter(
     (enemy) =>
       isAlive(enemy) &&
+      isEnemyVisible(state, enemy) &&
       isWithinShape(center, enemy.position, shape, radius, direction),
   );
 }
@@ -1941,9 +2942,11 @@ export function movePlayer(
   if (state.phase !== "player") {
     throw new Error("Player movement is only allowed during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, unitId).state;
+  let next = activatePlayerUnit(state, map, unitId, random).state;
   const unit = getPlayer(next, unitId);
-  assertPlayerMainAction(unit);
+  if (!isAlive(unit) || unit.fallCountdown !== null || unit.turnEnded) {
+    throw new Error(`${unit.name} cannot move while fallen, defeated, or finished.`);
+  }
   if (unit.hasMoved || unit.hasActed) {
     throw new Error(`${unit.name} has already moved this turn.`);
   }
@@ -2040,7 +3043,7 @@ export function basicAttack(
   if (state.phase !== "player") {
     throw new Error("Player attacks are only allowed during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, attackerId).state;
+  let next = activatePlayerUnit(state, map, attackerId, random).state;
   const attacker = getPlayer(next, attackerId);
   assertPlayerMainAction(attacker);
   if (!attacker.basicAttack) {
@@ -2077,7 +3080,7 @@ export function basicAttack(
   let currentAttacker = getPlayer(next, attackerId);
   if (
     isAlive(livingTarget) &&
-    currentAttacker.speed >= livingTarget.speed + 5 &&
+    getEffectiveSpeed(currentAttacker) >= getEffectiveSpeed(livingTarget) + 5 &&
     currentAttacker.stm >= BASIC_ATTACK_STM_COST
   ) {
     currentAttacker = {
@@ -2145,6 +3148,10 @@ function paySkillCost(
       ...unit,
       stm: unit.stm - (skill.cost.stm ?? 0),
       mp: unit.mp - (skill.cost.mp ?? 0),
+      skillUses: {
+        ...unit.skillUses,
+        [skillId]: (unit.skillUses[skillId] ?? 0) + 1,
+      },
     },
     skillId,
     skill.cooldown,
@@ -2162,7 +3169,7 @@ export function usePlayerSkill(
   if (state.phase !== "player") {
     throw new Error("Player skills are only allowed during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, unitId).state;
+  let next = activatePlayerUnit(state, map, unitId, random).state;
   let unit = getPlayer(next, unitId);
   assertPlayerMainAction(unit);
   const available = getPlayerSkills(next, unitId).find((entry) => entry.id === skillId);
@@ -2188,7 +3195,28 @@ export function usePlayerSkill(
   let totalDamage = 0;
   let firstForecast: AttackForecast | undefined;
 
-  if (skill.kind === "damage") {
+  if (skill.kind === "spirit-pact") {
+    if (!skill.spirit || !isSpiritType(skill.spirit)) {
+      throw new Error(`${skill.name} has an invalid Spirit Pact definition.`);
+    }
+    next = storeCombatant(next, {
+      ...unit,
+      spiritPact: { spirit: skill.spirit, turns: 4 },
+    });
+    message = `${unit.name} forms a ${skill.spirit} pact for three turns.`;
+  } else if (skill.chargeTurns) {
+    next = storeCombatant(next, {
+      ...unit,
+      pendingCharge: {
+        abilityId: skillId,
+        side: "player",
+        center: target.position,
+        direction: facingToward(unit.position, target.position),
+        dueTurn: next.turn + skill.chargeTurns,
+      },
+    });
+    message = `${unit.name} begins charging ${skill.name}. The marked area will resolve at the start of their next phase.`;
+  } else if (skill.kind === "damage") {
     const targets = skill.shape
       ? areaTargets(next, unit, target.position, skill)
       : [getEnemy(next, target.id)];
@@ -2271,6 +3299,9 @@ export function usePlayerSkill(
     throw new Error(`Unsupported skill kind "${skill.kind}".`);
   }
 
+  if (skill.kind !== "spirit-pact") {
+    next = triggerSpiritEcho(next, unitId, skill, targetId, map, random);
+  }
   next = finishPlayerAction(next, unitId, random);
   next = addLog(next, message);
   return {
@@ -2292,7 +3323,7 @@ export function usePlayerItem(
   if (state.phase !== "player") {
     throw new Error("Items can only be used during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, unitId).state;
+  let next = activatePlayerUnit(state, map, unitId, random).state;
   const user = getPlayer(next, unitId);
   assertPlayerMainAction(user);
   const item = data.items[itemId];
@@ -2353,7 +3384,7 @@ export function guardPlayer(
   if (state.phase !== "player") {
     throw new Error("Guard is only available during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, unitId).state;
+  let next = activatePlayerUnit(state, map, unitId, random).state;
   const unit = getPlayer(next, unitId);
   assertPlayerMainAction(unit);
   if (statusOf(unit, "stun")) {
@@ -2379,7 +3410,7 @@ export function waitPlayer(
   if (state.phase !== "player") {
     throw new Error("Wait is only available during the Player Phase.");
   }
-  let next = activatePlayerUnit(state, map, unitId).state;
+  let next = activatePlayerUnit(state, map, unitId, random).state;
   const unit = getPlayer(next, unitId);
   if (unit.turnEnded || !isAlive(unit)) {
     throw new Error(`${unit.name} cannot Wait this turn.`);

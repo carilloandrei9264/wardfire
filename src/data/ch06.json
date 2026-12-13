@@ -1,0 +1,53 @@
+{
+  "id": "ch06",
+  "title": "Roots in the Dark",
+  "level": 5,
+  "width": 12,
+  "height": 12,
+  "objective": "Survive 8 turns",
+  "objectiveType": "survive",
+  "surviveTurns": 8,
+  "fog": true,
+  "ambushStart": true,
+  "deploymentTiles": 16,
+  "grid": [
+    "..FF....FF..",
+    ".FFF.....F..",
+    "..F....F....",
+    "....FF..F...",
+    "..F....R....",
+    "....F....F..",
+    "....FF......",
+    "PPPP..F.....",
+    "PPPP........",
+    "PPPP........",
+    "PPPP....F...",
+    "............"
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 6, "position": { "x": 0, "y": 7 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 6, "position": { "x": 1, "y": 7 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 6, "position": { "x": 2, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 6, "position": { "x": 3, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "ambush-spider-1", "typeId": "giant_spider", "name": "Giant Spider", "role": "Skirmisher", "glyph": "K", "tag": "INSECT", "ai": "opportunist", "position": { "x": 8, "y": 2 } },
+    { "id": "ambush-slime-1", "typeId": "green_slime", "name": "Green Slime", "role": "Swarm", "glyph": "w", "tag": "SLIME", "ai": "aggressive", "position": { "x": 9, "y": 5 } }
+  ],
+  "waves": [
+    {
+      "turn": 3,
+      "enemies": [
+        { "id": "wave3-spider-1", "typeId": "giant_spider", "name": "Giant Spider", "role": "Skirmisher", "glyph": "K", "tag": "INSECT", "ai": "opportunist", "position": { "x": 10, "y": 1 } },
+        { "id": "wave3-slime-1", "typeId": "green_slime", "name": "Green Slime", "role": "Swarm", "glyph": "w", "tag": "SLIME", "ai": "aggressive", "position": { "x": 10, "y": 6 } }
+      ]
+    },
+    {
+      "turn": 5,
+      "enemies": [
+        { "id": "wave5-matron-1", "typeId": "matron_spider", "name": "Matron Spider", "role": "Skirmisher", "glyph": "K", "tag": "INSECT", "ai": "opportunist", "rank": "elite", "position": { "x": 8, "y": 0 } },
+        { "id": "wave5-spider-1", "typeId": "giant_spider", "name": "Giant Spider", "role": "Skirmisher", "glyph": "K", "tag": "INSECT", "ai": "opportunist", "position": { "x": 9, "y": 8 } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "ch03",
+  "title": "The Blighted Grove",
+  "level": 3,
+  "width": 14,
+  "height": 10,
+  "objective": "Seize the grove",
+  "objectiveType": "seize",
+  "objectivePosition": { "x": 12, "y": 0 },
+  "turnLimit": 15,
+  "deploymentTiles": 16,
+  "grid": [
+    "..FFF....FF...",
+    ".FFFF...F.....",
+    "..FF..R....F..",
+    "...F..RR......",
+    "....R....F.F..",
+    ".....FF..F....",
+    "PPPP.F...R....",
+    "PPPP..FF......",
+    "PPPP...F...R..",
+    "PPPP.........."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 3, "position": { "x": 0, "y": 6 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 3, "position": { "x": 1, "y": 6 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 4, "position": { "x": 2, "y": 6 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 5, "position": { "x": 3, "y": 6 } }
+  ],
+  "enemies": [
+    { "id": "mossling-1", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 9, "y": 3 } },
+    { "id": "mossling-2", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 10, "y": 5 } },
+    { "id": "spore-shroom-1", "typeId": "spore_shroom", "name": "Spore Shroom", "role": "Support", "glyph": "+", "tag": "PLANT", "ai": "support", "position": { "x": 11, "y": 2 } },
+    { "id": "spore-shroom-2", "typeId": "spore_shroom", "name": "Spore Shroom", "role": "Support", "glyph": "+", "tag": "PLANT", "ai": "support", "position": { "x": 10, "y": 4 } },
+    { "id": "giant-spider-1", "typeId": "giant_spider", "name": "Giant Spider", "role": "Skirmisher", "glyph": "K", "tag": "INSECT", "ai": "opportunist", "position": { "x": 12, "y": 5 } },
+    { "id": "treant-sapling-1", "typeId": "treant_sapling", "name": "Treant Sapling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "rank": "elite", "position": { "x": 12, "y": 2 } }
+  ]
+}

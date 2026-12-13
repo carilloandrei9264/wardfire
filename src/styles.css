@@ -99,6 +99,47 @@ button {
   letter-spacing: -0.035em;
 }
 
+.chapter-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chapter-picker select,
+.chapter-load-button {
+  min-height: 32px;
+  border: 1px solid rgba(198, 219, 150, 0.26);
+  border-radius: 6px;
+  color: #e9eee8;
+  background: #1c2923;
+  font: inherit;
+}
+
+.chapter-picker select {
+  max-width: 260px;
+  padding: 5px 8px;
+}
+
+.chapter-load-button {
+  margin: 6px 0 0 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.chapter-load-button:hover,
+.chapter-picker select:focus-visible {
+  border-color: var(--accent);
+}
+
+.chapter-load-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .chapter-heading .eyebrow {
   margin-bottom: 4px;
   font-size: 9px;
@@ -120,6 +161,13 @@ button {
   background: #91c979;
   box-shadow: 0 0 10px rgba(145, 201, 121, 0.55);
   vertical-align: 1px;
+}
+
+.objective-note {
+  min-height: 14px;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .battle-heading {
@@ -908,6 +956,18 @@ button {
 
 .terrain-swatch--deploy {
   background: #d2bf57;
+}
+
+.terrain-swatch--fog {
+  background: #202522;
+}
+
+.terrain-swatch--charge {
+  background: #e58b39;
+}
+
+.terrain-swatch--goal {
+  background: #e3c04f;
 }
 
 .page-footer {

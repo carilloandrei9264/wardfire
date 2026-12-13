@@ -1,0 +1,38 @@
+{
+  "id": "ch07",
+  "title": "The Thornheart",
+  "level": 6,
+  "width": 16,
+  "height": 11,
+  "objective": "Defeat the Thornheart Guardian",
+  "objectiveType": "defeat-boss",
+  "objectiveTargetId": "thornheart-guardian",
+  "deploymentTiles": 16,
+  "grid": [
+    "..FFFF....FF....",
+    ".FFFF..F...F....",
+    "...F...R....F...",
+    "......RR.....F..",
+    "....F....R......",
+    "..F...FF....F...",
+    ".....F......R...",
+    "PPPP....F.......",
+    "PPPP..F.........",
+    "PPPP............",
+    "PPPP............"
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 7, "position": { "x": 0, "y": 7 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 7, "position": { "x": 1, "y": 7 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 7, "position": { "x": 2, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 7, "position": { "x": 3, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "mossling-1", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 11, "y": 3 } },
+    { "id": "mossling-2", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 12, "y": 5 } },
+    { "id": "spore-shroom-1", "typeId": "spore_shroom", "name": "Spore Shroom", "role": "Support", "glyph": "+", "tag": "PLANT", "ai": "support", "position": { "x": 13, "y": 2 } },
+    { "id": "bloom-sprite-1", "typeId": "bloom_sprite", "name": "Bloom Sprite", "role": "Caster", "glyph": "C", "tag": "ELEMENTAL", "ai": "support", "rank": "elite", "position": { "x": 14, "y": 4 } },
+    { "id": "gale-wisp-1", "typeId": "gale_wisp", "name": "Gale Wisp", "role": "Caster", "glyph": "C", "tag": "ELEMENTAL", "ai": "kiting", "rank": "elite", "position": { "x": 13, "y": 6 } },
+    { "id": "thornheart-guardian", "typeId": "thornheart_guardian", "name": "Thornheart Guardian", "role": "Tank", "glyph": "T", "tag": "ELEMENTAL", "ai": "guardian", "rank": "mini-boss", "weaknesses": ["fire"], "position": { "x": 14, "y": 2 } }
+  ]
+}

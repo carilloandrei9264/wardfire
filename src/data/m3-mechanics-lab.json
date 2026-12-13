@@ -1,0 +1,43 @@
+{
+  "id": "m3-mechanics-lab",
+  "title": "M3 Mechanics Lab",
+  "level": 8,
+  "width": 12,
+  "height": 9,
+  "objective": "Rout the training targets",
+  "objectiveType": "rout",
+  "deploymentTiles": 8,
+  "grid": [
+    "..FF....FF..",
+    ".FFF......FF",
+    "..F......R..",
+    ".....RR.....",
+    "##..R....F..",
+    "....FF.....#",
+    "PP..FF..f...",
+    "PPP.....F...",
+    "PPP........."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 8, "position": { "x": 0, "y": 6 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 8, "position": { "x": 1, "y": 6 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 8, "position": { "x": 0, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 25, "position": { "x": 1, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "lab-target-1", "typeId": "training_target", "name": "Training Bulwark", "role": "Tank", "glyph": "T", "tag": "CONSTRUCT", "ai": "defensive", "position": { "x": 8, "y": 2 }, "weaknesses": ["fire"] },
+    { "id": "lab-target-2", "typeId": "training_target", "name": "Training Bulwark", "role": "Tank", "glyph": "T", "tag": "CONSTRUCT", "ai": "defensive", "position": { "x": 9, "y": 3 }, "weaknesses": ["fire"] }
+  ],
+  "testLoadout": {
+    "tobias": [
+      "inferno_cataclysm",
+      "summon_salamander",
+      "summon_undine",
+      "summon_gnome",
+      "summon_sylph",
+      "summon_raiju",
+      "summon_dryad",
+      "summon_rimewolf"
+    ]
+  }
+}

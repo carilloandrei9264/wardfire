@@ -125,6 +125,108 @@
       "shape": "line",
       "debuff": { "stat": "defensePercent", "amount": -15, "duration": 2 }
     },
+    "inferno_cataclysm": {
+      "name": "Inferno Cataclysm (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "damage",
+      "cost": { "mp": 60 },
+      "cooldown": 0,
+      "usesPerBattle": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 480,
+      "scaling": "magic",
+      "element": "fire",
+      "shape": "radius",
+      "radius": 3,
+      "chargeTurns": 1
+    },
+    "summon_salamander": {
+      "name": "Summon Salamander (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "salamander",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_undine": {
+      "name": "Summon Undine (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "undine",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_gnome": {
+      "name": "Summon Gnome (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "gnome",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_sylph": {
+      "name": "Summon Sylph (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "sylph",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_raiju": {
+      "name": "Summon Raiju (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "raiju",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_dryad": {
+      "name": "Summon Dryad (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "dryad",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
+    "summon_rimewolf": {
+      "name": "Summon Rimewolf (M3 Test)",
+      "classId": "fire_mage",
+      "unlockLevel": 25,
+      "testOnly": true,
+      "kind": "spirit-pact",
+      "spirit": "rimewolf",
+      "cost": { "mp": 42 },
+      "cooldown": 6,
+      "target": "self",
+      "range": { "min": 0, "max": 0 }
+    },
     "mend": {
       "name": "Mend",
       "classId": "priest",
@@ -195,19 +297,172 @@
       "power": 80,
       "range": { "min": 1, "max": 1 },
       "cooldown": 0
+    },
+    "training_swing": {
+      "name": "Training Swing",
+      "power": 50,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0
+    },
+    "mossling_slam": {
+      "name": "Slam",
+      "power": 100,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0
+    },
+    "mossling_root": {
+      "name": "Root",
+      "power": 50,
+      "range": { "min": 1, "max": 2 },
+      "cooldown": 2,
+      "movementPenalty": 3
+    },
+    "spore_puff": {
+      "name": "Spore Puff",
+      "power": 70,
+      "range": { "min": 1, "max": 2 },
+      "cooldown": 0,
+      "status": { "type": "poison", "chance": 40, "duration": 4 }
+    },
+    "mend_spores": {
+      "name": "Mend Spores",
+      "power": 0,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 3,
+      "kind": "heal",
+      "healPercent": 20
+    },
+    "venom_bite": {
+      "name": "Venom Bite",
+      "power": 90,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0,
+      "status": { "type": "poison", "chance": 40, "duration": 4 }
+    },
+    "web_shot": {
+      "name": "Web Shot",
+      "power": 60,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 2,
+      "movementPenalty": 2
+    },
+    "branch_whip": {
+      "name": "Branch Whip",
+      "power": 110,
+      "range": { "min": 1, "max": 2 },
+      "cooldown": 0
+    },
+    "regrowth": {
+      "name": "Regrowth",
+      "power": 0,
+      "range": { "min": 0, "max": 0 },
+      "cooldown": 4,
+      "kind": "heal",
+      "healPercent": 24
+    },
+    "poison_spray": {
+      "name": "Poison Spray",
+      "power": 110,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 0,
+      "shape": "line",
+      "radius": 3,
+      "status": { "type": "poison", "chance": 60, "duration": 4 }
+    },
+    "silk_wrap": {
+      "name": "Silk Wrap",
+      "power": 50,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 3,
+      "movementPenalty": 2
+    },
+    "petal_storm": {
+      "name": "Petal Storm",
+      "power": 120,
+      "range": { "min": 1, "max": 4 },
+      "cooldown": 0,
+      "shape": "radius",
+      "radius": 1,
+      "status": { "type": "poison", "chance": 30, "duration": 4 }
+    },
+    "bloom": {
+      "name": "Bloom",
+      "power": 0,
+      "range": { "min": 0, "max": 0 },
+      "cooldown": 3,
+      "kind": "heal",
+      "healPercent": 20,
+      "radius": 2
+    },
+    "cutting_gust": {
+      "name": "Cutting Gust",
+      "power": 120,
+      "range": { "min": 1, "max": 4 },
+      "cooldown": 0
+    },
+    "thorn_slam": {
+      "name": "Thorn Slam",
+      "power": 130,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 0,
+      "status": { "type": "poison", "chance": 40, "duration": 4 }
+    },
+    "overgrowth": {
+      "name": "Overgrowth",
+      "power": 0,
+      "range": { "min": 0, "max": 0 },
+      "cooldown": 4,
+      "kind": "regen",
+      "healPercent": 8,
+      "duration": 3,
+      "radius": 2
+    },
+    "tailwind": {
+      "name": "Tailwind",
+      "power": 0,
+      "range": { "min": 0, "max": 0 },
+      "cooldown": 3,
+      "kind": "buff",
+      "duration": 2,
+      "radius": 3,
+      "modifiers": { "speedPercent": 20 }
+    },
+    "root_trap": {
+      "name": "Root Trap",
+      "power": 70,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 2,
+      "movementPenalty": 2
     }
   },
   "enemyLoadouts": {
     "wolf": ["bite", "pounce"],
     "boar": ["gore", "charge"],
-    "slime": ["splash"]
+    "slime": ["splash"],
+    "green_slime": ["splash"],
+    "mossling": ["mossling_slam", "mossling_root"],
+    "spore_shroom": ["spore_puff", "mend_spores"],
+    "giant_spider": ["venom_bite", "web_shot"],
+    "treant_sapling": ["branch_whip", "regrowth"],
+    "matron_spider": ["poison_spray", "silk_wrap"],
+    "bloom_sprite": ["petal_storm", "bloom"],
+    "gale_wisp": ["cutting_gust", "tailwind"],
+    "thornheart_guardian": ["thorn_slam", "overgrowth", "root_trap"],
+    "training_target": ["training_swing"]
   },
   "statuses": {
     "burn": { "name": "Burn", "duration": 3, "damagePercent": 5 },
     "poison": { "name": "Poison", "duration": 4, "damagePercent": 4 },
     "bleed": { "name": "Bleed", "duration": 4, "damagePercent": 4, "maxStacks": 6 },
     "wet": { "name": "Wet", "duration": 3 },
-    "stun": { "name": "Stun", "duration": 1, "hardDisable": true }
+    "stun": { "name": "Stun", "duration": 1, "hardDisable": true },
+    "shock": { "name": "Shock", "duration": 2, "actionBlockChance": 30, "chargeInterruptChance": 30 },
+    "chill": { "name": "Chill", "duration": 2 },
+    "silence": { "name": "Silence", "duration": 2, "interruptsCharge": true },
+    "sleep": { "name": "Sleep", "duration": 1, "hardDisable": true, "interruptsCharge": true },
+    "paralysis": { "name": "Paralysis", "duration": 1, "hardDisable": true, "interruptsCharge": true },
+    "freeze": { "name": "Freeze", "duration": 1, "hardDisable": true, "interruptsCharge": true },
+    "regen": { "name": "Regen", "duration": 2, "healingPercent": 5 }
   },
   "items": {
     "potion": {
@@ -227,7 +482,16 @@
   "drops": {
     "Forest Wolf": { "chance": 60, "materials": ["Beast Fang", "Rawhide", "Raw Meat"] },
     "Wild Boar": { "chance": 60, "materials": ["Beast Bone", "Raw Meat", "Rawhide"] },
-    "Green Slime": { "chance": 60, "materials": ["Slime Gel", "Mana Crystal Dust"] }
+    "Green Slime": { "chance": 60, "materials": ["Slime Gel", "Mana Crystal Dust"] },
+    "Mossling": { "chance": 60, "materials": ["Oak Timber", "Field Herb", "Spore Cap"] },
+    "Spore Shroom": { "chance": 60, "materials": ["Spore Cap", "Field Herb"] },
+    "Giant Spider": { "chance": 60, "materials": ["Slime Gel", "Spider Silk", "Venom Sac"] },
+    "Treant Sapling": { "chance": 100, "materials": ["Yew Wood", "Moonpetal"] },
+    "Matron Spider": { "chance": 100, "materials": ["Spider Silk", "Spider Fang", "Venom Sac"] },
+    "Bloom Sprite": { "chance": 100, "materials": ["Bloom Essence", "Moonpetal", "Arcane Ink"] },
+    "Gale Wisp": { "chance": 100, "materials": ["Gale Essence"] },
+    "Thornheart Guardian": { "chance": 100, "materials": ["Verdant Core", "Spiritwood", "Elder Leaf"] },
+    "Training Bulwark": { "chance": 0, "materials": [] }
   },
   "rewards": { "gold": 250, "xpBase": 50, "xpPerEnemyLevel": 5 }
 }

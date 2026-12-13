@@ -323,7 +323,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 | **M0: Skeleton** | Project, tooling, canvas grid, tokens drawn, camera | A static Chapter 1 map with tokens appears in the browser — **Complete (2026-12-13)** |
 | **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass — **Complete (2026-12-13)** |
 | **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **Complete (2026-12-13)** |
-| **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable |
+| **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable — **Complete (2026-12-13)** |
 | **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through |
 | **M6: Slice 5** | World map, scenes, route splits, saves | Act I plays from Chapter 1 to 8 |
@@ -338,6 +338,10 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 6. The battle works with the mouse on desktop and, as a secondary check, with touch emulation at a phone-sized landscape viewport. Physical-device testing is recommended before public mobile release.
 
 **M2 implementation status (2026-12-13): Complete.** The M2 battle engine, player-action UI, Aggressive/Pack enemy turns, battle rewards, and IndexedDB autosave/restore are integrated. The UI includes movement undo, attack and enemy-danger overlays, animated tiles, concise info dialogs, a persistent phase indicator/event log, and a visible terminal outcome dialog. Build and unit tests pass. A full browser battle defeated all six enemies; its 250 gold, 55 XP per surviving unit, and material drops were verified in IndexedDB and restored after reload. Landscape touch emulation verified selecting a unit, moving on the map, and undoing movement without horizontal overflow. Unit tests cover owner-turn cooldown/status timing, revival, and related battle rules. Only status effects with an actual Chapter 1 source are required; remaining statuses and combos are deferred. Physical-device testing is recommended before public mobile release. See the [M2 completion handoff](../../progress/2026-12-13-m2-complete.md) for results and M3 next steps.
+
+**M3 implementation status (2026-12-13): Complete.** The app offers standalone Chapter 1, 3, 6, and 7 battles with separate autosaves, plus a test-only Mechanics Lab. Chapter 3 uses a 15-turn Seize objective; Chapter 6 starts with an Enemy Phase, uses five-tile fog, schedules waves on turns 3 and 5, and has an eight-turn Survive objective; Chapter 7 ends when the Thornheart Guardian is defeated. Charge spells resolve at the caster's next phase, show marked tiles, avoid friendly fire, and can be interrupted. Shock follows its 30% action-loss and Charge-interruption rules. Spirit Pacts echo after skills and apply their elemental riders. Chapter 7 support behavior includes healing, Regen, and Tailwind. Map layouts and exact wave timings are provisional and documented in [Campaign Structure](./Campaign_Structure.md#m3-prototype-map-details-provisional).
+
+M3 validation: **7 test files, 48 tests passed**; TypeScript check and Vite production build passed. Browser smoke checks loaded Chapters 3, 6, 7, and the Mechanics Lab; confirmed the Chapter 6 ambush resolves into Player Phase, confirmed the terminal-result dialog offers a path back to chapter selection, and confirmed the test-only Charge and Pact skills are exposed only in the lab. See the [M3 completion handoff](../../progress/2026-12-13-m3-complete.md). Full chapter playthrough and physical-device mobile testing remain recommended.
 
 ---
 

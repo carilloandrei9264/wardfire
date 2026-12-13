@@ -132,6 +132,15 @@ The columns: **Lv** is the enemy level of regular units; elites are +1 and mini-
 | 7 | **The Thornheart** | 6 | Defeat Boss | 16×11 | Forest, Rough | Mossling, Spore Shroom; elites: Bloom Sprite, Gale Wisp; mini-boss: Thornheart Guardian | Rank 2 expected around here. Mini-boss drops (Verdant Core, Elder Leaf) | Teaches: elemental weakness (Fire), enemy healers |
 | 8 | **The Elder Treant** | 8 | Defeat Boss | 18×13 | Forest, Rough | Elder Treant + Mosslings (boss, see NPC System) | Sylva joins afterward. First-clear boss drops | Boss: summons, Regen vs Burn |
 
+### M3 prototype map details (provisional)
+
+The following are playable test layouts, not locked campaign canon. Coordinates are zero-based `(x, y)`, with `(0, 0)` at the top-left. Revisit exact layouts, enemy placements, and wave difficulty after playtesting.
+
+- **Chapter 3 — The Blighted Grove:** goal tile `(12, 0)`; 15-turn limit; six starting enemies (two Mosslings, two Spore Shrooms, one Giant Spider, and one elite Treant Sapling).
+- **Chapter 6 — Roots in the Dark:** 12×12 map, five-tile Manhattan vision, and an opening Enemy Phase before the first Player Phase. Survive through turn 8. Two reinforcements arrive at the start of Enemy Phase on turn 3 and two on turn 5: each wave has Green Slime and Giant Spider; turn 5 replaces one Spider with an elite Matron Spider.
+- **Chapter 7 — The Thornheart:** six starting enemies; victory requires defeating the mini-boss Thornheart Guardian, not routing all enemies. Thornheart Guardian is weak to Fire.
+- **M3 Mechanics Lab:** test-only scenario, outside the campaign. Level-25 Tobias has Inferno Cataclysm and all seven Spirit Pacts so their behavior can be tried without changing campaign unlocks.
+
 ### Act II: Sunken Dungeon
 
 | Ch | Title | Lv | Objective | Map | Terrain | Enemies | Joins / rewards | Notes |

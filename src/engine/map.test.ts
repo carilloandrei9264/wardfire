@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import chapterOneData from "../data/ch01.json";
+import chapterThreeData from "../data/ch03.json";
+import chapterSixData from "../data/ch06.json";
+import chapterSevenData from "../data/ch07.json";
+import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
 
 describe("Chapter 1 map data", () => {
@@ -52,5 +56,29 @@ describe("Chapter 1 map data", () => {
     };
 
     expect(() => parseChapterMap(invalidMap)).toThrow(/Multiple units occupy/);
+  });
+
+  it("validates the M3 chapters and the isolated mechanics test map", () => {
+    const chapterThree = parseChapterMap(chapterThreeData);
+    const chapterSix = parseChapterMap(chapterSixData);
+    const chapterSeven = parseChapterMap(chapterSevenData);
+    const mechanicsLab = parseChapterMap(mechanicsLabData);
+
+    expect(chapterThree).toMatchObject({
+      objectiveType: "seize",
+      turnLimit: 15,
+    });
+    expect(chapterSix).toMatchObject({
+      objectiveType: "survive",
+      surviveTurns: 8,
+      fog: true,
+      ambushStart: true,
+    });
+    expect(chapterSix.waves?.map((wave) => wave.turn)).toEqual([3, 5]);
+    expect(chapterSeven).toMatchObject({
+      objectiveType: "defeat-boss",
+      objectiveTargetId: "thornheart-guardian",
+    });
+    expect(mechanicsLab.testLoadout?.tobias).toContain("inferno_cataclysm");
   });
 });

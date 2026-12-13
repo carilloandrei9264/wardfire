@@ -1,6 +1,6 @@
 # Wardfire
 
-Wardfire is a solo, turn-based tactical RPG. The Chapter 1 browser prototype now includes player and enemy turns, movement, weapon attacks, skills, items, statuses, rewards, and IndexedDB autosaves. Select a ready ally to preview reachable tiles and attack targets; select a tile to move or an enemy to review its attack forecast. The Enemy Phase starts automatically after all active allies finish and plays enemy turns one at a time. M2 is complete; see the next milestone below.
+Wardfire is a solo, turn-based tactical RPG. The browser prototype now includes standalone battles for Chapters 1, 3, 6, and 7, plus a clearly labeled M3 Mechanics Lab. It supports player and enemy turns, movement, weapon attacks, skills, items, objectives, fog, delayed Charge spells, Spirit Pacts, rewards, and per-chapter IndexedDB autosaves. Select a ready ally to preview reachable tiles and attack targets; select a tile to move or an enemy to review its forecast.
 
 Blue movement and red attack tiles pulse on the map. Use **Enemy Threat** to preview enemy danger zones, **Undo Move** before a unit acts, and **Inspect Map** or an info button to open brief unit or terrain details. The current phase and latest battle event remain visible during play.
 
@@ -33,7 +33,7 @@ npm run build
 
 ## Project layout
 
-- `src/data/` — Chapter 1 and combat runtime data, transcribed from the design docs
+- `src/data/` — chapter maps and combat runtime data
 - `src/engine/` — map validation, combat formulas, movement, battle state, and tests
 - `src/render/` — Canvas map renderer, camera, and assets
 - `src/` — HTML controls and application styling
@@ -42,10 +42,10 @@ npm run build
 - `assets/arts/terrain-art/` — terrain tiles, overlays, and previews
 - `progress/` — dated implementation handoffs; a new report is added at each completed milestone
 
-Runtime JSON is transcribed from the Markdown design documents for Slice 1. Update the Markdown first and keep the JSON in sync.
+Chapter 1 runtime data follows the design documents. M3 map layouts, Chapter 6 reinforcement timings, and the Mechanics Lab are provisional prototype content; see the M3 handoff and Campaign Structure notes. Update the Markdown first when changing campaign rules, and keep runtime data in sync.
 
 ## Current milestone
 
-**M2 — Complete Slice 1: complete (2026-12-13).** The expanded battle engine and UI support level-gated skills, items, Guard and Wait, end-of-owner-turn cooldowns and statuses, enemy AI, automatic stepwise phase changes, Death Countdown/revival, victory/defeat, rewards, level-ups, and IndexedDB save/restore. A full browser battle reached victory, and the saved rewards survived reload. Touch emulation verified unit selection, map movement, and undo at a landscape mobile viewport. The older `battle.ts` remains as the M1 engine; the app now uses `slice-battle.ts`.
+**M3 — Slice 2: complete (2026-12-13).** Chapters 3, 6, and 7 are playable as standalone battles, with Seize, Survive, and Defeat Boss objectives; turn limits; fog and enemy visibility; a Chapter 6 opening ambush and scheduled reinforcements; Charge telegraphs and interruption; Spirit Pact echoes and riders; and enemy healing, regeneration, and support abilities. A standalone selector keeps per-chapter saves separate. The M3 Mechanics Lab provides explicitly test-only Charge and Spirit Pact loadouts. Focused tests, the production build, and browser smoke checks pass. Map layouts and Chapter 6 wave timings are provisional and should be revised after playtesting. See the [M3 completion handoff](progress/2026-12-13-m3-complete.md).
 
-Statuses and combos without a Chapter 1 gameplay source, full character dossiers, detailed terrain reference pages, and pinch-to-zoom remain deferred. Physical-device testing is recommended before a public mobile release. Next is **M3 — Slice 2**: charge spells, Spirit Pact, Seize and Survive objectives, and fog. See the [M2 completion handoff](progress/2026-12-13-m2-complete.md), [M2 implementation checkpoint](progress/2026-12-13-m2-combat-and-ui.md), [M1 handoff](progress/2026-12-13-m1-movement-attacks.md), and [M0 handoff](progress/2026-12-13-m0-static-map.md).
+Next is **M4 — Slice 3**: the Guild Hall loop with roster, equipment, shop, crafting, and dispatch. Full character dossiers, detailed terrain reference pages, pinch-to-zoom, and physical-device mobile validation remain deferred. The older `battle.ts` remains as the M1 engine; the app uses `slice-battle.ts`. See the [M2 completion handoff](progress/2026-12-13-m2-complete.md), [M2 implementation checkpoint](progress/2026-12-13-m2-combat-and-ui.md), [M1 handoff](progress/2026-12-13-m1-movement-attacks.md), and [M0 handoff](progress/2026-12-13-m0-static-map.md).

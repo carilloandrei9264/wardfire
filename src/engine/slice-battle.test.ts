@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 import chapterOneData from "../data/ch01.json";
+import chapterThreeData from "../data/ch03.json";
+import chapterSixData from "../data/ch06.json";
+import chapterSevenData from "../data/ch07.json";
+import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
 import {
   activatePlayerUnit,
   basicAttack,
   createSliceBattleState,
   endPlayerPhase,
+  finishEnemyPhase,
+  getEffectiveSpeed,
   getEnemyTurnOrder,
   getEnemyThreatTiles,
+  getPendingChargeTiles,
   getReachablePlayerTiles,
   getPlayerSkills,
+  getVisibleEnemies,
   guardPlayer,
   movePlayer,
   prepareEnemyPhase,
@@ -23,6 +31,10 @@ import {
 } from "./slice-battle";
 
 const chapterOne = parseChapterMap(chapterOneData);
+const chapterThree = parseChapterMap(chapterThreeData);
+const chapterSix = parseChapterMap(chapterSixData);
+const chapterSeven = parseChapterMap(chapterSevenData);
+const mechanicsLab = parseChapterMap(mechanicsLabData);
 const missRolls: RandomSource = { next: () => 0.99 };
 const hitRolls: RandomSource = { next: () => 0 };
 
@@ -39,7 +51,20 @@ function updatePlayer(
   };
 }
 
-describe("Chapter 1 complete battle rules", () => {
+function updateEnemy(
+  state: SliceBattleState,
+  unitId: string,
+  changes: Partial<SliceBattleState["enemies"][number]>,
+): SliceBattleState {
+  return {
+    ...state,
+    enemies: state.enemies.map((unit) =>
+      unit.id === unitId ? { ...unit, ...changes } : unit,
+    ),
+  };
+}
+
+describe("Battle system rules", () => {
   it("loads the documented skills and honors level unlocks", () => {
     const state = createSliceBattleState(chapterOne);
 
@@ -71,6 +96,280 @@ describe("Chapter 1 complete battle rules", () => {
       mp: 130,
       maxStm: 50,
       maxMp: 130,
+    });
+  });
+
+describe("M3 chapter objectives and battle mechanics", () => {
+    it("starts Chapter 6 in an ambush, respects fog, and spawns scheduled waves", () => {
+      const initial = createSliceBattleState(chapterSix);
+      expect(initial).toMatchObject({
+        phase: "enemy",
+        ambushFirstPhasePending: true,
+        fog: true,
+      });
+      expect(getVisibleEnemies(initial)).toHaveLength(0);
+
+      const revealed = updatePlayer(initial, "bran", {
+        position: { x: 6, y: 4 },
+      });
+      expect(getVisibleEnemies(revealed).map((enemy) => enemy.id)).toContain(
+        "ambush-spider-1",
+      );
+
+      const turnThree = {
+        ...initial,
+        phase: "player" as const,
+        turn: 3,
+        ambushFirstPhasePending: false,
+      };
+      const enemyPhase = prepareEnemyPhase(turnThree, chapterSix, missRolls);
+      expect(enemyPhase.phase).toBe("enemy");
+      expect(enemyPhase.enemies.map((enemy) => enemy.id)).toContain("wave3-spider-1");
+      expect(enemyPhase.pendingWaves.map((wave) => wave.turn)).toEqual([5]);
+    });
+
+    it("wins Seize only when an ally ends its action on the goal tile", () => {
+      let state = createSliceBattleState(chapterThree);
+      state = updatePlayer(state, "bran", {
+        position: chapterThree.objectivePosition!,
+        turnStarted: true,
+        activationCount: 1,
+      });
+      const result = waitPlayer(state, chapterThree, "bran", missRolls);
+      expect(result.state.phase).toBe("victory");
+    });
+
+    it("loses Chapter 3 when the 15-turn Seize limit expires", () => {
+      const state = {
+        ...createSliceBattleState(chapterThree),
+        phase: "enemy" as const,
+        turn: 15,
+      };
+      const result = finishEnemyPhase(state, chapterThree, missRolls);
+      expect(result.phase).toBe("defeat");
+      expect(result.log[0]).toContain("turn limit of 15");
+    });
+
+    it("wins Chapter 7 when its boss falls without routing the other enemies", () => {
+      let state = createSliceBattleState(chapterSeven);
+      state = updateEnemy(state, "thornheart-guardian", {
+        hp: 0,
+        defeated: true,
+      });
+
+      const result = endPlayerPhase(state, chapterSeven, missRolls);
+      expect(result.phase).toBe("victory");
+      expect(result.enemies.filter((enemy) => !enemy.defeated)).toHaveLength(5);
+    });
+
+    it("awards the Survive objective after the configured enemy phase count", () => {
+      const state = {
+        ...createSliceBattleState(chapterSix),
+        phase: "enemy" as const,
+        turn: 8,
+        ambushFirstPhasePending: false,
+      };
+      const result = finishEnemyPhase(state, chapterSix, missRolls);
+      expect(result.phase).toBe("victory");
+      expect(result.rewards).not.toBeNull();
+    });
+
+    it("resolves Charge on the caster's next phase and never damages allies", () => {
+      let state = createSliceBattleState(mechanicsLab);
+      state = updatePlayer(state, "tobias", {
+        position: { x: 5, y: 3 },
+        turnStarted: true,
+        activationCount: 1,
+      });
+      state = updatePlayer(state, "bran", { position: { x: 7, y: 2 } });
+      const enemyHp = state.enemies.map((enemy) => enemy.hp);
+      const branHp = state.players.find((player) => player.id === "bran")?.hp;
+
+      const cast = usePlayerSkill(
+        state,
+        mechanicsLab,
+        "tobias",
+        "inferno_cataclysm",
+        "lab-target-1",
+        hitRolls,
+      ).state;
+      expect(cast.players.find((player) => player.id === "tobias")?.pendingCharge)
+        .toMatchObject({ abilityId: "inferno_cataclysm", dueTurn: 2 });
+      expect(cast.enemies.map((enemy) => enemy.hp)).toEqual(enemyHp);
+      expect(getPendingChargeTiles(cast, mechanicsLab).length).toBeGreaterThan(0);
+
+      const resolved = finishEnemyPhase(
+        { ...cast, phase: "enemy" },
+        mechanicsLab,
+        hitRolls,
+      );
+      expect(resolved.enemies.every((enemy, index) => enemy.hp < (enemyHp[index] ?? 0)))
+        .toBe(true);
+      expect(resolved.players.find((player) => player.id === "bran")?.hp).toBe(branHp);
+      expect(resolved.players.find((player) => player.id === "tobias")?.pendingCharge)
+        .toBeNull();
+    });
+
+    it("cancels a charged spell if Shock interrupts at the due phase", () => {
+      let state = createSliceBattleState(mechanicsLab);
+      state = updatePlayer(state, "tobias", {
+        position: { x: 5, y: 3 },
+        turnStarted: true,
+        activationCount: 1,
+      });
+      const enemyHp = state.enemies.map((enemy) => enemy.hp);
+      const cast = usePlayerSkill(
+        state,
+        mechanicsLab,
+        "tobias",
+        "inferno_cataclysm",
+        "lab-target-1",
+        hitRolls,
+      ).state;
+      const shocked = updatePlayer(cast, "tobias", {
+        statuses: [{ type: "shock", turns: 2, stacks: 1 }],
+      });
+
+      const nextPhase = finishEnemyPhase(
+        { ...shocked, phase: "enemy" },
+        mechanicsLab,
+        hitRolls,
+      );
+      expect(nextPhase.enemies.map((enemy) => enemy.hp)).toEqual(enemyHp);
+      expect(nextPhase.players.find((player) => player.id === "tobias")?.pendingCharge)
+        .toBeNull();
+      expect(nextPhase.log.some((entry) => entry.includes("interrupted by Shock")))
+        .toBe(true);
+    });
+
+    it("cancels a pending enemy charge when a hard-disable lands", () => {
+      let state = createSliceBattleState(chapterSeven);
+      state = updatePlayer(state, "bran", {
+        position: { x: 14, y: 3 },
+        turnStarted: true,
+        activationCount: 1,
+      });
+      state = updateEnemy(state, "thornheart-guardian", {
+        pendingCharge: {
+          abilityId: "thorn_slam",
+          side: "enemy",
+          center: { x: 14, y: 3 },
+          direction: "north",
+          dueTurn: 2,
+        },
+      });
+
+      const result = usePlayerSkill(
+        state,
+        chapterSeven,
+        "bran",
+        "shield_slam",
+        "thornheart-guardian",
+        hitRolls,
+      ).state;
+      expect(result.enemies.find((enemy) => enemy.id === "thornheart-guardian"))
+        .toMatchObject({
+          pendingCharge: null,
+          statuses: [expect.objectContaining({ type: "stun" })],
+        });
+    });
+
+    it("lets a Shocked unit move when its main action is lost", () => {
+      let state = createSliceBattleState(chapterOne);
+      state = updatePlayer(state, "bran", {
+        statuses: [{ type: "shock", turns: 2, stacks: 1 }],
+      });
+      state = updateEnemy(state, "wolf-1", {
+        position: { x: 1, y: 7 },
+      });
+
+      const activation = activatePlayerUnit(
+        state,
+        chapterOne,
+        "bran",
+        hitRolls,
+      ).state;
+      expect(activation.players.find((player) => player.id === "bran")).toMatchObject({
+        mainActionBlocked: true,
+        turnEnded: false,
+      });
+      expect(getReachablePlayerTiles(activation, chapterOne, "bran").length)
+        .toBeGreaterThan(0);
+      expect(getEnemyTurnOrder(activation)).toEqual([]);
+    });
+
+    it("triggers a Spirit Pact echo after a skill and preserves its remaining turns", () => {
+      let state = createSliceBattleState(mechanicsLab);
+      state = updatePlayer(state, "tobias", {
+        position: { x: 5, y: 3 },
+        turnStarted: true,
+        activationCount: 1,
+      });
+      const pact = usePlayerSkill(
+        state,
+        mechanicsLab,
+        "tobias",
+        "summon_salamander",
+        "tobias",
+        hitRolls,
+      ).state;
+      expect(pact.players.find((player) => player.id === "tobias")?.spiritPact)
+        .toMatchObject({ spirit: "salamander", turns: 3 });
+
+      const nextPlayerPhase = finishEnemyPhase(
+        { ...pact, phase: "enemy" },
+        mechanicsLab,
+        hitRolls,
+      );
+      const cast = usePlayerSkill(
+        nextPlayerPhase,
+        mechanicsLab,
+        "tobias",
+        "cinder_bolt",
+        "lab-target-1",
+        hitRolls,
+      );
+      expect(cast.state.log.some((entry) => entry.includes("echoes against")))
+        .toBe(true);
+      expect(cast.state.players.find((player) => player.id === "tobias")?.spiritPact)
+        .toMatchObject({ spirit: "salamander", turns: 2 });
+    });
+
+    it("uses the documented Chapter 7 healer and speed-support abilities", () => {
+      const state = {
+        ...createSliceBattleState(chapterSeven),
+        phase: "enemy" as const,
+      };
+      const guardianTurn = resolveEnemyTurn(
+        state,
+        chapterSeven,
+        "thornheart-guardian",
+        missRolls,
+      ).state;
+      for (const id of ["thornheart-guardian", "spore-shroom-1", "bloom-sprite-1"]) {
+        expect(
+          guardianTurn.enemies.find((enemy) => enemy.id === id)?.statuses,
+        ).toContainEqual(expect.objectContaining({
+          type: "regen",
+          healingPercent: 8,
+        }));
+      }
+
+      const galeTurn = resolveEnemyTurn(
+        state,
+        chapterSeven,
+        "gale-wisp-1",
+        missRolls,
+      ).state;
+      const gale = galeTurn.enemies.find((enemy) => enemy.id === "gale-wisp-1");
+      const mossling = galeTurn.enemies.find((enemy) => enemy.id === "mossling-2");
+      expect(gale?.modifiers).toContainEqual(
+        expect.objectContaining({ speedPercent: 20 }),
+      );
+      expect(mossling?.modifiers).toContainEqual(
+        expect.objectContaining({ speedPercent: 20 }),
+      );
+      expect(gale && getEffectiveSpeed(gale)).toBeGreaterThan(gale?.speed ?? 0);
     });
   });
 

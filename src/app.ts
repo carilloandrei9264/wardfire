@@ -1,4 +1,8 @@
 import chapterOneData from "./data/ch01.json";
+import chapterThreeData from "./data/ch03.json";
+import chapterSixData from "./data/ch06.json";
+import chapterSevenData from "./data/ch07.json";
+import mechanicsLabData from "./data/m3-mechanics-lab.json";
 import {
   getCombatTerrainBonuses,
   getTerrainMovementCost,
@@ -11,6 +15,10 @@ import {
   finishEnemyPhase,
   getEnemyTurnOrder,
   getEnemyThreatTiles,
+  getEffectiveSpeed,
+  getFogTiles,
+  getPendingChargeTiles,
+  getVisibleEnemies,
   getBattleInventory,
   getPlayerAttackTargets,
   getPlayerItemTargets,
@@ -45,6 +53,14 @@ import type { ZoomLevel } from "./render/camera";
 type InteractionMode = "inspect" | "move" | "attack" | "skill" | "item";
 
 const chapterOne = parseChapterMap(chapterOneData);
+const chapterMaps = [
+  chapterOne,
+  parseChapterMap(chapterThreeData),
+  parseChapterMap(chapterSixData),
+  parseChapterMap(chapterSevenData),
+  parseChapterMap(mechanicsLabData),
+];
+const chapterById = new Map(chapterMaps.map((map) => [map.id, map]));
 const PLAYER_MOVE_STEP_MS = 140;
 const PLAYER_ACTION_DELAY_MS = 300;
 const PHASE_START_DELAY_MS = 500;
@@ -65,24 +81,36 @@ function isTerrainCode(value: string): value is TerrainCode {
 }
 
 export function mountApp(root: HTMLElement): void {
+  let activeMap = chapterOne;
   root.innerHTML = `
     <div class="app-shell">
       <header class="topbar">
         <div>
           <a class="wordmark" href="/" aria-label="Wardfire home">WARDFIRE</a>
-          <span class="prototype-tag">PROTOTYPE · M2</span>
+          <span class="prototype-tag">PROTOTYPE · M3</span>
         </div>
         <div class="chapter-heading">
-          <p class="eyebrow">CHAPTER 01</p>
-          <h1>${chapterOne.title}</h1>
+          <p class="eyebrow" data-chapter-number>CHAPTER 01</p>
+          <h1 data-chapter-title>${chapterOne.title}</h1>
+          <label class="chapter-picker">Standalone battle
+            <select data-chapter-select aria-label="Choose a standalone battle">
+              <option value="ch01">Chapter 1 · A Quiet Road</option>
+              <option value="ch03">Chapter 3 · The Blighted Grove</option>
+              <option value="ch06">Chapter 6 · Roots in the Dark</option>
+              <option value="ch07">Chapter 7 · The Thornheart</option>
+              <option value="m3-mechanics-lab">M3 Mechanics Lab · test-only loadout</option>
+            </select>
+          </label>
+          <button type="button" class="chapter-load-button" data-action="load-chapter">Load / Resume</button>
         </div>
-        <div class="topbar-status"><span class="status-dot"></span> TEST BATTLE</div>
+        <div class="topbar-status"><span class="status-dot"></span> STANDALONE TEST</div>
       </header>
 
       <section class="battle-heading" aria-label="Battle overview">
         <div>
-          <p class="eyebrow">WHISPERING FOREST</p>
-          <h2>First steps on the road</h2>
+          <p class="eyebrow" data-region>WHISPERING FOREST</p>
+          <h2 data-objective-title>Rout all enemies</h2>
+          <p class="objective-note" data-objective-note></p>
           <p class="phase-help">The Enemy Phase starts automatically after every active ally finishes.</p>
         </div>
         <div class="turn-controls">
@@ -120,7 +148,7 @@ export function mountApp(root: HTMLElement): void {
             <div class="map-label">
               <span class="map-live-dot"></span>
               <span>FIELD MAP</span>
-              <span class="map-size">${chapterOne.width} × ${chapterOne.height}</span>
+              <span class="map-size" data-map-size>${chapterOne.width} × ${chapterOne.height}</span>
             </div>
             <div class="camera-controls" aria-label="Map camera controls">
               <button type="button" data-camera="out" aria-label="Zoom out">−</button>
@@ -138,7 +166,7 @@ export function mountApp(root: HTMLElement): void {
               data-battle-map
               tabindex="0"
               role="img"
-              aria-label="Interactive Chapter 1 tactical map. Select a unit, choose an action, then select a highlighted tile or target. Drag to pan; use the mouse wheel to zoom."
+              aria-label="Interactive tactical map. Select a unit, choose an action, then select a highlighted tile or target. Drag to pan; use the mouse wheel to zoom."
             ></canvas>
             <div class="map-compass" aria-hidden="true"><span>N</span><i></i></div>
           </div>
@@ -168,6 +196,9 @@ export function mountApp(root: HTMLElement): void {
               <li><span class="terrain-swatch terrain-swatch--fort"></span>Fort</li>
               <li><span class="terrain-swatch terrain-swatch--wall"></span>Wall</li>
               <li><span class="terrain-swatch terrain-swatch--deploy"></span>Deployment</li>
+              <li><span class="terrain-swatch terrain-swatch--fog"></span>Fog</li>
+              <li><span class="terrain-swatch terrain-swatch--charge"></span>Charge</li>
+              <li><span class="terrain-swatch terrain-swatch--goal"></span>Seize goal</li>
             </ul>
           </div>
         </aside>
@@ -193,8 +224,8 @@ export function mountApp(root: HTMLElement): void {
         <div data-info-content></div>
       </dialog>
       <footer class="page-footer">
-        <span>WARDFIRE · THE FIRST BATTLE PROTOTYPE</span>
-        <span>SLICE 1 · PROVISIONAL BALANCE</span>
+        <span>WARDFIRE · STANDALONE BATTLE PROTOTYPE</span>
+        <span>SLICE 2 · PROVISIONAL BALANCE</span>
       </footer>
     </div>
   `;
@@ -211,6 +242,13 @@ export function mountApp(root: HTMLElement): void {
   const mapStatus = requireElement<HTMLElement>("[data-map-status]");
   const zoomLevel = requireElement<HTMLElement>("[data-zoom-level]");
   const turnLabel = requireElement<HTMLElement>("[data-turn-label]");
+  const chapterNumber = requireElement<HTMLElement>("[data-chapter-number]");
+  const chapterTitle = requireElement<HTMLElement>("[data-chapter-title]");
+  const chapterSelect = requireElement<HTMLSelectElement>("[data-chapter-select]");
+  const regionLabel = requireElement<HTMLElement>("[data-region]");
+  const objectiveTitle = requireElement<HTMLElement>("[data-objective-title]");
+  const objectiveNote = requireElement<HTMLElement>("[data-objective-note]");
+  const mapSizeLabel = requireElement<HTMLElement>("[data-map-size]");
   const phaseHelp = requireElement<HTMLElement>(".phase-help");
   const unitList = requireElement<HTMLElement>("[data-unit-list]");
   const unitDetail = requireElement<HTMLElement>("[data-unit-detail]");
@@ -228,7 +266,7 @@ export function mountApp(root: HTMLElement): void {
   outcomeDialog.addEventListener("cancel", (event) => event.preventDefault());
   const phaseButton = requireElement<HTMLButtonElement>('[data-action="end-phase"]');
 
-  let state = createSliceBattleState(chapterOne);
+  let state = createSliceBattleState(activeMap);
   let selectedUnitId: string | null = null;
   let selectedTargetId: string | null = null;
   let selectedSkillId: string | null = null;
@@ -243,9 +281,9 @@ export function mountApp(root: HTMLElement): void {
   let battleLogExpanded = false;
   let saveQueue = Promise.resolve();
 
-  const view = new BattleMapView(
+  let view = new BattleMapView(
     canvas,
-    chapterOne,
+    activeMap,
     handleTileClick,
     inspectTileAtPosition,
     (zoom: ZoomLevel) => {
@@ -264,6 +302,43 @@ export function mountApp(root: HTMLElement): void {
       };
       return entities[character] ?? character;
     });
+  }
+
+  function updateChapterHeading(): void {
+    document.title = `Wardfire — ${activeMap.title} Prototype`;
+    chapterSelect.value = activeMap.id;
+    chapterNumber.textContent = activeMap.id === "m3-mechanics-lab"
+      ? "MECHANICS LAB · TEST ONLY"
+      : `CHAPTER ${activeMap.id.slice(2)}`;
+    chapterTitle.textContent = activeMap.title;
+    regionLabel.textContent = activeMap.id === "m3-mechanics-lab"
+      ? "M3 TEST SCENARIO"
+      : "ACT I · WHISPERING FOREST";
+    objectiveTitle.textContent = activeMap.objective;
+    mapSizeLabel.textContent = `${activeMap.width} × ${activeMap.height}`;
+    const notes: string[] = [];
+    if (activeMap.objectivePosition) {
+      notes.push(`Goal tile ${activeMap.objectivePosition.x}, ${activeMap.objectivePosition.y}`);
+    }
+    if (activeMap.surviveTurns) {
+      notes.push(`${activeMap.surviveTurns} turns`);
+    }
+    if (activeMap.turnLimit) {
+      notes.push(`${activeMap.turnLimit}-turn limit`);
+    }
+    if (activeMap.fog) {
+      notes.push("Fog of war · vision radius 5");
+    }
+    if (activeMap.ambushStart) {
+      notes.push("Ambush · Enemy Phase begins first");
+    }
+    if (activeMap.waves?.length) {
+      notes.push(`Reinforcements on turns ${activeMap.waves.map((wave) => wave.turn).join(", ")}`);
+    }
+    if (activeMap.id === "m3-mechanics-lab") {
+      notes.push("Rank S test skills are temporary and not campaign unlocks");
+    }
+    objectiveNote.textContent = notes.join(" · ");
   }
 
   function openInfoDialog(
@@ -294,6 +369,8 @@ export function mountApp(root: HTMLElement): void {
         { label: "STM / MP", value: `${player.stm}/${player.maxStm} · ${player.mp}/${player.maxMp}` },
         { label: "Movement", value: String(player.movement) },
         { label: "ATK / MAG / DEF", value: `${player.attack} / ${player.magic} / ${player.defense}` },
+        { label: "Barrier", value: String(player.barrier) },
+        { label: "Spirit Pact", value: player.spiritPact ? `${player.spiritPact.spirit} · ${player.spiritPact.turns} turns` : "None" },
         { label: "Facing", value: player.facing },
         { label: "Statuses", value: player.statuses.map((status) => status.type).join(", ") || "None" },
         { label: "Skills", value: getPlayerSkills(state, player.id).map(({ skill }) => skill.name).join(", ") },
@@ -304,19 +381,20 @@ export function mountApp(root: HTMLElement): void {
   function showEnemyInfo(enemy: SliceEnemy): void {
     openInfoDialog(
       enemy.name,
-      `Level ${state.level} ${enemy.role.toLowerCase()} · ${enemy.ai} behavior.`,
+      `Level ${state.level} ${enemy.rank} ${enemy.role.toLowerCase()} · ${enemy.ai} behavior.`,
       [
         { label: "HP", value: `${enemy.hp}/${enemy.maxHp}` },
         { label: "ATK / DEF", value: `${enemy.offense} / ${enemy.defense}` },
         { label: "Movement / range", value: `${enemy.movement} / ${enemy.range.min}–${enemy.range.max}` },
         { label: "Abilities", value: enemy.abilities.join(", ") },
+        { label: "Weaknesses", value: enemy.weaknesses?.join(", ") || "None" },
         { label: "Statuses", value: enemy.statuses.map((status) => status.type).join(", ") || "None" },
       ],
     );
   }
 
   function showTerrainInfo(position: GridPosition): void {
-    const code = chapterOne.grid[position.y]?.[position.x];
+    const code = activeMap.grid[position.y]?.[position.x];
     if (!code || !isTerrainCode(code)) {
       throw new Error(`No terrain data exists at ${position.x},${position.y}.`);
     }
@@ -344,7 +422,7 @@ export function mountApp(root: HTMLElement): void {
       showPlayerInfo(player);
       return;
     }
-    const enemy = state.enemies.find(
+    const enemy = getVisibleEnemies(state).find(
       (unit) => samePosition(unit.position, position),
     );
     if (enemy) {
@@ -365,7 +443,6 @@ export function mountApp(root: HTMLElement): void {
       !unit.defeated &&
       unit.fallCountdown === null &&
       !unit.turnEnded &&
-      !unit.mainActionBlocked &&
       !interactionLocked &&
       !resolvingPhase
     );
@@ -478,9 +555,9 @@ export function mountApp(root: HTMLElement): void {
     selectedItemId = null;
     if (state.phase === "player" && !player.turnStarted && player.hp > 0 && !player.defeated) {
       try {
-        const report = activatePlayerUnit(state, chapterOne, unitId);
+        const report = activatePlayerUnit(state, activeMap, unitId);
         state = report.state;
-        mode = getReachablePlayerTiles(state, chapterOne, unitId).length
+        mode = getReachablePlayerTiles(state, activeMap, unitId).length
           ? "move"
           : "inspect";
         message = mode === "move"
@@ -499,7 +576,7 @@ export function mountApp(root: HTMLElement): void {
     }
     mode = state.phase === "player" &&
       isPlayerReady(player) &&
-      getReachablePlayerTiles(state, chapterOne, unitId).length > 0
+      getReachablePlayerTiles(state, activeMap, unitId).length > 0
       ? "move"
       : "inspect";
     message = player.fallCountdown !== null
@@ -525,7 +602,7 @@ export function mountApp(root: HTMLElement): void {
     if (!unit || mode !== "move") {
       return [];
     }
-    return getReachablePlayerTiles(state, chapterOne, unit.id).map((tile) => tile.position);
+    return getReachablePlayerTiles(state, activeMap, unit.id).map((tile) => tile.position);
   }
 
   function targetingTiles(): GridPosition[] {
@@ -553,9 +630,11 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function render(): void {
+    updateChapterHeading();
     const unit = selectedPlayer();
     const canAct = !!unit && isPlayerReady(unit) && !resolvingPhase && !retreated;
     const target = getSelectedTarget();
+    const visibleEnemies = getVisibleEnemies(state);
 
     const activePlayers = state.players.filter(
       (player) => player.hp > 0 && !player.defeated && player.fallCountdown === null,
@@ -564,7 +643,9 @@ export function mountApp(root: HTMLElement): void {
     turnLabel.textContent = state.phase === "player"
       ? `TURN ${state.turn} · PLAYER PHASE · ${completedPlayers}/${activePlayers.length} DONE`
       : state.phase === "enemy"
-        ? `TURN ${state.turn} · ENEMY PHASE`
+        ? state.ambushFirstPhasePending
+          ? "AMBUSH · ENEMY PHASE"
+          : `TURN ${state.turn} · ENEMY PHASE`
       : `BATTLE · ${state.phase.toUpperCase()}`;
     turnLabel.className = `turn-label turn-label--${state.phase}`;
     phaseHelp.textContent = state.phase === "player"
@@ -577,6 +658,9 @@ export function mountApp(root: HTMLElement): void {
     phaseButton.disabled =
       state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
     phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
+    chapterSelect.disabled = resolvingPhase || interactionLocked;
+    requireElement<HTMLButtonElement>('[data-action="load-chapter"]')
+      .disabled = resolvingPhase || interactionLocked;
     requireElement<HTMLButtonElement>('[data-action="enemy-threat"]')
       .setAttribute("aria-pressed", String(enemyThreatVisible));
     requireElement<HTMLButtonElement>('[data-action="inspect-map"]')
@@ -622,11 +706,11 @@ export function mountApp(root: HTMLElement): void {
       const skills = getPlayerSkills(state, unit.id);
       const skillButtons = skills.map(({ id, skill, available, reason }) => `
         <button type="button" class="skill-button" data-skill="${escapeHtml(id)}" ${!canAct || !available ? "disabled" : ""} title="${escapeHtml(reason ?? `${skill.name} · ${skill.cooldown} turn cooldown`)}">
-          ${escapeHtml(skill.name)} <small>${skill.cost.stm ? `${skill.cost.stm} STM` : ""}${skill.cost.stm && skill.cost.mp ? " · " : ""}${skill.cost.mp ? `${skill.cost.mp} MP` : ""}${!available && reason ? ` · ${escapeHtml(reason)}` : ""}</small>
+          ${escapeHtml(skill.name)} <small>${skill.chargeTurns ? `Charge ${skill.chargeTurns} turn · ` : ""}${skill.cost.stm ? `${skill.cost.stm} STM` : ""}${skill.cost.stm && skill.cost.mp ? " · " : ""}${skill.cost.mp ? `${skill.cost.mp} MP` : ""}${!available && reason ? ` · ${escapeHtml(reason)}` : ""}</small>
         </button>
       `).join("");
       const inventory = getBattleInventory(state).map(({ id, name, count }) => `
-        <button type="button" class="skill-button" data-item="${escapeHtml(id)}" ${!canAct ? "disabled" : ""}>
+        <button type="button" class="skill-button" data-item="${escapeHtml(id)}" ${!canAct || unit.mainActionBlocked ? "disabled" : ""}>
           ${escapeHtml(name)} ×${count}
         </button>
       `).join("");
@@ -640,7 +724,7 @@ export function mountApp(root: HTMLElement): void {
           <span>STM <b>${unit.stm}/${unit.maxStm}</b></span>
           <span>MP <b>${unit.mp}/${unit.maxMp}</b></span>
         </div>
-        <p class="detail-prompt">Statuses: ${escapeHtml(statusText)}${unit.fallCountdown !== null ? ` · Death countdown ${unit.fallCountdown}` : ""}</p>
+        <p class="detail-prompt">Statuses: ${escapeHtml(statusText)}${unit.fallCountdown !== null ? ` · Death countdown ${unit.fallCountdown}` : ""}${unit.barrier ? ` · Barrier ${unit.barrier}` : ""}${unit.pendingCharge ? ` · Charging ${escapeHtml(unit.pendingCharge.abilityId)}` : ""}${unit.spiritPact ? ` · ${escapeHtml(unit.spiritPact.spirit)} pact ${unit.spiritPact.turns}t` : ""}</p>
         <div class="facing-controls" aria-label="Set facing">
           <span>Face:</span>
           ${(["north", "east", "south", "west"] as const).map((facing) => `
@@ -673,7 +757,7 @@ export function mountApp(root: HTMLElement): void {
         )
       ),
     );
-    guardButton.disabled = !canAct || unit!.hasActed;
+    guardButton.disabled = !canAct || unit!.hasActed || unit!.mainActionBlocked;
     waitButton.disabled = !canAct;
     undoButton.disabled =
       !canAct ||
@@ -691,8 +775,8 @@ export function mountApp(root: HTMLElement): void {
       resolvingPhase ||
       interactionLocked;
 
-    enemyCount.textContent = String(state.enemies.filter((enemy) => enemy.hp > 0 && !enemy.defeated).length);
-    enemyList.innerHTML = state.enemies.map((enemy) => {
+    enemyCount.textContent = String(visibleEnemies.filter((enemy) => enemy.hp > 0 && !enemy.defeated).length);
+    enemyList.innerHTML = visibleEnemies.map((enemy) => {
       const defeated = enemy.hp <= 0 || enemy.defeated;
       const hpPercent = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
       const statuses = enemy.statuses.map((status) => status.type).join(", ");
@@ -701,7 +785,7 @@ export function mountApp(root: HTMLElement): void {
           <span class="enemy-glyph enemy-glyph--${escapeHtml(enemy.tag.toLowerCase())}">${escapeHtml(enemy.name.slice(0, 1))}</span>
           <span class="enemy-copy">
             <strong>${escapeHtml(enemy.name)}</strong>
-            <small>${defeated ? "Defeated" : `${enemy.hp}/${enemy.maxHp} HP · Lv ${state.level}${statuses ? ` · ${escapeHtml(statuses)}` : ""}`}</small>
+            <small>${defeated ? "Defeated" : `${enemy.hp}/${enemy.maxHp} HP · Lv ${state.level}${enemy.rank !== "normal" ? ` · ${escapeHtml(enemy.rank)}` : ""}${statuses ? ` · ${escapeHtml(statuses)}` : ""}`}</small>
             <span class="health-bar enemy-health"><span style="width:${hpPercent}%"></span></span>
           </span>
           <button type="button" class="info-trigger" data-info-enemy="${escapeHtml(enemy.id)}" aria-label="Inspect ${escapeHtml(enemy.name)}">i</button>
@@ -733,13 +817,16 @@ export function mountApp(root: HTMLElement): void {
     renderOutcome();
     view.setScene({
       playerUnits: state.players,
-      enemies: state.enemies,
+      enemies: visibleEnemies,
       selectedUnitId,
       selectedTargetId,
       selectedTargetPosition: target?.position ?? null,
       movementTiles: movementTiles(),
       attackTiles: targetingTiles(),
-      threatTiles: enemyThreatVisible ? getEnemyThreatTiles(state, chapterOne) : [],
+      threatTiles: enemyThreatVisible ? getEnemyThreatTiles(state, activeMap) : [],
+      fogTiles: getFogTiles(state, activeMap),
+      chargeTiles: getPendingChargeTiles(state, activeMap),
+      objectivePosition: state.objectivePosition,
     });
   }
 
@@ -748,35 +835,38 @@ export function mountApp(root: HTMLElement): void {
       return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">Select a unit to view available actions.</p>`;
     }
     if (!target || mode === "inspect" || mode === "move") {
-      return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">${mode === "move" ? `${getReachablePlayerTiles(state, chapterOne, unit.id).length} reachable tiles. Select a highlighted tile.` : "Choose an action, then select a highlighted target."}</p>`;
+      return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">${mode === "move" ? `${getReachablePlayerTiles(state, activeMap, unit.id).length} reachable tiles. Select a highlighted tile.` : "Choose an action, then select a highlighted target."}</p>`;
     }
     try {
       const forecast = mode === "attack"
-        ? previewPlayerAttack(state, chapterOne, unit.id, target.id)
+        ? previewPlayerAttack(state, activeMap, unit.id, target.id)
         : mode === "skill" && selectedSkillId
-          ? previewPlayerSkill(state, chapterOne, unit.id, selectedSkillId, target.id)
+          ? previewPlayerSkill(state, activeMap, unit.id, selectedSkillId, target.id)
           : undefined;
-      const skillName = selectedSkillId
-        ? getPlayerSkills(state, unit.id).find((entry) => entry.id === selectedSkillId)?.skill.name
-        : "Basic Attack";
+      const selectedSkill = selectedSkillId
+        ? getPlayerSkills(state, unit.id).find((entry) => entry.id === selectedSkillId)?.skill
+        : undefined;
+      const skillName = selectedSkill?.name ?? "Basic Attack";
       if (forecast) {
         const followUp =
           mode === "attack" &&
-          unit.speed >= target.speed + 5 &&
+          getEffectiveSpeed(unit) >= getEffectiveSpeed(target) + 5 &&
           unit.stm >= 10;
         return `
           <p class="eyebrow">ATTACK FORECAST</p>
           <h3>${escapeHtml(skillName ?? "Attack")} <span>→ ${escapeHtml(target.name)}</span></h3>
           <div class="forecast-stats">
             <div><span>Hit chance</span><strong>${forecast.hitChance}%</strong></div>
-            <div><span>Damage on hit</span><strong>${forecast.damage}</strong></div>
+            <div><span>${selectedSkill?.chargeTurns ? "Damage on resolution" : "Damage on hit"}</span><strong>${forecast.damage}</strong></div>
             <div><span>Critical chance</span><strong>${forecast.critChance}%</strong></div>
             <div><span>Critical damage</span><strong>${forecast.criticalDamage}</strong></div>
             <div><span>Follow-up</span><strong>${followUp ? "Eligible" : "No"}</strong></div>
             <div><span>Counter</span><strong>None</strong></div>
             <div><span>Target HP</span><strong>${target.hp}/${target.maxHp}</strong></div>
           </div>
-          <p class="forecast-note">Battle rolls are resolved when confirmed. An eligible follow-up occurs only if the target survives the first hit.</p>
+          <p class="forecast-note">${selectedSkill?.chargeTurns
+            ? `Charge: resolves at the start of your next phase. The caster cannot act again this turn; Stun, Silence on Mana charges, Sleep, Paralysis, Freeze, or falling interrupts it. Shock has a 30% interrupt chance. Allies are not hit. The damage figure is an estimate.`
+            : "Battle rolls are resolved when confirmed. An eligible follow-up occurs only if the target survives the first hit."}</p>
           <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(skillName ?? "Attack")}</button>
         `;
       }
@@ -800,18 +890,20 @@ export function mountApp(root: HTMLElement): void {
     if (retreated) {
       content = `
           <p class="eyebrow">BACK AT CAMP</p>
-          <h2 id="outcome-title">You retreated from the Whispering Forest.</h2>
+          <h2 id="outcome-title">You left ${escapeHtml(activeMap.title)}.</h2>
           <p>No battle rewards were claimed. The autosave was cleared.</p>
           <button type="button" data-action="new-battle">Start a new test battle</button>
+          <button type="button" data-action="choose-chapter">Choose another battle</button>
       `;
     } else if (state.phase === "victory" && state.rewards) {
       const rewards = state.rewards;
       content = `
           <p class="eyebrow">BATTLE COMPLETE</p>
-          <h2 id="outcome-title">Victory in the Whispering Forest</h2>
+          <h2 id="outcome-title">Victory · ${escapeHtml(activeMap.title)}</h2>
           <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
           ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
-          <button type="button" data-action="new-battle">Play test battle again</button>
+          <button type="button" data-action="new-battle">Play this battle again</button>
+          <button type="button" data-action="choose-chapter">Choose another battle</button>
       `;
     } else if (state.phase === "defeat") {
       content = `
@@ -820,6 +912,7 @@ export function mountApp(root: HTMLElement): void {
           <p>Retry the battle without a penalty, or retreat to camp without rewards.</p>
           <button type="button" data-action="retry">Retry battle</button>
           <button type="button" data-action="retreat">Retreat to camp</button>
+          <button type="button" data-action="choose-chapter">Choose another battle</button>
       `;
     }
     if (!content) {
@@ -864,7 +957,7 @@ export function mountApp(root: HTMLElement): void {
       resetTargeting();
     } else if (options.length === 1 && options[0]?.id === unit.id && nextMode === "skill") {
       try {
-        void commit(usePlayerSkill(state, chapterOne, unit.id, skillId!, unit.id));
+        void commit(usePlayerSkill(state, activeMap, unit.id, skillId!, unit.id));
         return;
       } catch (error: unknown) {
         reportError(error);
@@ -894,7 +987,7 @@ export function mountApp(root: HTMLElement): void {
     const playerAtPosition = state.players.find(
       (player) => !player.defeated && samePosition(player.position, position),
     );
-    const enemyAtPosition = state.enemies.find(
+    const enemyAtPosition = getVisibleEnemies(state).find(
       (enemy) => !enemy.defeated && enemy.hp > 0 && samePosition(enemy.position, position),
     );
     if (playerAtPosition && mode !== "skill" && mode !== "item") {
@@ -932,7 +1025,7 @@ export function mountApp(root: HTMLElement): void {
         return;
       }
       if (mode === "move") {
-        const reachable = getReachablePlayerTiles(state, chapterOne, unit.id).find(
+        const reachable = getReachablePlayerTiles(state, activeMap, unit.id).find(
           (tile) => samePosition(tile.position, position),
         );
         if (!reachable) {
@@ -942,7 +1035,7 @@ export function mountApp(root: HTMLElement): void {
           render();
           return;
         }
-        const report = movePlayer(state, chapterOne, unit.id, position);
+        const report = movePlayer(state, activeMap, unit.id, position);
         void commit(report, {
           unitId: unit.id,
           path: reachable.path,
@@ -992,11 +1085,11 @@ export function mountApp(root: HTMLElement): void {
     }
     try {
       if (mode === "attack") {
-        void commit(basicAttack(state, chapterOne, unit.id, target.id));
+        void commit(basicAttack(state, activeMap, unit.id, target.id));
       } else if (mode === "skill" && selectedSkillId) {
-        void commit(usePlayerSkill(state, chapterOne, unit.id, selectedSkillId, target.id));
+        void commit(usePlayerSkill(state, activeMap, unit.id, selectedSkillId, target.id));
       } else if (mode === "item" && selectedItemId) {
-        void commit(usePlayerItem(state, chapterOne, unit.id, selectedItemId, target.id));
+        void commit(usePlayerItem(state, activeMap, unit.id, selectedItemId, target.id));
       }
     } catch (error: unknown) {
       reportError(error);
@@ -1019,26 +1112,39 @@ export function mountApp(root: HTMLElement): void {
     }
   }
 
-  async function resolveEnemyPhase(): Promise<void> {
-    if (state.phase !== "player" || resolvingPhase || interactionLocked || retreated) {
+  async function resolveEnemyPhase(prepare = true): Promise<void> {
+    if (
+      (prepare ? state.phase !== "player" : state.phase !== "enemy") ||
+      resolvingPhase ||
+      interactionLocked ||
+      retreated
+    ) {
       return;
     }
     resolvingPhase = true;
     enemyThreatVisible = false;
     selectedUnitId = null;
     resetTargeting();
-    message = "Player actions complete. The Enemy Phase is about to begin…";
+    message = prepare
+      ? "Player actions complete. The Enemy Phase is about to begin…"
+      : state.ambushFirstPhasePending
+        ? "Ambush! Enemies strike before the first Player Phase."
+        : `Enemy Phase ${state.turn} resumes.`;
     render();
     try {
-      await delay(PHASE_START_DELAY_MS);
-      state = prepareEnemyPhase(state, chapterOne);
-      message = state.phase === "enemy"
-        ? `Enemy Phase ${state.turn} begins. Watch each enemy take its turn.`
-        : state.phase === "victory"
-          ? "All hostiles have been defeated."
-          : "The party can no longer continue.";
-      render();
-      queueSave(state);
+      if (prepare) {
+        await delay(PHASE_START_DELAY_MS);
+        state = prepareEnemyPhase(state, activeMap);
+        message = state.phase === "enemy"
+          ? `Enemy Phase ${state.turn} begins. Watch each enemy take its turn.`
+          : state.phase === "victory"
+            ? "The objective is complete."
+            : "The party can no longer continue.";
+        render();
+        queueSave(state);
+      } else {
+        render();
+      }
 
       for (const enemyId of getEnemyTurnOrder(state)) {
         if (state.phase !== "enemy") {
@@ -1053,7 +1159,7 @@ export function mountApp(root: HTMLElement): void {
         render();
         await delay(ENEMY_ACTION_DELAY_MS);
         const previousLogEntry = state.log[0];
-        const resolution = resolveEnemyTurn(state, chapterOne, enemyId);
+        const resolution = resolveEnemyTurn(state, activeMap, enemyId);
         for (const position of resolution.movementPath) {
           state = {
             ...resolution.movementState,
@@ -1081,7 +1187,7 @@ export function mountApp(root: HTMLElement): void {
         message = "Enemy actions complete. Resolving turn effects…";
         render();
         await delay(PHASE_START_DELAY_MS);
-        state = finishEnemyPhase(state);
+        state = finishEnemyPhase(state, activeMap);
         message = state.phase === "player"
           ? `Player Phase ${state.turn} begins. Select a unit to move or act.`
           : "The party can no longer continue.";
@@ -1106,7 +1212,7 @@ export function mountApp(root: HTMLElement): void {
   async function retreat(): Promise<void> {
     try {
       await saveQueue;
-      await deleteBattleSave();
+      await deleteBattleSave(activeMap.id);
       retreated = true;
       enemyThreatVisible = false;
       inspectionMode = false;
@@ -1121,8 +1227,8 @@ export function mountApp(root: HTMLElement): void {
   async function startNewBattle(): Promise<void> {
     try {
       await saveQueue;
-      await deleteBattleSave();
-      state = createSliceBattleState(chapterOne);
+      await deleteBattleSave(activeMap.id);
+      state = createSliceBattleState(activeMap);
       enemyThreatVisible = false;
       inspectionMode = false;
       battleLogExpanded = false;
@@ -1132,12 +1238,61 @@ export function mountApp(root: HTMLElement): void {
       selectedItemId = null;
       mode = "inspect";
       retreated = false;
-      message = "A new Chapter 1 test battle is ready.";
+      message = `A new ${activeMap.title} test battle is ready.`;
       render();
       queueSave(state);
+      if (state.phase === "enemy") {
+        void resolveEnemyPhase(false);
+      }
     } catch (error: unknown) {
       reportError(error);
       saveStatus.textContent = `Unable to start a new battle: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+
+  async function loadSelectedChapter(): Promise<void> {
+    if (resolvingPhase || interactionLocked) {
+      return;
+    }
+    const map = chapterById.get(chapterSelect.value);
+    if (!map) {
+      message = `No standalone battle exists for "${chapterSelect.value}".`;
+      saveStatus.textContent = message;
+      render();
+      return;
+    }
+    try {
+      await saveQueue;
+      const saved = await loadBattle(map.id);
+      activeMap = map;
+      view.setMap(activeMap);
+      state = saved?.state ?? createSliceBattleState(activeMap);
+      selectedUnitId = null;
+      selectedTargetId = null;
+      selectedSkillId = null;
+      selectedItemId = null;
+      mode = "inspect";
+      retreated = false;
+      enemyThreatVisible = false;
+      inspectionMode = false;
+      battleLogExpanded = false;
+      message = saved
+        ? `Restored ${activeMap.title} from autosave.`
+        : `${activeMap.title} is ready.`;
+      saveStatus.textContent = saved
+        ? `Restored · ${new Date(saved.savedAt).toLocaleString()}`
+        : "Autosave ready · no previous battle";
+      render();
+      if (!saved) {
+        queueSave(state);
+      }
+      if (state.phase === "enemy") {
+        void resolveEnemyPhase(false);
+      }
+    } catch (error: unknown) {
+      reportError(error);
+      saveStatus.textContent =
+        `Unable to load ${map.title}: ${error instanceof Error ? error.message : String(error)}`;
     }
   }
 
@@ -1231,7 +1386,7 @@ export function mountApp(root: HTMLElement): void {
           return;
         }
         try {
-          void commit(guardPlayer(state, chapterOne, unit.id));
+          void commit(guardPlayer(state, activeMap, unit.id));
         } catch (error: unknown) {
           reportError(error);
         }
@@ -1243,7 +1398,7 @@ export function mountApp(root: HTMLElement): void {
           return;
         }
         try {
-          void commit(waitPlayer(state, chapterOne, unit.id));
+          void commit(waitPlayer(state, activeMap, unit.id));
         } catch (error: unknown) {
           reportError(error);
         }
@@ -1253,7 +1408,7 @@ export function mountApp(root: HTMLElement): void {
         resetTargeting();
         const selected = selectedPlayer();
         mode = selected &&
-          getReachablePlayerTiles(state, chapterOne, selected.id).length > 0
+          getReachablePlayerTiles(state, activeMap, selected.id).length > 0
           ? "move"
           : "inspect";
         message = "Targeting cancelled. Select a blue tile to move or a red enemy to attack.";
@@ -1263,7 +1418,7 @@ export function mountApp(root: HTMLElement): void {
         confirmTarget();
         break;
       case "retry":
-        state = createSliceBattleState(chapterOne);
+        state = createSliceBattleState(activeMap);
         enemyThreatVisible = false;
         inspectionMode = false;
         selectedUnitId = null;
@@ -1274,12 +1429,22 @@ export function mountApp(root: HTMLElement): void {
         message = "Battle restarted without a retry penalty.";
         render();
         queueSave(state);
+        if (state.phase === "enemy") {
+          void resolveEnemyPhase(false);
+        }
         break;
       case "retreat":
         void retreat();
         break;
       case "new-battle":
         void startNewBattle();
+        break;
+      case "choose-chapter":
+        outcomeDialog.close();
+        chapterSelect.focus();
+        break;
+      case "load-chapter":
+        void loadSelectedChapter();
         break;
       case "end-phase":
         if (state.phase !== "player" || resolvingPhase || retreated) {
@@ -1311,12 +1476,21 @@ export function mountApp(root: HTMLElement): void {
   void loadBattle().then((saved) => {
     if (saved) {
       state = saved.state;
+      const savedMap = chapterById.get(state.chapterId);
+      if (!savedMap) {
+        throw new Error(`The autosave references unknown chapter "${state.chapterId}".`);
+      }
+      activeMap = savedMap;
+      view.setMap(activeMap);
       message = `Battle restored from autosave (${new Date(saved.savedAt).toLocaleString()}).`;
       saveStatus.textContent = `Restored · ${new Date(saved.savedAt).toLocaleString()}`;
     } else {
       saveStatus.textContent = "Autosave ready · no previous battle";
     }
     render();
+    if (state.phase === "enemy") {
+      void resolveEnemyPhase(false);
+    }
   }).catch((error: unknown) => {
     const detail = error instanceof Error ? error.message : String(error);
     saveStatus.textContent = `Unable to load battle save: ${detail}`;

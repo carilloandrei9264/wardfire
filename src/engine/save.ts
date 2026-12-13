@@ -3,7 +3,10 @@ import type { SliceBattleState } from "./slice-battle";
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "battle-saves";
-const SAVE_KEY = "chapter-1";
+
+function saveKeyForChapter(chapterId: string): string {
+  return chapterId === "ch01" ? "chapter-1" : `chapter-${chapterId}`;
+}
 
 export interface SavedBattle {
   state: SliceBattleState;
@@ -60,28 +63,73 @@ function isBattleState(value: unknown): value is SliceBattleState {
   );
 }
 
-export function parseSavedBattle(value: unknown): SavedBattle {
+export function parseSavedBattle(
+  value: unknown,
+  expectedChapterId = "ch01",
+): SavedBattle {
   if (typeof value !== "object" || value === null) {
     throw new Error("The saved battle record is malformed.");
   }
   const record = value as Partial<StoredBattle>;
   if (
     record.schemaVersion !== DATABASE_VERSION ||
-    record.key !== SAVE_KEY ||
+    record.key !== saveKeyForChapter(expectedChapterId) ||
     typeof record.savedAt !== "number" ||
     !isBattleState(record.state)
   ) {
     throw new Error("The saved battle is invalid or uses an unsupported version.");
   }
-  return { state: record.state, savedAt: record.savedAt };
+  const legacyState = record.state as SliceBattleState & {
+    chapterId?: string;
+    objectiveType?: SliceBattleState["objectiveType"];
+    objectivePosition?: SliceBattleState["objectivePosition"];
+    objectiveTargetId?: string | null;
+    surviveTurns?: number | null;
+    turnLimit?: number | null;
+    fog?: boolean;
+    pendingWaves?: SliceBattleState["pendingWaves"];
+    ambushFirstPhasePending?: boolean;
+  };
+  if (legacyState.chapterId && legacyState.chapterId !== expectedChapterId) {
+    throw new Error("The saved battle belongs to a different chapter.");
+  }
+  const state: SliceBattleState = {
+    ...legacyState,
+    chapterId: legacyState.chapterId ?? expectedChapterId,
+    objectiveType: legacyState.objectiveType ?? "rout",
+    objectivePosition: legacyState.objectivePosition ?? null,
+    objectiveTargetId: legacyState.objectiveTargetId ?? null,
+    surviveTurns: legacyState.surviveTurns ?? null,
+    turnLimit: legacyState.turnLimit ?? null,
+    fog: legacyState.fog ?? false,
+    pendingWaves: legacyState.pendingWaves ?? [],
+    ambushFirstPhasePending: legacyState.ambushFirstPhasePending ?? false,
+    players: legacyState.players.map((player) => ({
+      ...player,
+      skillUses: player.skillUses ?? {},
+      barrier: player.barrier ?? 0,
+      pendingCharge: player.pendingCharge ?? null,
+      spiritPact: player.spiritPact ?? null,
+    })),
+    enemies: legacyState.enemies.map((enemy) => ({
+      ...enemy,
+      rank: enemy.rank ?? "normal",
+      barrier: enemy.barrier ?? 0,
+      pendingCharge: enemy.pendingCharge ?? null,
+      spiritPact: enemy.spiritPact ?? null,
+    })),
+  };
+  return { state, savedAt: record.savedAt };
 }
 
 export async function saveBattle(state: SliceBattleState): Promise<void> {
+  const chapterId = state.chapterId || "ch01";
+  const key = saveKeyForChapter(chapterId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readwrite");
     transaction.objectStore(STORE_NAME).put({
-      key: SAVE_KEY,
+      key,
       schemaVersion: DATABASE_VERSION,
       savedAt: Date.now(),
       state,
@@ -96,19 +144,20 @@ export async function saveBattle(state: SliceBattleState): Promise<void> {
   }).finally(() => database.close());
 }
 
-export async function loadBattle(): Promise<SavedBattle | null> {
+export async function loadBattle(chapterId = "ch01"): Promise<SavedBattle | null> {
+  const key = saveKeyForChapter(chapterId);
   const database = await openDatabase();
   try {
     return await new Promise<SavedBattle | null>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readonly");
-      const request = transaction.objectStore(STORE_NAME).get(SAVE_KEY);
+      const request = transaction.objectStore(STORE_NAME).get(key);
       request.onsuccess = () => {
         if (request.result === undefined) {
           resolve(null);
           return;
         }
         try {
-          resolve(parseSavedBattle(request.result));
+          resolve(parseSavedBattle(request.result, chapterId));
         } catch (error: unknown) {
           reject(error);
         }
@@ -128,11 +177,12 @@ export async function loadBattle(): Promise<SavedBattle | null> {
   }
 }
 
-export async function deleteBattleSave(): Promise<void> {
+export async function deleteBattleSave(chapterId = "ch01"): Promise<void> {
+  const key = saveKeyForChapter(chapterId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).delete(SAVE_KEY);
+    transaction.objectStore(STORE_NAME).delete(key);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => {
       reject(transaction.error ?? new Error("Unable to delete the battle save."));
