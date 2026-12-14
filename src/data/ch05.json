@@ -1,0 +1,35 @@
+{
+  "id": "ch05",
+  "region": "whispering-forest",
+  "title": "Queen of the Gale",
+  "level": 4,
+  "width": 14,
+  "height": 10,
+  "objective": "Defeat the Gale Harpy Queen",
+  "objectiveType": "defeat-boss",
+  "objectiveTargetId": "gale-harpy-queen",
+  "deploymentTiles": 12,
+  "grid": [
+    "..FF....R.....",
+    "...F.....R....",
+    ".....FF.......",
+    "......RR...F..",
+    "....R......F..",
+    "........R.....",
+    "..............",
+    "PPPP..........",
+    "PPPP..........",
+    "PPPP.........."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 4, "position": { "x": 0, "y": 7 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 4, "position": { "x": 1, "y": 7 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 4, "position": { "x": 2, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 4, "position": { "x": 3, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "harpy-1", "typeId": "harpy", "name": "Harpy", "role": "Caster", "glyph": "H", "tag": "BEAST", "ai": "kiting", "position": { "x": 8, "y": 3 } },
+    { "id": "wolf-1", "typeId": "wolf", "name": "Forest Wolf", "role": "Skirmisher", "glyph": "W", "tag": "BEAST", "ai": "pack", "position": { "x": 11, "y": 4 } },
+    { "id": "gale-harpy-queen", "typeId": "gale_harpy_queen", "name": "Gale Harpy Queen", "role": "Caster", "glyph": "Q", "tag": "BEAST", "ai": "kiting", "rank": "mini-boss", "statOverrides": { "maxHp": 620, "offense": 38, "defense": 24, "magicRes": 30, "speed": 10 }, "position": { "x": 10, "y": 1 } }
+  ]
+}

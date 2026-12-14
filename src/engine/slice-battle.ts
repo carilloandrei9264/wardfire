@@ -231,6 +231,7 @@ interface EnemyAbility {
   scaling?: string;
   status?: { type: string; chance: number; duration: number };
   shape?: string;
+  centerOnSelf?: boolean;
   radius?: number;
   healPercent?: number;
   duration?: number;
@@ -241,6 +242,7 @@ interface EnemyAbility {
   leapRange?: number;
   bonusPerTile?: number;
   maxBonusTiles?: number;
+  unlockAtHpPercent?: number;
 }
 
 interface ConsumableDefinition {
@@ -536,7 +538,15 @@ function getUnlockedSkills(unit: PlayerUnit): string[] {
     .filter(
       ([, skill]) =>
         !skill.testOnly &&
-        skill.classId === unit.classId &&
+        (
+          skill.classId === unit.classId ||
+          skill.classId === unit.promotion?.promotedClassName ||
+          (skill.classId === "promotion-specialist" && unit.promotion?.path === "specialist") ||
+          (skill.classId === "promotion-elemental" && unit.promotion?.path === "elemental") ||
+          (skill.classId === "promotion-light" && unit.promotion?.path === "light") ||
+          (skill.classId === "promotion-dark" && unit.promotion?.path === "dark") ||
+          (skill.classId === "promotion-dual" && unit.promotion?.path === "dual")
+        ) &&
         skill.unlockLevel <= unit.level,
     )
     .map(([id]) => id);
@@ -1829,6 +1839,9 @@ function tickUnitEnd(
       ).state;
       state = addLog(state, `${current.name} takes ${damage} ${definition.name} damage.`);
     } else if (healingPercent) {
+      if (status.type === "regen" && statusOf(current, "burn")) {
+        continue;
+      }
       const healing = Math.ceil(current.maxHp * healingPercent / 100);
       state = storeCombatant(state, {
         ...current,
@@ -2262,6 +2275,7 @@ export function getEnemyThreatTiles(
           ability.kind !== "heal" &&
           ability.kind !== "regen" &&
           ability.kind !== "buff" &&
+          isEnemyAbilityUnlocked(enemy, ability) &&
           (enemy.cooldowns[id] ?? 0) === 0,
       );
     if (abilities.length === 0) {
@@ -2453,6 +2467,7 @@ function selectEnemyAbility(
     .filter(
       ({ id, ability }) =>
         (enemy.cooldowns[id] ?? 0) === 0 &&
+        isEnemyAbilityUnlocked(enemy, ability) &&
         ability.kind !== "heal" &&
         ability.kind !== "regen" &&
         ability.kind !== "buff" &&
@@ -2471,6 +2486,14 @@ function selectEnemyAbility(
   )[0];
 }
 
+function isEnemyAbilityUnlocked(
+  enemy: SliceEnemy,
+  ability: EnemyAbility,
+): boolean {
+  return ability.unlockAtHpPercent === undefined ||
+    (enemy.hp / enemy.maxHp) * 100 <= ability.unlockAtHpPercent;
+}
+
 function chooseEnemyHeal(
   state: SliceBattleState,
   enemy: SliceEnemy,
@@ -2483,7 +2506,8 @@ function chooseEnemyHeal(
       }
       if (
         (ability.kind !== "heal" && ability.kind !== "regen") ||
-        (enemy.cooldowns[id] ?? 0) > 0
+        (enemy.cooldowns[id] ?? 0) > 0 ||
+        !isEnemyAbilityUnlocked(enemy, ability)
       ) {
         return undefined;
       }
@@ -2660,6 +2684,21 @@ function executeEnemyTurn(
     state = tickUnitEnd(state, "enemy", enemyId);
     return { state, movementState: state, movementPath };
   }
+  let target = chooseEnemyTarget(state, enemy);
+  if (!target) {
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState: state, movementPath };
+  }
+  const activationDistance = manhattanDistance(enemy.position, target.position);
+  if (
+    enemy.activationRadius !== undefined &&
+    enemy.activationTurn !== undefined &&
+    state.turn < enemy.activationTurn &&
+    activationDistance > enemy.activationRadius
+  ) {
+    state = tickUnitEnd(state, "enemy", enemyId);
+    return { state, movementState: state, movementPath };
+  }
   const healing = chooseEnemyHeal(state, enemy);
   if (healing) {
     state = executeEnemyHeal(state, enemy, healing);
@@ -2678,12 +2717,6 @@ function executeEnemyTurn(
       movementPath,
     };
   }
-  let target = chooseEnemyTarget(state, enemy);
-  if (!target) {
-    state = tickUnitEnd(state, "enemy", enemyId);
-    return { state, movementState: state, movementPath };
-  }
-
   const currentDistance = manhattanDistance(enemy.position, target.position);
   const readyPounce = enemy.abilities.includes("pounce") &&
     (enemy.cooldowns.pounce ?? 0) === 0;
@@ -2755,7 +2788,7 @@ function executeEnemyTurn(
         (player) =>
           isAlive(player) &&
           isWithinShape(
-            target.position,
+            ability.ability.centerOnSelf ? enemy.position : target.position,
             player.position,
             ability.ability.shape,
             ability.ability.radius ?? 1,
@@ -3098,6 +3131,16 @@ function isWithinShape(
   const distance = manhattanDistance(origin, position);
   if (shape === "cross") {
     return distance <= radius;
+  }
+  if (shape === "arc") {
+    const inFront = direction === "east"
+      ? position.x >= origin.x
+      : direction === "west"
+        ? position.x <= origin.x
+        : direction === "south"
+          ? position.y >= origin.y
+          : position.y <= origin.y;
+    return inFront && distance <= radius;
   }
   if (shape === "line") {
     if (direction === "east") {

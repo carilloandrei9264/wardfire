@@ -12,6 +12,14 @@ import {
   getRecruitsUnlockedByClearedNodes,
   type RecruitCampaignNodeId,
 } from "./recruits";
+import {
+  getPromotionOptions,
+  PROMOTION_LEVEL,
+  validateUnitPromotion,
+  type PromotionElement,
+  type PromotionPath,
+  type UnitPromotion,
+} from "./promotions";
 
 export { GUILD_REGIONS, isGuildRegion } from "./regions";
 export type { GuildRegion } from "./regions";
@@ -22,6 +30,7 @@ export interface GuildUnit {
   race: "human" | "elf" | "dwarf" | "beastkin";
   classId: string;
   className: string;
+  promotion?: UnitPromotion;
   level: number;
   experience: number;
   masteryPoints: number;
@@ -892,6 +901,47 @@ export function canEquipGuildEquipment(
   equipment: EquipmentDefinition,
 ): boolean {
   return equipment.classIds.includes("*") || equipment.classIds.includes(unit.classId);
+}
+
+export function promoteGuildUnit(
+  state: GuildState,
+  unitId: string,
+  path: PromotionPath,
+  element?: PromotionElement,
+): GuildState {
+  const unit = state.roster.find((candidate) => candidate.id === unitId);
+  if (!unit) {
+    throw new Error(`Cannot promote unknown guild unit "${unitId}".`);
+  }
+  if (unit.level < PROMOTION_LEVEL) {
+    throw new Error(`${unit.name} must reach level ${PROMOTION_LEVEL} before promotion.`);
+  }
+  if (unit.promotion) {
+    throw new Error(`${unit.name} has already chosen a promotion path.`);
+  }
+  if (unit.state === "on-dispatch") {
+    throw new Error(`${unit.name} cannot promote while on dispatch.`);
+  }
+  const option = getPromotionOptions(unit.classId).find(
+    (candidate) => candidate.path === path,
+  );
+  if (!option) {
+    throw new Error(`Path "${path}" is not available to ${unit.className}.`);
+  }
+  const promotion: UnitPromotion = {
+    path: option.path,
+    promotedClassName: option.promotedClassName,
+    ...(option.requiresElement && element ? { element } : {}),
+  };
+  validateUnitPromotion(unit.classId, promotion);
+  return {
+    ...state,
+    roster: state.roster.map((candidate) =>
+      candidate.id === unitId
+        ? { ...candidate, className: option.promotedClassName, promotion }
+        : candidate,
+    ),
+  };
 }
 
 export function setSquadMember(state: GuildState, unitId: string): GuildState {

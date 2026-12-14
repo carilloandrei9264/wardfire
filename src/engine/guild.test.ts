@@ -25,6 +25,7 @@ import {
   getGuildShopDiscountPercent,
   getGuildShopPrice,
   openGuildCurios,
+  promoteGuildUnit,
   recoverWoundedGuildUnit,
   sellGuildMaterial,
   sellGuildCurios,
@@ -135,6 +136,46 @@ describe("Guild Hall", () => {
     expect(crafted.inventory.rare_blueprint).toBe(0);
     const withoutBlueprint = { ...ready, inventory: state.inventory };
     expect(craftGuildEquipment(withoutBlueprint, "knights_claymore")).toBe(withoutBlueprint);
+  });
+
+  it("promotes level-15 units once and persists path-specific elemental choices", () => {
+    const state = createGuildState(roster);
+    const ready = {
+      ...state,
+      roster: state.roster.map((unit) =>
+        unit.id === "bran" || unit.id === "tobias" || unit.id === "mira"
+          ? { ...unit, level: 15 }
+          : unit,
+      ),
+    };
+
+    expect(() => promoteGuildUnit(state, "bran", "specialist"))
+      .toThrow("must reach level 15");
+    expect(() => promoteGuildUnit(ready, "bran", "elemental"))
+      .toThrow('Promotion path "elemental" has invalid elemental data.');
+    expect(() => promoteGuildUnit(ready, "mira", "dark"))
+      .toThrow('Path "dark" is not available');
+
+    const knight = promoteGuildUnit(ready, "bran", "specialist");
+    expect(knight.roster[0]).toMatchObject({
+      classId: "warrior",
+      className: "Knight",
+      promotion: { path: "specialist", promotedClassName: "Knight" },
+    });
+    expect(() => promoteGuildUnit(knight, "bran", "light"))
+      .toThrow("has already chosen a promotion path");
+
+    const archmage = promoteGuildUnit(ready, "tobias", "dual", "ice");
+    expect(archmage.roster[3]).toMatchObject({
+      classId: "fire_mage",
+      className: "Archmage",
+      promotion: { path: "dual", promotedClassName: "Archmage", element: "ice" },
+    });
+    expect(parseGuildState(archmage).roster[3]).toMatchObject({
+      classId: "fire_mage",
+      className: "Archmage",
+      promotion: { path: "dual", element: "ice" },
+    });
   });
 
   it("catalogs the remaining rare weapons with class-locked recipes and passives", () => {
@@ -612,6 +653,13 @@ describe("Guild Hall", () => {
     expect(chapterThreeClear.recruitedUnitIds).toEqual(["bran", "mira"]);
     expect(chapterThreeClear.roster.filter((unit) => unit.id === "mira")).toHaveLength(1);
     expect(awardRecruitsForClearedNode(chapterThreeClear, "ch03")).toBe(chapterThreeClear);
+
+    const chapterEightClear = awardRecruitsForClearedNode(chapterThreeClear, "ch08");
+    expect(chapterEightClear.roster.find((unit) => unit.id === "sylva")).toMatchObject({
+      classId: "verdant_mage",
+      level: 6,
+      state: "idle",
+    });
 
     const hiddenRouteClear = awardRecruitsForClearedNode(chapterThreeClear, "ch20-hidden-trail");
     expect(hiddenRouteClear.roster.find((unit) => unit.id === "sable")).toMatchObject({

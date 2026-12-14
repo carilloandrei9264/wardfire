@@ -1,4 +1,5 @@
 import { isGuildRegion, type GuildRegion } from "./regions";
+import type { UnitPromotion } from "./promotions";
 
 export type TerrainCode = "." | "F" | "R" | "f" | "#" | "P";
 export type PlayerRace = "human" | "elf" | "dwarf" | "beastkin";
@@ -32,6 +33,7 @@ export interface PlayerUnit {
   race: PlayerRace;
   classId: string;
   className: string;
+  promotion?: UnitPromotion;
   level: number;
   position: GridPosition;
   equipmentAttackBonus?: number;
@@ -58,6 +60,15 @@ export interface EnemyUnit {
   position: GridPosition;
   rank?: EnemyRank;
   weaknesses?: string[];
+  statOverrides?: {
+    maxHp?: number;
+    offense?: number;
+    defense?: number;
+    magicRes?: number;
+    speed?: number;
+  };
+  activationRadius?: number;
+  activationTurn?: number;
 }
 
 export interface EnemyWave {
@@ -102,6 +113,13 @@ const ENEMY_TAGS: ReadonlySet<string> = new Set([
   "INSECT",
   "ELEMENTAL",
   "CONSTRUCT",
+  "HUMANOID",
+  "UNDEAD",
+  "DEMON",
+  "HOLY",
+  "AQUATIC",
+  "FIRE",
+  "DRAGON",
 ]);
 const ENEMY_AI: ReadonlySet<string> = new Set([
   "pack",
@@ -176,7 +194,24 @@ function isEnemyUnit(value: unknown): value is EnemyUnit {
       (typeof value.rank === "string" && ENEMY_RANKS.has(value.rank))) &&
     (value.weaknesses === undefined ||
       (Array.isArray(value.weaknesses) &&
-        value.weaknesses.every((weakness) => typeof weakness === "string")))
+        value.weaknesses.every((weakness) => typeof weakness === "string"))) &&
+    (value.statOverrides === undefined ||
+      (isRecord(value.statOverrides) &&
+        Object.entries(value.statOverrides).every(
+          ([key, stat]) =>
+            ["maxHp", "offense", "defense", "magicRes", "speed"].includes(key) &&
+            typeof stat === "number" &&
+            Number.isFinite(stat) &&
+            stat > 0,
+        ))) &&
+    (value.activationRadius === undefined ||
+      (typeof value.activationRadius === "number" &&
+        Number.isInteger(value.activationRadius) &&
+        value.activationRadius >= 0)) &&
+    (value.activationTurn === undefined ||
+      (typeof value.activationTurn === "number" &&
+        Number.isInteger(value.activationTurn) &&
+        value.activationTurn > 0))
   );
 }
 

@@ -1,0 +1,35 @@
+{
+  "id": "ch02",
+  "region": "whispering-forest",
+  "title": "Wolves at Hollow Brook",
+  "level": 2,
+  "width": 13,
+  "height": 10,
+  "objective": "Rout all enemies",
+  "objectiveType": "rout",
+  "deploymentTiles": 12,
+  "grid": [
+    "....FFFF.....",
+    "...FFF.......",
+    "..FF....R....",
+    "......RR.....",
+    "....F...F....",
+    "....F....F...",
+    ".............",
+    "PPPP.........",
+    "PPPP.........",
+    "PPPP........."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 2, "position": { "x": 0, "y": 7 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 2, "position": { "x": 1, "y": 7 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 2, "position": { "x": 2, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 2, "position": { "x": 3, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "wolf-1", "typeId": "wolf", "name": "Forest Wolf", "role": "Skirmisher", "glyph": "W", "tag": "BEAST", "ai": "pack", "position": { "x": 8, "y": 2 } },
+    { "id": "wolf-2", "typeId": "wolf", "name": "Forest Wolf", "role": "Skirmisher", "glyph": "W", "tag": "BEAST", "ai": "pack", "position": { "x": 10, "y": 3 } },
+    { "id": "bandit-1", "typeId": "bandit", "name": "Forest Bandit", "role": "Caster", "glyph": "B", "tag": "HUMANOID", "ai": "aggressive", "position": { "x": 11, "y": 1 } },
+    { "id": "harpy-1", "typeId": "harpy", "name": "Harpy", "role": "Caster", "glyph": "H", "tag": "BEAST", "ai": "kiting", "position": { "x": 6, "y": 1 } }
+  ]
+}

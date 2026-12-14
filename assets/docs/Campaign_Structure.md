@@ -141,6 +141,11 @@ The following are playable test layouts, not locked campaign canon. Coordinates 
 - **Chapter 7 — The Thornheart:** six starting enemies; victory requires defeating the mini-boss Thornheart Guardian, not routing all enemies. Thornheart Guardian is weak to Fire.
 - **M3 Mechanics Lab:** test-only scenario, outside the campaign. Level-25 Tobias has Inferno Cataclysm and all seven Spirit Pacts so their behavior can be tried without changing campaign unlocks.
 
+### M5 prototype map details (provisional)
+
+- **Chapter 8 — The Elder Treant:** 18×13 forest map, level 8, and a Defeat Boss objective targeting the Elder Treant. The boss uses its documented level-8 stats and Fire weakness, remains inactive until a player is within six tiles or turn 3, and summons two Mosslings on turns 3 and 6.
+- Below 50% HP, the boss unlocks Ancient Bloom (5% Regen) and Thorn Barrage. Burn suppresses Regen while it is active.
+
 ### Act II: Sunken Dungeon
 
 | Ch | Title | Lv | Objective | Map | Terrain | Enemies | Joins / rewards | Notes |

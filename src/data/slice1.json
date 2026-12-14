@@ -262,6 +262,159 @@
       "range": { "min": 0, "max": 3 },
       "duration": 2,
       "modifiers": { "defensePercent": 20, "magicResPercent": 20 }
+    },
+    "promotion_elemental_bolt": {
+      "name": "Elemental Bolt",
+      "classId": "promotion-elemental",
+      "unlockLevel": 16,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 130,
+      "scaling": "magic"
+    },
+    "promotion_elemental_ward": {
+      "name": "Elemental Ward",
+      "classId": "promotion-elemental",
+      "unlockLevel": 18,
+      "kind": "buff",
+      "cost": { "mp": 20 },
+      "cooldown": 3,
+      "target": "ally",
+      "range": { "min": 0, "max": 3 },
+      "duration": 2,
+      "modifiers": { "magicResPercent": 30 }
+    },
+    "promotion_radiant_strike": {
+      "name": "Radiant Strike",
+      "classId": "promotion-light",
+      "unlockLevel": 16,
+      "kind": "damage",
+      "cost": { "stm": 17, "mp": 12 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 140,
+      "scaling": "attack",
+      "element": "holy"
+    },
+    "promotion_blessing": {
+      "name": "Blessing",
+      "classId": "promotion-light",
+      "unlockLevel": 18,
+      "kind": "buff",
+      "cost": { "mp": 12 },
+      "cooldown": 3,
+      "target": "ally",
+      "range": { "min": 0, "max": 2 },
+      "duration": 2,
+      "modifiers": { "attackPercent": 10, "defensePercent": 10 }
+    },
+    "promotion_siphon_strike": {
+      "name": "Siphon Strike",
+      "classId": "promotion-dark",
+      "unlockLevel": 16,
+      "kind": "damage",
+      "cost": { "stm": 17, "mp": 12 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 130,
+      "scaling": "attack"
+    },
+    "promotion_dread_brand": {
+      "name": "Dread Brand",
+      "classId": "promotion-dark",
+      "unlockLevel": 18,
+      "kind": "debuff",
+      "cost": { "mp": 20 },
+      "cooldown": 3,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "duration": 2,
+      "debuff": { "stat": "defensePercent", "amount": -20, "duration": 2 }
+    },
+    "warlords_roar": {
+      "name": "Warlord's Roar",
+      "classId": "Knight",
+      "unlockLevel": 15,
+      "kind": "buff",
+      "cost": { "stm": 28 },
+      "cooldown": 4,
+      "target": "self",
+      "range": { "min": 0, "max": 0 },
+      "duration": 3,
+      "modifiers": { "attackPercent": 30 },
+      "tauntRadius": 3
+    },
+    "solar_flare": {
+      "name": "Solar Flare",
+      "classId": "Pyromancer",
+      "unlockLevel": 15,
+      "kind": "damage",
+      "cost": { "mp": 30 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 200,
+      "scaling": "magic",
+      "element": "fire",
+      "status": { "type": "burn", "chance": 100, "duration": 3 }
+    },
+    "twin_surge": {
+      "name": "Twin Surge",
+      "classId": "Archmage",
+      "unlockLevel": 15,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 130,
+      "scaling": "magic"
+    },
+    "symphony_of_elements": {
+      "name": "Symphony of Elements",
+      "classId": "Spellchanter",
+      "unlockLevel": 15,
+      "kind": "buff",
+      "cost": { "mp": 60 },
+      "cooldown": 0,
+      "usesPerBattle": 1,
+      "target": "ally",
+      "range": { "min": 0, "max": 4 },
+      "duration": 3,
+      "modifiers": { "attackPercent": 40 }
+    },
+    "choir_of_dawn": {
+      "name": "Choir of Dawn",
+      "classId": "Cantor",
+      "unlockLevel": 15,
+      "kind": "heal",
+      "cost": { "mp": 60 },
+      "cooldown": 0,
+      "usesPerBattle": 1,
+      "target": "ally",
+      "range": { "min": 0, "max": 4 },
+      "healPercent": 30
+    },
+    "funeral_march": {
+      "name": "Funeral March",
+      "classId": "Dirgesinger",
+      "unlockLevel": 15,
+      "kind": "damage",
+      "cost": { "mp": 60 },
+      "cooldown": 0,
+      "usesPerBattle": 1,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 230,
+      "scaling": "magic",
+      "shape": "radius",
+      "radius": 2,
+      "status": { "type": "fear", "chance": 50, "duration": 2 }
     }
   },
   "enemyAbilities": {
@@ -433,6 +586,89 @@
       "range": { "min": 1, "max": 3 },
       "cooldown": 2,
       "movementPenalty": 2
+    },
+    "branch_sweep": {
+      "name": "Branch Sweep",
+      "power": 120,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 1,
+      "shape": "arc",
+      "radius": 3,
+      "centerOnSelf": true
+    },
+    "slash": {
+      "name": "Slash",
+      "power": 105,
+      "range": { "min": 1, "max": 1 },
+      "cooldown": 1
+    },
+    "bow_shot": {
+      "name": "Bow Shot",
+      "power": 95,
+      "range": { "min": 2, "max": 5 },
+      "cooldown": 1
+    },
+    "ogre_slam": {
+      "name": "Ogre Slam",
+      "power": 130,
+      "range": { "min": 1, "max": 2 },
+      "cooldown": 2,
+      "shape": "arc",
+      "radius": 2
+    },
+    "gale_peck": {
+      "name": "Gale Peck",
+      "power": 115,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 1,
+      "status": { "type": "chill", "chance": 30, "duration": 2 }
+    },
+    "gale_howl": {
+      "name": "Gale Howl",
+      "power": 90,
+      "range": { "min": 1, "max": 4 },
+      "cooldown": 3,
+      "shape": "radius",
+      "radius": 2,
+      "status": { "type": "chill", "chance": 50, "duration": 2 }
+    },
+    "root_snare": {
+      "name": "Root Snare",
+      "power": 60,
+      "range": { "min": 1, "max": 4 },
+      "cooldown": 2,
+      "movementPenalty": 9
+    },
+    "spore_burst": {
+      "name": "Spore Burst",
+      "power": 90,
+      "range": { "min": 1, "max": 3 },
+      "cooldown": 3,
+      "shape": "radius",
+      "radius": 2,
+      "centerOnSelf": true,
+      "status": { "type": "poison", "chance": 40, "duration": 4 }
+    },
+    "ancient_bloom": {
+      "name": "Ancient Bloom",
+      "power": 0,
+      "range": { "min": 0, "max": 0 },
+      "cooldown": 1,
+      "kind": "regen",
+      "healPercent": 5,
+      "duration": 99,
+      "radius": 0,
+      "unlockAtHpPercent": 50
+    },
+    "thorn_barrage": {
+      "name": "Thorn Barrage",
+      "power": 100,
+      "range": { "min": 1, "max": 4 },
+      "cooldown": 3,
+      "shape": "radius",
+      "radius": 2,
+      "status": { "type": "poison", "chance": 40, "duration": 4 },
+      "unlockAtHpPercent": 50
     }
   },
   "enemyLoadouts": {
@@ -448,6 +684,12 @@
     "bloom_sprite": ["petal_storm", "bloom"],
     "gale_wisp": ["cutting_gust", "tailwind"],
     "thornheart_guardian": ["thorn_slam", "overgrowth", "root_trap"],
+    "elder_treant": ["branch_sweep", "root_snare", "spore_burst", "ancient_bloom", "thorn_barrage"],
+    "bandit": ["slash"],
+    "bandit_archer": ["bow_shot"],
+    "forest_ogre": ["ogre_slam"],
+    "harpy": ["gale_peck"],
+    "gale_harpy_queen": ["gale_peck", "gale_howl"],
     "training_target": ["training_swing"]
   },
   "statuses": {

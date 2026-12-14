@@ -20,6 +20,12 @@ import {
   isRecruitCampaignNodeId,
   isRecruitId,
 } from "./recruits";
+import {
+  isPromotionElement,
+  isPromotionPath,
+  validateUnitPromotion,
+  type UnitPromotion,
+} from "./promotions";
 
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 2;
@@ -600,8 +606,32 @@ export function parseGuildState(value: unknown): GuildState {
       if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {
         throw new Error("The guild roster contains a malformed unit.");
       }
+      let promotion: UnitPromotion | undefined;
+      if (unit.promotion !== undefined) {
+        if (
+          typeof unit.promotion !== "object" ||
+          unit.promotion === null ||
+          !isPromotionPath(unit.promotion.path) ||
+          typeof unit.promotion.promotedClassName !== "string" ||
+          (unit.promotion.element !== undefined &&
+            !isPromotionElement(unit.promotion.element)) ||
+          typeof unit.classId !== "string"
+        ) {
+          throw new Error(`The guild save contains an invalid promotion for "${unit.id}".`);
+        }
+        promotion = {
+          path: unit.promotion.path,
+          promotedClassName: unit.promotion.promotedClassName,
+          ...(unit.promotion.element ? { element: unit.promotion.element } : {}),
+        };
+        validateUnitPromotion(unit.classId, promotion);
+        if (unit.className !== promotion.promotedClassName) {
+          throw new Error(`The guild save contains a mismatched promoted class for "${unit.id}".`);
+        }
+      }
       return {
         ...unit,
+        ...(promotion ? { promotion } : {}),
         experience: typeof unit.experience === "number" ? unit.experience : 0,
         masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
         charisma: typeof unit.charisma === "number" ? unit.charisma : 0,

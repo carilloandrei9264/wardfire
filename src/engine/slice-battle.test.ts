@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import chapterOneData from "../data/ch01.json";
+import chapterTwoData from "../data/ch02.json";
 import chapterThreeData from "../data/ch03.json";
+import chapterFourData from "../data/ch04.json";
+import chapterFiveData from "../data/ch05.json";
 import chapterSixData from "../data/ch06.json";
 import chapterSevenData from "../data/ch07.json";
+import chapterEightData from "../data/ch08.json";
 import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
+import { getPromotionSkillKit } from "./promotions";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -34,9 +39,13 @@ import {
 } from "./slice-battle";
 
 const chapterOne = parseChapterMap(chapterOneData);
+const chapterTwo = parseChapterMap(chapterTwoData);
 const chapterThree = parseChapterMap(chapterThreeData);
+const chapterFour = parseChapterMap(chapterFourData);
+const chapterFive = parseChapterMap(chapterFiveData);
 const chapterSix = parseChapterMap(chapterSixData);
 const chapterSeven = parseChapterMap(chapterSevenData);
+const chapterEight = parseChapterMap(chapterEightData);
 const mechanicsLab = parseChapterMap(mechanicsLabData);
 const missRolls: RandomSource = { next: () => 0.99 };
 const hitRolls: RandomSource = { next: () => 0 };
@@ -222,6 +231,14 @@ describe("Battle system rules", () => {
   });
 
 describe("M3 chapter objectives and battle mechanics", () => {
+  it("creates playable battle states for all remaining Act I prototype maps", () => {
+    for (const map of [chapterTwo, chapterFour, chapterFive]) {
+      const state = createSliceBattleState(map);
+      expect(state.chapterId).toBe(map.id);
+      expect(state.players).toHaveLength(4);
+      expect(state.enemies.length).toBeGreaterThan(0);
+    }
+  });
     it("starts Chapter 6 in an ambush, respects fog, and spawns scheduled waves", () => {
       const initial = createSliceBattleState(chapterSix);
       expect(initial).toMatchObject({
@@ -282,6 +299,156 @@ describe("M3 chapter objectives and battle mechanics", () => {
       const result = endPlayerPhase(state, chapterSeven, missRolls);
       expect(result.phase).toBe("victory");
       expect(result.enemies.filter((enemy) => !enemy.defeated)).toHaveLength(5);
+    });
+
+    it("wins Chapter 8 on the Elder Treant without clearing its summons", () => {
+      const state = updateEnemy(
+        createSliceBattleState(chapterEight),
+        "elder-treant",
+        { hp: 0, defeated: true },
+      );
+      const result = endPlayerPhase(state, chapterEight, missRolls);
+
+      expect(result.phase).toBe("victory");
+      expect(result.enemies.filter((enemy) => !enemy.defeated)).toHaveLength(2);
+      expect(result.rewards).not.toBeNull();
+    });
+
+    it("exposes promotion skill kits to promoted units", () => {
+      const promotedMap = {
+        ...chapterEight,
+        playerUnits: chapterEight.playerUnits.map((unit) =>
+          unit.id === "bran"
+            ? {
+                ...unit,
+                level: 15,
+                promotion: {
+                  path: "specialist" as const,
+                  promotedClassName: "Knight",
+                },
+              }
+            : unit,
+        ),
+      };
+      const state = createSliceBattleState(promotedMap);
+      const bran = state.players.find((unit) => unit.id === "bran");
+      if (!bran) throw new Error("The promoted Bran unit is missing.");
+
+      expect(getPlayerSkills(state, "bran").map((entry) => entry.skill.name))
+        .toContain("Warlord's Roar");
+      expect(getPromotionSkillKit("Knight")).toMatchObject({
+        signature: ["Warlord's Roar"],
+        technique: ["Colossus Smash", "Indomitable"],
+      });
+    });
+
+    it("keeps the Elder Treant dormant until a unit approaches or turn 3", () => {
+      const dormant = createSliceBattleState(chapterEight);
+      const firstEnemyTurn = resolveEnemyTurn(
+        { ...dormant, phase: "enemy" },
+        chapterEight,
+        "elder-treant",
+        missRolls,
+      ).state;
+      expect(firstEnemyTurn.enemies.find((enemy) => enemy.id === "elder-treant"))
+        .toMatchObject({
+          position: { x: 15, y: 2 },
+          hasMoved: false,
+          hasActed: false,
+        });
+
+      const approachedMap = {
+        ...chapterEight,
+        playerUnits: chapterEight.playerUnits.map((unit) =>
+          unit.id === "bran" ? { ...unit, position: { x: 10, y: 2 } } : unit,
+        ),
+      };
+      const approached = createSliceBattleState(approachedMap);
+      const activated = resolveEnemyTurn(
+        { ...approached, phase: "enemy" },
+        approachedMap,
+        "elder-treant",
+        missRolls,
+      ).state;
+      expect(activated.enemies.find((enemy) => enemy.id === "elder-treant")?.hasMoved)
+        .toBe(true);
+    });
+
+    it("summons the Elder Treant's Mosslings on turns 3 and 6", () => {
+      const initial = {
+        ...createSliceBattleState(chapterEight),
+        turn: 3,
+      };
+      const turnThree = prepareEnemyPhase(initial, chapterEight, missRolls);
+      expect(turnThree.enemies.filter((enemy) => enemy.id.startsWith("mossling-summon-")))
+        .toHaveLength(2);
+      expect(turnThree.pendingWaves).toHaveLength(1);
+
+      const turnSix = prepareEnemyPhase({
+        ...turnThree,
+        phase: "player",
+        turn: 6,
+      }, chapterEight, missRolls);
+      expect(turnSix.enemies.filter((enemy) => enemy.id.startsWith("mossling-summon-")))
+        .toHaveLength(4);
+      expect(turnSix.pendingWaves).toHaveLength(0);
+    });
+
+    it("unlocks Ancient Bloom below half health and Burn suppresses its Regen", () => {
+      const boss = createSliceBattleState(chapterEight)
+        .enemies.find((enemy) => enemy.id === "elder-treant");
+      if (!boss) throw new Error("The Elder Treant map is missing its boss.");
+      expect(boss).toMatchObject({
+        maxHp: 1322,
+        offense: 50,
+        defense: 64,
+        magicRes: 34,
+        speed: 7,
+      });
+      const activeMap = {
+        ...chapterEight,
+        playerUnits: chapterEight.playerUnits.map((unit) =>
+          unit.id === "bran" ? { ...unit, position: { x: 14, y: 2 } } : unit,
+        ),
+      };
+      const initial = createSliceBattleState(activeMap);
+      const healthy = updateEnemy(initial, "elder-treant", { hp: 800 });
+      const healthyTurn = resolveEnemyTurn(
+        { ...healthy, phase: "enemy", turn: 3 },
+        activeMap,
+        "elder-treant",
+        missRolls,
+      ).state;
+      expect(healthyTurn.enemies.find((enemy) => enemy.id === "elder-treant")?.statuses)
+        .not.toContainEqual(expect.objectContaining({ type: "regen" }));
+
+      const belowHalf = updateEnemy(initial, "elder-treant", { hp: 600 });
+      const bloomTurn = resolveEnemyTurn(
+        { ...belowHalf, phase: "enemy", turn: 3 },
+        activeMap,
+        "elder-treant",
+        missRolls,
+      ).state;
+      const bloomedBoss = bloomTurn.enemies.find((enemy) => enemy.id === "elder-treant");
+      expect(bloomedBoss?.statuses).toContainEqual(
+        expect.objectContaining({ type: "regen", healingPercent: 5 }),
+      );
+      expect(bloomedBoss?.hp).toBeGreaterThan(600);
+
+      const burning = updateEnemy(belowHalf, "elder-treant", {
+        statuses: [
+          { type: "regen", turns: 3, stacks: 1, healingPercent: 5 },
+          { type: "burn", turns: 3, stacks: 1 },
+        ],
+      });
+      const burnedTurn = resolveEnemyTurn(
+        { ...burning, phase: "enemy", turn: 3 },
+        activeMap,
+        "elder-treant",
+        missRolls,
+      ).state;
+      expect(burnedTurn.enemies.find((enemy) => enemy.id === "elder-treant")?.hp)
+        .toBe(600 - Math.ceil(boss.maxHp * 5 / 100));
     });
 
     it("awards the Survive objective after the configured enemy phase count", () => {

@@ -3,6 +3,7 @@ import chapterOneData from "../data/ch01.json";
 import chapterThreeData from "../data/ch03.json";
 import chapterSixData from "../data/ch06.json";
 import chapterSevenData from "../data/ch07.json";
+import chapterEightData from "../data/ch08.json";
 import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
 
@@ -62,6 +63,7 @@ describe("Chapter 1 map data", () => {
     const chapterThree = parseChapterMap(chapterThreeData);
     const chapterSix = parseChapterMap(chapterSixData);
     const chapterSeven = parseChapterMap(chapterSevenData);
+    const chapterEight = parseChapterMap(chapterEightData);
     const mechanicsLab = parseChapterMap(mechanicsLabData);
 
     expect(chapterThree).toMatchObject({
@@ -79,6 +81,26 @@ describe("Chapter 1 map data", () => {
       objectiveType: "defeat-boss",
       objectiveTargetId: "thornheart-guardian",
     });
+    expect(chapterEight).toMatchObject({
+      width: 18,
+      height: 13,
+      objectiveType: "defeat-boss",
+      objectiveTargetId: "elder-treant",
+      waves: [{ turn: 3 }, { turn: 6 }],
+    });
+    expect(chapterEight.enemies.find(({ id }) => id === "elder-treant"))
+      .toMatchObject({
+        rank: "boss",
+        statOverrides: {
+          maxHp: 1322,
+          offense: 50,
+          defense: 64,
+          magicRes: 34,
+          speed: 7,
+        },
+        activationRadius: 6,
+        activationTurn: 3,
+      });
     expect(mechanicsLab.testLoadout?.tobias).toContain("inferno_cataclysm");
   });
 });

@@ -149,9 +149,12 @@ button {
   justify-self: end;
   color: #a7b3a5;
   font-size: 9px;
+  display: flex;
+  gap: 8px;
 }
 
-.guild-open-button {
+.guild-open-button,
+.world-map-button {
   border: 1px solid rgba(198, 219, 150, 0.22);
   border-radius: 6px;
   padding: 8px 10px;
@@ -163,7 +166,8 @@ button {
   letter-spacing: 0.12em;
 }
 
-.guild-open-button:hover {
+.guild-open-button:hover,
+.world-map-button:hover {
   border-color: var(--accent);
   color: #edf5df;
 }
@@ -1443,6 +1447,125 @@ button {
 .guild-dialog::backdrop {
   background: rgba(4, 8, 6, 0.78);
   backdrop-filter: blur(4px);
+}
+
+.world-map-dialog {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 12px;
+  padding: 22px;
+  color: #dce6d4;
+  background: #17211d;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+}
+
+.world-map-dialog::backdrop {
+  background: rgba(4, 8, 6, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.world-map-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 30px;
+}
+
+.world-map-dialog__close {
+  position: sticky;
+  z-index: 2;
+  float: right;
+  width: 34px;
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 50%;
+  color: #dce6d4;
+  background: #1b2822;
+}
+
+.world-node-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.world-node {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(198, 219, 150, 0.12);
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(28, 41, 35, 0.55);
+}
+
+.world-node--current {
+  border-color: rgba(198, 219, 150, 0.48);
+}
+
+.world-node--locked {
+  opacity: 0.48;
+}
+
+.world-node--cleared {
+  border-color: rgba(122, 154, 87, 0.36);
+  background: rgba(122, 154, 87, 0.12);
+}
+
+.world-node__number {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 50%;
+  font: 700 12px var(--mono);
+}
+
+.world-node h3 {
+  margin: 2px 0 3px;
+  font-size: 16px;
+}
+
+.world-node p {
+  margin: 0;
+  color: #aebba7;
+  font-size: 12px;
+}
+
+.world-node button,
+.world-route {
+  font-family: var(--mono);
+}
+
+.world-node button {
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 5px;
+  padding: 8px 10px;
+  color: #e7eedf;
+  background: #1b2822;
+}
+
+.world-route {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+  border-top: 1px solid rgba(198, 219, 150, 0.12);
+  padding-top: 12px;
+  color: #aebba7;
+  font-size: 11px;
+}
+
+.world-route .eyebrow {
+  grid-column: 1 / -1;
+}
+
+.world-route div {
+  display: grid;
+  gap: 3px;
+  border: 1px solid rgba(198, 219, 150, 0.12);
+  border-radius: 6px;
+  padding: 8px;
 }
 
 .guild-dialog h2 {

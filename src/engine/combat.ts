@@ -289,17 +289,25 @@ export function deriveEnemyCombatStats(
   const baseMagicRes =
     combatConfig.standardEnemy.magicRes.base +
     combatConfig.standardEnemy.magicRes.perLevel * level;
+  const maxHp = enemy.statOverrides?.maxHp ??
+    Math.round(baseHp * role.hp);
+  const offense = enemy.statOverrides?.offense ??
+    baseOffense * role.offense;
+  const defense = enemy.statOverrides?.defense ??
+    (baseDefense * role.defense);
+  const magicRes = enemy.statOverrides?.magicRes ??
+    (baseMagicRes * role.magicRes);
 
   return {
-    maxHp: Math.round(baseHp * role.hp),
-    offense: baseOffense * role.offense,
-    defense: baseDefense * role.defense,
-    magicRes: baseMagicRes * role.magicRes,
-    statusResistance: baseMagicRes * role.magicRes * 0.4,
+    maxHp,
+    offense,
+    defense,
+    magicRes,
+    statusResistance: magicRes * 0.4,
     accuracy: combatConfig.standardEnemy.accuracy,
     critRate: combatConfig.standardEnemy.critRate,
     evasion: role.evasion,
-    speed: baseSpeed * role.speed,
+    speed: enemy.statOverrides?.speed ?? (baseSpeed * role.speed),
     movement: role.movement,
     range: role.range,
   };

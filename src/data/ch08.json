@@ -1,0 +1,54 @@
+{
+  "id": "ch08",
+  "region": "whispering-forest",
+  "title": "The Elder Treant",
+  "level": 8,
+  "width": 18,
+  "height": 13,
+  "objective": "Defeat the Elder Treant",
+  "objectiveType": "defeat-boss",
+  "objectiveTargetId": "elder-treant",
+  "deploymentTiles": 16,
+  "grid": [
+    "..FFFF....FF......",
+    ".FFF....R....FF...",
+    "....F....RR....F..",
+    "......FF....R.....",
+    ".........R....FF..",
+    "....FF.....F......",
+    "......R...........",
+    "..................",
+    "....F.......R.....",
+    "PPPP..............",
+    "PPPP..............",
+    "PPPP..............",
+    "PPPP.............."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 8, "position": { "x": 0, "y": 9 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 8, "position": { "x": 1, "y": 9 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 8, "position": { "x": 2, "y": 9 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 8, "position": { "x": 3, "y": 9 } }
+  ],
+  "enemies": [
+    { "id": "mossling-1", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 13, "y": 3 } },
+    { "id": "mossling-2", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 15, "y": 5 } },
+    { "id": "elder-treant", "typeId": "elder_treant", "name": "Elder Treant", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "guardian", "rank": "boss", "weaknesses": ["fire"], "statOverrides": { "maxHp": 1322, "offense": 50, "defense": 64, "magicRes": 34, "speed": 7 }, "activationRadius": 6, "activationTurn": 3, "position": { "x": 15, "y": 2 } }
+  ],
+  "waves": [
+    {
+      "turn": 3,
+      "enemies": [
+        { "id": "mossling-summon-1", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 13, "y": 4 } },
+        { "id": "mossling-summon-2", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 14, "y": 4 } }
+      ]
+    },
+    {
+      "turn": 6,
+      "enemies": [
+        { "id": "mossling-summon-3", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 11, "y": 4 } },
+        { "id": "mossling-summon-4", "typeId": "mossling", "name": "Mossling", "role": "Tank", "glyph": "T", "tag": "PLANT", "ai": "defensive", "position": { "x": 12, "y": 4 } }
+      ]
+    }
+  ]
+}

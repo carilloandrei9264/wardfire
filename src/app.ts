@@ -1,7 +1,11 @@
 import chapterOneData from "./data/ch01.json";
+import chapterTwoData from "./data/ch02.json";
 import chapterThreeData from "./data/ch03.json";
+import chapterFourData from "./data/ch04.json";
+import chapterFiveData from "./data/ch05.json";
 import chapterSixData from "./data/ch06.json";
 import chapterSevenData from "./data/ch07.json";
+import chapterEightData from "./data/ch08.json";
 import mechanicsLabData from "./data/m3-mechanics-lab.json";
 import {
   derivePlayerCombatStats,
@@ -37,6 +41,7 @@ import {
   getGuildShopPrice,
   hasGuildSettlementBonusStock,
   openGuildCurios,
+  promoteGuildUnit,
   LIMITED_MATERIAL_SHOP_STOCK,
   LIMITED_CONSUMABLE_SHOP_STOCK,
   MATERIAL_SHOP_STOCK,
@@ -50,7 +55,21 @@ import {
   type GuildBattleRewards,
   type GuildUnit,
 } from "./engine/guild";
+import {
+  getPromotionOptions,
+  isPromotionElement,
+  isPromotionPath,
+  PROMOTION_ELEMENTS,
+  PROMOTION_LEVEL,
+} from "./engine/promotions";
 import { getGuildQuestById } from "./engine/guild-quests";
+import {
+  ACT_I_CAMPAIGN_NODES,
+  getActIProgress,
+  getCampaignNode,
+  isCampaignNodeUnlocked,
+  ROUTE_SPLITS,
+} from "./engine/campaign";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -103,9 +122,13 @@ type InteractionMode = "inspect" | "move" | "attack" | "skill" | "item";
 const chapterOne = parseChapterMap(chapterOneData);
 const chapterMaps = [
   chapterOne,
+  parseChapterMap(chapterTwoData),
   parseChapterMap(chapterThreeData),
+  parseChapterMap(chapterFourData),
+  parseChapterMap(chapterFiveData),
   parseChapterMap(chapterSixData),
   parseChapterMap(chapterSevenData),
+  parseChapterMap(chapterEightData),
   parseChapterMap(mechanicsLabData),
 ];
 const chapterById = new Map(chapterMaps.map((map) => [map.id, map]));
@@ -135,7 +158,7 @@ export function mountApp(root: HTMLElement): void {
       <header class="topbar">
         <div>
           <a class="wordmark" href="/" aria-label="Wardfire home">WARDFIRE</a>
-          <span class="prototype-tag">PROTOTYPE · M4</span>
+          <span class="prototype-tag">PROTOTYPE · M6</span>
         </div>
         <div class="chapter-heading">
           <p class="eyebrow" data-chapter-number>CHAPTER 01</p>
@@ -143,15 +166,20 @@ export function mountApp(root: HTMLElement): void {
           <label class="chapter-picker">Standalone battle
             <select data-chapter-select aria-label="Choose a standalone battle">
               <option value="ch01">Chapter 1 · A Quiet Road</option>
+              <option value="ch02">Chapter 2 · Wolves at Hollow Brook</option>
               <option value="ch03">Chapter 3 · The Blighted Grove</option>
+              <option value="ch04">Chapter 4 · Poacher's Camp</option>
+              <option value="ch05">Chapter 5 · Queen of the Gale</option>
               <option value="ch06">Chapter 6 · Roots in the Dark</option>
               <option value="ch07">Chapter 7 · The Thornheart</option>
+              <option value="ch08">Chapter 8 · The Elder Treant</option>
               <option value="m3-mechanics-lab">M3 Mechanics Lab · test-only loadout</option>
             </select>
           </label>
           <button type="button" class="chapter-load-button" data-action="load-chapter">Load / Resume</button>
         </div>
         <div class="topbar-status">
+          <button type="button" class="world-map-button" data-action="open-world-map">ACT I · WORLD MAP</button>
           <button type="button" class="guild-open-button" data-action="open-guild"><span class="status-dot"></span> GUILD HALL</button>
         </div>
       </header>
@@ -273,13 +301,17 @@ export function mountApp(root: HTMLElement): void {
         <button type="button" class="guild-dialog__close" data-action="close-guild" aria-label="Close Guild Hall">×</button>
         <div data-guild-content></div>
       </dialog>
+      <dialog class="world-map-dialog" data-world-map-dialog aria-labelledby="world-map-title">
+        <button type="button" class="world-map-dialog__close" data-action="close-world-map" aria-label="Close world map">×</button>
+        <div data-world-map-content></div>
+      </dialog>
       <dialog class="info-dialog" data-info-dialog aria-labelledby="info-dialog-title">
         <button type="button" class="info-dialog__close" data-action="close-info" aria-label="Close details">×</button>
         <div data-info-content></div>
       </dialog>
       <footer class="page-footer">
         <span>WARDFIRE · STANDALONE BATTLE PROTOTYPE</span>
-        <span>M4 · GUILD LOOP PROTOTYPE</span>
+        <span>M6 · CAMPAIGN WORLD MAP PROTOTYPE</span>
       </footer>
     </div>
   `;
@@ -319,6 +351,8 @@ export function mountApp(root: HTMLElement): void {
   const infoContent = requireElement<HTMLElement>("[data-info-content]");
   const guildDialog = requireElement<HTMLDialogElement>("[data-guild-dialog]");
   const guildContent = requireElement<HTMLElement>("[data-guild-content]");
+  const worldMapDialog = requireElement<HTMLDialogElement>("[data-world-map-dialog]");
+  const worldMapContent = requireElement<HTMLElement>("[data-world-map-content]");
   outcomeDialog.addEventListener("cancel", (event) => event.preventDefault());
   const phaseButton = requireElement<HTMLButtonElement>('[data-action="end-phase"]');
 
@@ -358,6 +392,7 @@ export function mountApp(root: HTMLElement): void {
           name: guildUnit.name,
           classId: guildUnit.classId,
           className: guildUnit.className,
+          ...(guildUnit.promotion ? { promotion: guildUnit.promotion } : {}),
           level: guildUnit.level,
           equipmentAttackBonus: equipment.reduce((total, item) => total + item.attackBonus, 0),
           equipmentDefenseBonus: equipment.reduce((total, item) => total + item.defenseBonus, 0),
@@ -475,6 +510,59 @@ export function mountApp(root: HTMLElement): void {
     if (!guildDialog.open) guildDialog.showModal();
   }
 
+  function renderWorldMap(): void {
+    const progress = getActIProgress(guildState.clearedCampaignNodeIds);
+    const nodeRows = ACT_I_CAMPAIGN_NODES.map((node) => {
+      const cleared = guildState.clearedCampaignNodeIds.some((nodeId) => nodeId === node.id);
+      const unlocked = isCampaignNodeUnlocked(node.id, guildState.clearedCampaignNodeIds);
+      return `
+        <article class="world-node ${cleared ? "world-node--cleared" : unlocked ? "world-node--current" : "world-node--locked"}">
+          <span class="world-node__number">${node.chapterNumber}</span>
+          <div>
+            <p class="eyebrow">${cleared ? "CLEARED" : unlocked ? "AVAILABLE" : "LOCKED"}</p>
+            <h3>${escapeHtml(node.title)}</h3>
+            <p>Lv ${node.level} · ${escapeHtml(node.objective)}</p>
+          </div>
+          <button type="button" data-action="open-campaign-node" data-node-id="${node.id}" ${!unlocked ? "disabled" : ""}>
+            ${cleared ? "Replay" : "Open"}
+          </button>
+        </article>`;
+    }).join("");
+    const routeRows = ROUTE_SPLITS.map((split) =>
+      `<section class="world-route">
+        <p class="eyebrow">LATER CAMPAIGN · ${escapeHtml(split.title)}</p>
+        ${split.routes.map((route) =>
+          `<div><strong>${escapeHtml(route.title)}</strong><span>${escapeHtml(route.description)}</span></div>`,
+        ).join("")}
+      </section>`,
+    ).join("");
+    worldMapContent.innerHTML = `
+      <p class="eyebrow">WHISPERING FOREST</p>
+      <h2 id="world-map-title">Act I World Map</h2>
+      <p>Campaign progress: ${progress.cleared}/${progress.total} · ${progress.percent}%</p>
+      <div class="world-node-list">${nodeRows}</div>
+      ${routeRows}`;
+  }
+
+  function openWorldMap(): void {
+    if (outcomeDialog.open) outcomeDialog.close();
+    renderWorldMap();
+    if (!worldMapDialog.open) worldMapDialog.showModal();
+  }
+
+  function openCampaignNode(nodeId: string): void {
+    const node = getCampaignNode(nodeId);
+    if (!node) return;
+    if (!isCampaignNodeUnlocked(nodeId, guildState.clearedCampaignNodeIds)) return;
+    if (worldMapDialog.open) worldMapDialog.close();
+    infoContent.innerHTML = `
+      <p class="eyebrow">CHAPTER ${String(node.chapterNumber).padStart(2, "0")} · OPENING SCENE</p>
+      <h2 id="info-dialog-title">${escapeHtml(node.title)}</h2>
+      <p>${escapeHtml(node.openingScene)}</p>
+      <button type="button" data-action="start-campaign-node" data-node-id="${node.id}">Prepare for battle</button>`;
+    if (!infoDialog.open) infoDialog.showModal();
+  }
+
   function renderGuildHall(): void {
     const rank = getGuildRank(guildState.reputation);
     const currentGuildRegion = activeMap.region ?? "whispering-forest";
@@ -522,6 +610,24 @@ export function mountApp(root: HTMLElement): void {
       const recoveryControl = unit.state === "wounded"
         ? `<button type="button" data-guild-action="recover-wounded" data-unit-id="${escapeHtml(unit.id)}"${!hasCaregiver || !recoveryAvailable ? " disabled" : ""}>${!hasCaregiver ? "Requires Maid / Butler" : recoveryAvailable ? "Recover" : "Used this camp"}</button>`
         : "";
+      const promotionOptions = getPromotionOptions(unit.classId);
+      const promotionControl = unit.promotion
+        ? `<p>Promoted: ${escapeHtml(unit.promotion.promotedClassName)} · ${escapeHtml(unit.promotion.path)}${unit.promotion.element ? ` · ${escapeHtml(unit.promotion.element)}` : ""}</p>`
+        : unit.level >= PROMOTION_LEVEL
+          ? `<label>Promotion path
+              <select data-promotion-path data-unit-id="${escapeHtml(unit.id)}">
+                ${promotionOptions.map((option) => `<option value="${option.path}">${escapeHtml(option.path)} · ${escapeHtml(option.promotedClassName)}</option>`).join("")}
+              </select>
+            </label>
+            ${promotionOptions.some((option) => option.requiresElement)
+              ? `<label>Element
+                  <select data-promotion-element data-unit-id="${escapeHtml(unit.id)}">
+                    ${PROMOTION_ELEMENTS.map((element) => `<option value="${element}">${escapeHtml(element)}</option>`).join("")}
+                  </select>
+                </label>`
+              : ""}
+            <button type="button" data-guild-action="promote" data-unit-id="${escapeHtml(unit.id)}"${unit.state === "on-dispatch" ? " disabled" : ""}>${unit.state === "on-dispatch" ? "Return from dispatch to promote" : "Promote"}</button>`
+          : "";
       return `
         <article class="guild-roster-card">
           <div>
@@ -534,6 +640,7 @@ export function mountApp(root: HTMLElement): void {
           <div class="guild-card-actions">
             <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${selected ? "Remove from squad" : "Add to squad"}</button>
             ${recoveryControl}
+            ${promotionControl}
             ${equipmentRows}
           </div>
         </article>`;
@@ -1413,8 +1520,10 @@ export function mountApp(root: HTMLElement): void {
           <p class="eyebrow">BATTLE COMPLETE</p>
           <h2 id="outcome-title">Victory · ${escapeHtml(activeMap.title)}</h2>
           <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
+          ${getCampaignNode(activeMap.id)?.closingScene ? `<p>${escapeHtml(getCampaignNode(activeMap.id)!.closingScene)}</p>` : ""}
           ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
           <button type="button" data-action="open-guild">Enter Guild Hall</button>
+          <button type="button" data-action="open-world-map">Continue to world map</button>
           <button type="button" data-action="new-battle">Play this battle again</button>
           <button type="button" data-action="choose-chapter">Choose another battle</button>
       `;
@@ -1954,6 +2063,27 @@ export function mountApp(root: HTMLElement): void {
       case "close-info":
         infoDialog.close();
         break;
+      case "open-world-map":
+        openWorldMap();
+        break;
+      case "close-world-map":
+        worldMapDialog.close();
+        break;
+      case "open-campaign-node": {
+        const nodeId = button.dataset.nodeId;
+        if (nodeId) openCampaignNode(nodeId);
+        break;
+      }
+      case "start-campaign-node": {
+        const nodeId = button.dataset.nodeId;
+        const node = nodeId ? getCampaignNode(nodeId) : undefined;
+        if (node) {
+          chapterSelect.value = node.chapterId;
+          infoDialog.close();
+          void loadSelectedChapter();
+        }
+        break;
+      }
       case "open-guild":
         openGuildHall();
         break;
@@ -2056,6 +2186,18 @@ export function mountApp(root: HTMLElement): void {
     if (action === "squad") {
       const unitId = button.dataset.unitId;
       if (unitId) guildState = setSquadMember(guildState, unitId);
+    } else if (action === "promote") {
+      const unitId = button.dataset.unitId;
+      const card = button.closest<HTMLElement>(".guild-roster-card");
+      const path = card?.querySelector<HTMLSelectElement>("[data-promotion-path]")?.value;
+      const element = card?.querySelector<HTMLSelectElement>("[data-promotion-element]")?.value;
+      if (!unitId || !isPromotionPath(path)) {
+        throw new Error("The selected promotion path is invalid.");
+      }
+      if (element !== undefined && !isPromotionElement(element)) {
+        throw new Error("The selected promotion element is invalid.");
+      }
+      guildState = promoteGuildUnit(guildState, unitId, path, element);
     } else if (action === "recover-wounded") {
       const unitId = button.dataset.unitId;
       if (unitId) guildState = recoverWoundedGuildUnit(guildState, unitId);

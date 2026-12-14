@@ -1,0 +1,35 @@
+{
+  "id": "ch04",
+  "region": "whispering-forest",
+  "title": "Poacher's Camp",
+  "level": 3,
+  "width": 14,
+  "height": 10,
+  "objective": "Rout all enemies",
+  "objectiveType": "rout",
+  "deploymentTiles": 12,
+  "grid": [
+    "FFFF..........",
+    "...FFF....RR..",
+    "....FF........",
+    "......f..F....",
+    "...RRR..F.....",
+    ".....F........",
+    "........F.....",
+    "PPPP..........",
+    "PPPP..........",
+    "PPPP.........."
+  ],
+  "playerUnits": [
+    { "id": "bran", "name": "Bran Ironhand", "race": "dwarf", "classId": "warrior", "className": "Warrior", "level": 3, "position": { "x": 0, "y": 7 } },
+    { "id": "lirael", "name": "Lirael Windsong", "race": "elf", "classId": "archer", "className": "Archer", "level": 3, "position": { "x": 1, "y": 7 } },
+    { "id": "mira", "name": "Mira Hollis", "race": "human", "classId": "priest", "className": "Priest", "level": 3, "position": { "x": 2, "y": 7 } },
+    { "id": "tobias", "name": "Tobias Fenn", "race": "human", "classId": "fire_mage", "className": "Fire Mage", "level": 3, "position": { "x": 3, "y": 7 } }
+  ],
+  "enemies": [
+    { "id": "bandit-1", "typeId": "bandit", "name": "Forest Bandit", "role": "Skirmisher", "glyph": "B", "tag": "HUMANOID", "ai": "aggressive", "position": { "x": 9, "y": 3 } },
+    { "id": "bandit-archer-1", "typeId": "bandit_archer", "name": "Bandit Archer", "role": "Caster", "glyph": "A", "tag": "HUMANOID", "ai": "kiting", "position": { "x": 11, "y": 2 } },
+    { "id": "bandit-archer-2", "typeId": "bandit_archer", "name": "Bandit Archer", "role": "Caster", "glyph": "A", "tag": "HUMANOID", "ai": "kiting", "position": { "x": 12, "y": 4 } },
+    { "id": "forest-ogre", "typeId": "forest_ogre", "name": "Forest Ogre", "role": "Tank", "glyph": "O", "tag": "BEAST", "ai": "guardian", "rank": "elite", "position": { "x": 9, "y": 1 } }
+  ]
+}
