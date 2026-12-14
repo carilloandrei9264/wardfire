@@ -28,6 +28,7 @@ import {
   createGuildState,
   equipGuildItem,
   completeGuildBattle,
+  chooseGuildCampaignRoute,
   EQUIPMENT,
   EQUIPMENT_PASSIVE_DESCRIPTIONS,
   EQUIPMENT_RECIPES,
@@ -528,14 +529,21 @@ export function mountApp(root: HTMLElement): void {
           </button>
         </article>`;
     }).join("");
-    const routeRows = ROUTE_SPLITS.map((split) =>
-      `<section class="world-route">
+    const routeRows = ROUTE_SPLITS.map((split) => {
+      const selected = guildState.campaignRouteChoices?.[split.id];
+      return `<section class="world-route">
         <p class="eyebrow">LATER CAMPAIGN · ${escapeHtml(split.title)}</p>
         ${split.routes.map((route) =>
-          `<div><strong>${escapeHtml(route.title)}</strong><span>${escapeHtml(route.description)}</span></div>`,
+          `<div class="${selected === route.id ? "world-route--selected" : ""}">
+            <strong>${escapeHtml(route.title)}</strong>
+            <span>${escapeHtml(route.description)}</span>
+            <button type="button" data-action="choose-campaign-route" data-route-split="${split.id}" data-route-id="${route.id}" ${selected ? "disabled" : ""}>
+              ${selected === route.id ? "Chosen" : selected ? "Unavailable" : "Choose"}
+            </button>
+          </div>`,
         ).join("")}
-      </section>`,
-    ).join("");
+      </section>`;
+    }).join("");
     worldMapContent.innerHTML = `
       <p class="eyebrow">WHISPERING FOREST</p>
       <h2 id="world-map-title">Act I World Map</h2>
@@ -2066,6 +2074,22 @@ export function mountApp(root: HTMLElement): void {
       case "open-world-map":
         openWorldMap();
         break;
+      case "choose-campaign-route": {
+        const splitId = button.dataset.routeSplit;
+        const routeId = button.dataset.routeId;
+        if (
+          (splitId === "ember-caverns" || splitId === "fallen-citadel") &&
+          (routeId === "hidden-trail" ||
+            routeId === "main-pass" ||
+            routeId === "forgotten-stair" ||
+            routeId === "front-gate")
+        ) {
+          guildState = chooseGuildCampaignRoute(guildState, splitId, routeId);
+          persistGuild();
+          renderWorldMap();
+        }
+        break;
+      }
       case "close-world-map":
         worldMapDialog.close();
         break;

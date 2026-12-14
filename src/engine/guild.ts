@@ -20,6 +20,11 @@ import {
   type PromotionPath,
   type UnitPromotion,
 } from "./promotions";
+import {
+  chooseCampaignRoute,
+  type CampaignRouteChoices,
+  type CampaignRouteChoice,
+} from "./campaign";
 
 export { GUILD_REGIONS, isGuildRegion } from "./regions";
 export type { GuildRegion } from "./regions";
@@ -124,6 +129,7 @@ export interface GuildState {
   questBoardRegion: GuildRegion;
   questRotation: number;
   clearedCampaignNodeIds: RecruitCampaignNodeId[];
+  campaignRouteChoices: CampaignRouteChoices;
   recruitedUnitIds: string[];
   clearedRegions: GuildRegion[];
   defeatedMiniBossIds: string[];
@@ -694,6 +700,7 @@ export function createGuildState(roster: GuildUnit[]): GuildState {
     questBoardRegion: "whispering-forest",
     questRotation: createGuildQuestBoard("whispering-forest", 1).length,
     clearedCampaignNodeIds: [],
+    campaignRouteChoices: {},
     recruitedUnitIds: [],
     clearedRegions: [],
     defeatedMiniBossIds: [],
@@ -791,6 +798,21 @@ function canUseLimitedStockBonus(
 
 export function isGuildRareConsumableShopOpen(region: GuildRegion): boolean {
   return region !== "whispering-forest";
+}
+
+export function chooseGuildCampaignRoute(
+  state: GuildState,
+  splitId: "ember-caverns" | "fallen-citadel",
+  routeId: CampaignRouteChoice,
+): GuildState {
+  return {
+    ...state,
+    campaignRouteChoices: chooseCampaignRoute(
+      state.campaignRouteChoices ?? {},
+      splitId,
+      routeId,
+    ),
+  };
 }
 
 export function awardRecruitsForClearedNode(

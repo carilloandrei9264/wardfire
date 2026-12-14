@@ -4,6 +4,7 @@ import {
   getActIProgress,
   getNextCampaignNode,
   isCampaignNodeUnlocked,
+  chooseCampaignRoute,
   ROUTE_SPLITS,
 } from "./campaign";
 
@@ -46,5 +47,17 @@ describe("campaign progression", () => {
       "hidden-trail",
       "main-pass",
     ]);
+  });
+
+  it("records final route choices without cross-split substitution", () => {
+    const ember = chooseCampaignRoute({}, "ember-caverns", "hidden-trail");
+    expect(ember).toEqual({ "ember-caverns": "hidden-trail" });
+    expect(() => chooseCampaignRoute(ember, "ember-caverns", "main-pass"))
+      .toThrow("route choice is final");
+    expect(() => chooseCampaignRoute({}, "ember-caverns", "forgotten-stair"))
+      .toThrow("not available");
+
+    expect(chooseCampaignRoute({}, "fallen-citadel", "front-gate"))
+      .toEqual({ "fallen-citadel": "front-gate" });
   });
 });

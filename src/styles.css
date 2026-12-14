@@ -1568,6 +1568,22 @@ button {
   padding: 8px;
 }
 
+.world-route .world-route--selected {
+  border-color: rgba(198, 219, 150, 0.58);
+  background: rgba(122, 154, 87, 0.18);
+}
+
+.world-route button {
+  width: fit-content;
+  margin-top: 6px;
+  border: 1px solid rgba(198, 219, 150, 0.22);
+  border-radius: 5px;
+  padding: 6px 8px;
+  color: #e7eedf;
+  background: #1b2822;
+  cursor: pointer;
+}
+
 .guild-dialog h2 {
   margin: 0 0 10px;
   font-size: 30px;

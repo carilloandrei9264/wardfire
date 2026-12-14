@@ -326,7 +326,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable — **Complete (2026-12-13)** |
 | **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works — **Complete (2026-12-13)** |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through — **Complete** |
-| **M6: Slice 5** | World map, scenes, route splits, saves | Act I plays from Chapter 1 to 8 — **In progress** |
+| **M6: Slice 5** | World map, scenes, route splits, saves | Act I plays from Chapter 1 to 8 — **Complete** |
 
 **Slice 1 acceptance tests**
 
@@ -345,7 +345,7 @@ M3 validation: **7 test files, 48 tests passed**; TypeScript check and Vite prod
 
 **M5 implementation status (2026-12-14): Complete.** Added the Level 15 promotion foundation to the Guild Hall: class-specific paths, permanent path selection, elemental attunement where required, save validation/migration, promoted skill-kit exposure, and the promoted unit-to-battle bridge. Chapter 8 is selectable with the Elder Treant's documented stats, delayed activation, Mossling summon waves, phase-two abilities, and Burn counterplay against Regen. Chapter 8 victory works without clearing summons and unlocks the existing Sylva recruit reward. The base class remains the combat/equipment identity. Validation: 126 unit tests, TypeScript check, and Vite production build pass.
 
-**M6 implementation status (2026-12-14): In progress.** Added a world-map campaign shell for all eight Act I nodes, opening and closing chapter scenes, sequential unlock tracking, and replay support. Chapters 2, 4, and 5 are now playable prototype maps, and the Ember Caverns/Fallen Citadel route choices are represented in the campaign data. Guild clears continue to drive unlocks and autosaves through the existing Guild/IndexedDB save system. Full Chapter 2/4/5 enemy data tuning and final route-choice persistence remain for the next M6 pass.
+**M6 implementation status (2026-12-14): Complete.** Added a world-map campaign shell for all eight Act I nodes, opening and closing chapter scenes, sequential unlock/replay support, and Act I progress tracking. Chapters 2, 4, and 5 are playable prototype maps with validated humanoid enemy data. Ember Caverns and Fallen Citadel choices are persistent and final per split through Guild state and IndexedDB save parsing. Validation: 133 unit tests, TypeScript check, and Vite production build pass.
 
 ---
 

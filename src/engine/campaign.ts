@@ -22,6 +22,14 @@ export interface RouteSplitChoice {
   }[];
 }
 
+export type EmberCavernsRoute = "hidden-trail" | "main-pass";
+export type FallenCitadelRoute = "forgotten-stair" | "front-gate";
+export type CampaignRouteChoice = EmberCavernsRoute | FallenCitadelRoute;
+export type CampaignRouteChoices = Partial<{
+  "ember-caverns": EmberCavernsRoute;
+  "fallen-citadel": FallenCitadelRoute;
+}>;
+
 export const ACT_I_CAMPAIGN_NODES: readonly CampaignNode[] = [
   {
     id: "ch01",
@@ -161,4 +169,34 @@ export function getActIProgress(clearedNodeIds: readonly string[]): {
   const total = ACT_I_CAMPAIGN_NODES.length;
   const cleared = ACT_I_CAMPAIGN_NODES.filter((node) => clearedNodeIds.includes(node.id)).length;
   return { cleared, total, percent: total === 0 ? 0 : Math.round((cleared / total) * 100) };
+}
+
+export function isCampaignRouteChoice(value: unknown): value is CampaignRouteChoice {
+  return value === "hidden-trail" ||
+    value === "main-pass" ||
+    value === "forgotten-stair" ||
+    value === "front-gate";
+}
+
+export function chooseCampaignRoute(
+  choices: CampaignRouteChoices,
+  splitId: "ember-caverns" | "fallen-citadel",
+  routeId: CampaignRouteChoice,
+): CampaignRouteChoices {
+  if (splitId === "ember-caverns") {
+    if (routeId !== "hidden-trail" && routeId !== "main-pass") {
+      throw new Error(`"${routeId}" is not available for Ember Caverns.`);
+    }
+    if (choices["ember-caverns"] && choices["ember-caverns"] !== routeId) {
+      throw new Error("The Ember Caverns route choice is final.");
+    }
+    return { ...choices, "ember-caverns": routeId };
+  }
+  if (routeId !== "forgotten-stair" && routeId !== "front-gate") {
+    throw new Error(`"${routeId}" is not available for Fallen Citadel.`);
+  }
+  if (choices["fallen-citadel"] && choices["fallen-citadel"] !== routeId) {
+    throw new Error("The Fallen Citadel route choice is final.");
+  }
+  return { ...choices, "fallen-citadel": routeId };
 }

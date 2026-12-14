@@ -26,6 +26,10 @@ import {
   validateUnitPromotion,
   type UnitPromotion,
 } from "./promotions";
+import {
+  isCampaignRouteChoice,
+  type CampaignRouteChoices,
+} from "./campaign";
 
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 2;
@@ -190,6 +194,36 @@ function parseClearedCampaignNodeIds(value: unknown): GuildState["clearedCampaig
     throw new Error("The guild save contains duplicate cleared campaign node IDs.");
   }
   return value;
+}
+
+function parseCampaignRouteChoices(value: unknown): CampaignRouteChoices {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains invalid campaign route choices.");
+  }
+  const choices = value as Record<string, unknown>;
+  const result: CampaignRouteChoices = {};
+  if (choices["ember-caverns"] !== undefined) {
+    if (
+      !isCampaignRouteChoice(choices["ember-caverns"]) ||
+      (choices["ember-caverns"] !== "hidden-trail" &&
+        choices["ember-caverns"] !== "main-pass")
+    ) {
+      throw new Error('The guild save contains an invalid Ember Caverns route choice.');
+    }
+    result["ember-caverns"] = choices["ember-caverns"];
+  }
+  if (choices["fallen-citadel"] !== undefined) {
+    if (
+      !isCampaignRouteChoice(choices["fallen-citadel"]) ||
+      (choices["fallen-citadel"] !== "forgotten-stair" &&
+        choices["fallen-citadel"] !== "front-gate")
+    ) {
+      throw new Error('The guild save contains an invalid Fallen Citadel route choice.');
+    }
+    result["fallen-citadel"] = choices["fallen-citadel"];
+  }
+  return result;
 }
 
 function migrateGuildEquipmentId(id: string): string {
@@ -594,6 +628,7 @@ export function parseGuildState(value: unknown): GuildState {
     questBoardRegion,
     questRotation,
     clearedCampaignNodeIds: parseClearedCampaignNodeIds(record.clearedCampaignNodeIds),
+    campaignRouteChoices: parseCampaignRouteChoices(record.campaignRouteChoices),
     recruitedUnitIds: parseRecruitedUnitIds(record.recruitedUnitIds),
     limitedShopStock: parseLimitedShopStock(record.limitedShopStock),
     limitedConsumableStock: parseLimitedConsumableStock(record.limitedConsumableStock),

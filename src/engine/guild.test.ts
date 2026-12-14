@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptGuildQuest,
   awardRecruitsForClearedNode,
+  chooseGuildCampaignRoute,
   completeGuildBattle,
   buyGuildEquipment,
   buyGuildItem,
@@ -1128,6 +1129,18 @@ describe("Guild Hall", () => {
     expect(completed.roster[0]?.level).toBe(4);
     expect(completed.roster[0]?.experience).toBe(15);
     expect(completed.completedBattles).toBe(1);
+  });
+
+  it("persists both campaign route choices as final Guild state", () => {
+    const state = createGuildState(roster);
+    const ember = chooseGuildCampaignRoute(state, "ember-caverns", "hidden-trail");
+    const fallen = chooseGuildCampaignRoute(ember, "fallen-citadel", "front-gate");
+    expect(fallen.campaignRouteChoices).toEqual({
+      "ember-caverns": "hidden-trail",
+      "fallen-citadel": "front-gate",
+    });
+    expect(() => chooseGuildCampaignRoute(fallen, "ember-caverns", "main-pass"))
+      .toThrow("route choice is final");
   });
 
   it("records a region clear only after a boss victory", () => {
