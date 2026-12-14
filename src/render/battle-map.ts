@@ -15,6 +15,7 @@ import {
   type ZoomLevel,
 } from "./camera";
 import { loadMapAssets, type MapAssets } from "./assets";
+import { resolveEnemySprite } from "./enemy-sprite";
 
 const TERRAIN_ASSETS: Record<TerrainCode, readonly string[]> = {
   ".": ["plain_grass_0", "plain_grass_1", "plain_grass_2"],
@@ -656,8 +657,8 @@ export class BattleMapView {
       const top = offsetY + enemy.position.y * tileSize;
       const inset = tileSize * 0.16;
       const size = tileSize - inset * 2;
-      const sprite = enemy.typeId
-        ? this.assets?.enemySprites[enemy.typeId]
+      const sprite = this.assets
+        ? resolveEnemySprite(enemy, this.assets.enemySprites)
         : undefined;
 
       this.context.fillStyle = ENEMY_COLORS[enemy.tag];
