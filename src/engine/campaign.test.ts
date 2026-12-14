@@ -5,6 +5,10 @@ import {
   getNextCampaignNode,
   isCampaignNodeUnlocked,
   chooseCampaignRoute,
+  FULL_CAMPAIGN_NODES,
+  SIDE_MISSION_NODES,
+  createCampaignChapterMap,
+  createSideMissionMap,
   ROUTE_SPLITS,
 } from "./campaign";
 
@@ -59,5 +63,23 @@ describe("campaign progression", () => {
 
     expect(chooseCampaignRoute({}, "fallen-citadel", "front-gate"))
       .toEqual({ "fallen-citadel": "front-gate" });
+  });
+
+  it("catalogs every story chapter and side mission", () => {
+    expect(FULL_CAMPAIGN_NODES.filter((node) => node.chapterNumber === 32)).toHaveLength(1);
+    expect(SIDE_MISSION_NODES).toHaveLength(19);
+  });
+
+  it("generates valid procedural battle maps for late campaign chapters", () => {
+    const finalNode = FULL_CAMPAIGN_NODES.find((node) => node.id === "ch32");
+    if (!finalNode) throw new Error("The final chapter is missing.");
+    const map = createCampaignChapterMap(finalNode);
+    expect(map.id).toBe("ch32");
+    expect(map.objectiveType).toBe("defeat-boss");
+    expect(map.enemies.some((enemy) => enemy.rank === "boss")).toBe(true);
+
+    const side = SIDE_MISSION_NODES[0];
+    if (!side) throw new Error("Side missions are missing.");
+    expect(createSideMissionMap(side).id).toBe(side.id);
   });
 });

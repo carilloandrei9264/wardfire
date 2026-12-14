@@ -530,7 +530,10 @@ function loadoutKey(enemy: EnemyUnit): string {
   if (enemy.id.startsWith("slime-")) {
     return "slime";
   }
-  throw new Error(`No M2 ability loadout exists for enemy "${enemy.id}".`);
+  if (enemy.role === "Support") return "bloom_sprite";
+  if (enemy.role === "Caster") return "gale_harpy_queen";
+  if (enemy.role === "Tank") return "elder_treant";
+  return "wolf";
 }
 
 function getUnlockedSkills(unit: PlayerUnit): string[] {

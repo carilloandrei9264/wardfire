@@ -39,6 +39,13 @@ const ENEMY_COLORS: Record<EnemyTag, string> = {
   INSECT: "#9a8250",
   ELEMENTAL: "#6d86c7",
   CONSTRUCT: "#858b91",
+  HUMANOID: "#b38b67",
+  UNDEAD: "#8b91a8",
+  DEMON: "#a95d56",
+  HOLY: "#d9c875",
+  AQUATIC: "#64a9b9",
+  FIRE: "#c76a45",
+  DRAGON: "#7c8a57",
 };
 
 function isTerrainCode(code: string): code is TerrainCode {

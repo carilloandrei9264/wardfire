@@ -65,9 +65,11 @@ import {
 } from "./engine/promotions";
 import { getGuildQuestById } from "./engine/guild-quests";
 import {
-  ACT_I_CAMPAIGN_NODES,
-  getActIProgress,
-  getCampaignNode,
+  FULL_CAMPAIGN_NODES,
+  SIDE_MISSION_NODES,
+  getFullCampaignProgress,
+  createCampaignChapterMap,
+  createSideMissionMap,
   isCampaignNodeUnlocked,
   ROUTE_SPLITS,
 } from "./engine/campaign";
@@ -131,6 +133,10 @@ const chapterMaps = [
   parseChapterMap(chapterSevenData),
   parseChapterMap(chapterEightData),
   parseChapterMap(mechanicsLabData),
+  ...FULL_CAMPAIGN_NODES
+    .filter((node) => node.chapterNumber >= 9)
+    .map(createCampaignChapterMap),
+  ...SIDE_MISSION_NODES.map(createSideMissionMap),
 ];
 const chapterById = new Map(chapterMaps.map((map) => [map.id, map]));
 const PLAYER_MOVE_STEP_MS = 140;
@@ -332,6 +338,9 @@ export function mountApp(root: HTMLElement): void {
   const chapterNumber = requireElement<HTMLElement>("[data-chapter-number]");
   const chapterTitle = requireElement<HTMLElement>("[data-chapter-title]");
   const chapterSelect = requireElement<HTMLSelectElement>("[data-chapter-select]");
+  chapterSelect.innerHTML = chapterMaps.map((map) =>
+    `<option value="${escapeHtml(map.id)}">${escapeHtml(map.title)}</option>`,
+  ).join("");
   const regionLabel = requireElement<HTMLElement>("[data-region]");
   const objectiveTitle = requireElement<HTMLElement>("[data-objective-title]");
   const objectiveNote = requireElement<HTMLElement>("[data-objective-note]");
@@ -512,10 +521,43 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function renderWorldMap(): void {
-    const progress = getActIProgress(guildState.clearedCampaignNodeIds);
-    const nodeRows = ACT_I_CAMPAIGN_NODES.map((node) => {
+    const progress = getFullCampaignProgress(guildState.clearedCampaignNodeIds);
+    const nodeRows = FULL_CAMPAIGN_NODES.map((node) => {
       const cleared = guildState.clearedCampaignNodeIds.some((nodeId) => nodeId === node.id);
-      const unlocked = isCampaignNodeUnlocked(node.id, guildState.clearedCampaignNodeIds);
+      let unlocked = false;
+      if (node.chapterNumber <= 8) {
+        unlocked = isCampaignNodeUnlocked(node.id, guildState.clearedCampaignNodeIds);
+      } else if (node.routeId) {
+        const routeFamily = ["hidden-trail", "main-pass"].includes(node.routeId)
+          ? guildState.campaignRouteChoices?.["ember-caverns"]
+          : guildState.campaignRouteChoices?.["fallen-citadel"];
+        unlocked = routeFamily === node.routeId;
+        if (node.chapterNumber === 19 || node.chapterNumber === 27) {
+          unlocked = unlocked && guildState.clearedCampaignNodeIds.some((id) => id === `ch${node.chapterNumber === 19 ? 18 : 26}`);
+        } else {
+          const previous = FULL_CAMPAIGN_NODES.find((candidate) =>
+            candidate.chapterNumber === node.chapterNumber - 1 &&
+            candidate.routeId === node.routeId,
+          );
+          unlocked = unlocked && (!previous || guildState.clearedCampaignNodeIds.some((id) => id === previous.id));
+        }
+      } else if (node.chapterNumber === 22) {
+        const emberChoice = guildState.campaignRouteChoices?.["ember-caverns"];
+        unlocked = !!emberChoice && guildState.clearedCampaignNodeIds.some((id) =>
+          emberChoice === "hidden-trail" ? id === "ch21-hidden-trail" : id === "ch21-main-pass",
+        );
+      } else if (node.chapterNumber === 30) {
+        const fallenChoice = guildState.campaignRouteChoices?.["fallen-citadel"];
+        unlocked = !!fallenChoice && guildState.clearedCampaignNodeIds.some((id) =>
+          fallenChoice === "forgotten-stair" ? id === "ch29-forgotten-stair" : id === "ch29-front-gate",
+        );
+      } else {
+        const previousChapter = node.chapterNumber - 1;
+        const previous = FULL_CAMPAIGN_NODES.find((candidate) =>
+          candidate.chapterNumber === previousChapter && !candidate.routeId,
+        );
+        unlocked = !previous || guildState.clearedCampaignNodeIds.some((id) => id === previous.id);
+      }
       return `
         <article class="world-node ${cleared ? "world-node--cleared" : unlocked ? "world-node--current" : "world-node--locked"}">
           <span class="world-node__number">${node.chapterNumber}</span>
@@ -527,6 +569,19 @@ export function mountApp(root: HTMLElement): void {
           <button type="button" data-action="open-campaign-node" data-node-id="${node.id}" ${!unlocked ? "disabled" : ""}>
             ${cleared ? "Replay" : "Open"}
           </button>
+        </article>`;
+    }).join("");
+    const sideRows = SIDE_MISSION_NODES.map((side) => {
+      const unlocked = guildState.clearedCampaignNodeIds.some((id) => id === side.unlocksAfter);
+      return `
+        <article class="world-node ${unlocked ? "world-node--current" : "world-node--locked"}">
+          <span class="world-node__number">S</span>
+          <div>
+            <p class="eyebrow">${unlocked ? "SIDE MISSION" : "LOCKED"}</p>
+            <h3>${escapeHtml(side.title)}</h3>
+            <p>Lv ${side.level} · ${escapeHtml(side.reward)}</p>
+          </div>
+          <button type="button" data-action="open-side-mission" data-side-id="${side.id}" ${!unlocked ? "disabled" : ""}>Open</button>
         </article>`;
     }).join("");
     const routeRows = ROUTE_SPLITS.map((split) => {
@@ -545,10 +600,12 @@ export function mountApp(root: HTMLElement): void {
       </section>`;
     }).join("");
     worldMapContent.innerHTML = `
-      <p class="eyebrow">WHISPERING FOREST</p>
-      <h2 id="world-map-title">Act I World Map</h2>
+      <p class="eyebrow">WARDfire CAMPAIGN</p>
+      <h2 id="world-map-title">Full Campaign World Map</h2>
       <p>Campaign progress: ${progress.cleared}/${progress.total} · ${progress.percent}%</p>
       <div class="world-node-list">${nodeRows}</div>
+      <p class="eyebrow" style="margin-top:18px">SIDE MISSIONS</p>
+      <div class="world-node-list">${sideRows}</div>
       ${routeRows}`;
   }
 
@@ -559,15 +616,26 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openCampaignNode(nodeId: string): void {
-    const node = getCampaignNode(nodeId);
+    const node = FULL_CAMPAIGN_NODES.find((candidate) => candidate.id === nodeId);
     if (!node) return;
-    if (!isCampaignNodeUnlocked(nodeId, guildState.clearedCampaignNodeIds)) return;
     if (worldMapDialog.open) worldMapDialog.close();
     infoContent.innerHTML = `
       <p class="eyebrow">CHAPTER ${String(node.chapterNumber).padStart(2, "0")} · OPENING SCENE</p>
       <h2 id="info-dialog-title">${escapeHtml(node.title)}</h2>
       <p>${escapeHtml(node.openingScene)}</p>
       <button type="button" data-action="start-campaign-node" data-node-id="${node.id}">Prepare for battle</button>`;
+    if (!infoDialog.open) infoDialog.showModal();
+  }
+
+  function openSideMission(sideId: string): void {
+    const side = SIDE_MISSION_NODES.find((candidate) => candidate.id === sideId);
+    if (!side) return;
+    if (worldMapDialog.open) worldMapDialog.close();
+    infoContent.innerHTML = `
+      <p class="eyebrow">SIDE MISSION · ${escapeHtml(side.region.replace("-", " ").toUpperCase())}</p>
+      <h2 id="info-dialog-title">${escapeHtml(side.title)}</h2>
+      <p>${escapeHtml(side.objective)} · Reward: ${escapeHtml(side.reward)}</p>
+      <button type="button" data-action="start-side-mission" data-side-id="${side.id}">Prepare for battle</button>`;
     if (!infoDialog.open) infoDialog.showModal();
   }
 
@@ -1528,7 +1596,7 @@ export function mountApp(root: HTMLElement): void {
           <p class="eyebrow">BATTLE COMPLETE</p>
           <h2 id="outcome-title">Victory · ${escapeHtml(activeMap.title)}</h2>
           <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
-          ${getCampaignNode(activeMap.id)?.closingScene ? `<p>${escapeHtml(getCampaignNode(activeMap.id)!.closingScene)}</p>` : ""}
+          ${FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)?.closingScene ? `<p>${escapeHtml(FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)!.closingScene)}</p>` : ""}
           ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
           <button type="button" data-action="open-guild">Enter Guild Hall</button>
           <button type="button" data-action="open-world-map">Continue to world map</button>
@@ -2098,9 +2166,23 @@ export function mountApp(root: HTMLElement): void {
         if (nodeId) openCampaignNode(nodeId);
         break;
       }
+      case "open-side-mission": {
+        const sideId = button.dataset.sideId;
+        if (sideId) openSideMission(sideId);
+        break;
+      }
+      case "start-side-mission": {
+        const sideId = button.dataset.sideId;
+        if (sideId) {
+          chapterSelect.value = sideId;
+          infoDialog.close();
+          void loadSelectedChapter();
+        }
+        break;
+      }
       case "start-campaign-node": {
         const nodeId = button.dataset.nodeId;
-        const node = nodeId ? getCampaignNode(nodeId) : undefined;
+        const node = nodeId ? FULL_CAMPAIGN_NODES.find((candidate) => candidate.id === nodeId) : undefined;
         if (node) {
           chapterSelect.value = node.chapterId;
           infoDialog.close();

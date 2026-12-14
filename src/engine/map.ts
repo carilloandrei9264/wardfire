@@ -9,7 +9,14 @@ export type EnemyTag =
   | "PLANT"
   | "INSECT"
   | "ELEMENTAL"
-  | "CONSTRUCT";
+  | "CONSTRUCT"
+  | "HUMANOID"
+  | "UNDEAD"
+  | "DEMON"
+  | "HOLY"
+  | "AQUATIC"
+  | "FIRE"
+  | "DRAGON";
 export type EnemyAi =
   | "pack"
   | "aggressive"

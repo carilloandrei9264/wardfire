@@ -3,6 +3,7 @@
 **Version:** 1.0 (draft)  
 **Focus:** The shape of the whole game: acts and chapters, the world map, the two route splits, every story battle with its objective and map, side missions, recruit timeline, Guild Rank pacing, and a working story spine.  
 **Status:** Structure is **[PROPOSED]** for approval. Names are working titles. All levels, rewards, and pacing match the existing systems.  
+**Implementation status (2026-12-14):** Chapters 9–32 and all 19 side missions are registered in the playable world map with procedural battle prototypes. Chapters 1–8 and existing Guild/save systems remain the hand-authored baseline; late campaign maps and exact enemy ability sets are still provisional until playtested.
 **Depends on:** `Battle_System.md`, `NPC_System.md`, `Guild_System.md`, `Stat_System.md`, `Economy_System.md`.
 
 ---
