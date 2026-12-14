@@ -4,6 +4,7 @@ import chapterThreeData from "../data/ch03.json";
 import { createSliceBattleState } from "./slice-battle";
 import { parseChapterMap } from "./map";
 import { parseSavedBattle } from "./save";
+import { completeGuildBattle, createGuildState, type GuildUnit } from "./guild";
 
 const chapterOne = parseChapterMap(chapterOneData);
 const chapterThree = parseChapterMap(chapterThreeData);
@@ -20,6 +21,49 @@ describe("battle save records", () => {
     expect(state.gold).toBe(90);
     expect(state.usesGuildInventory).toBe(true);
     expect(state.players.find((player) => player.id === "bran")?.experience).toBe(25);
+  });
+
+  it("carries guild supplies, gold, and XP into the battle after camp", () => {
+    const roster: GuildUnit[] = chapterOne.playerUnits.map((unit, index) => ({
+      id: unit.id,
+      name: unit.name,
+      race: unit.race,
+      classId: unit.classId,
+      className: unit.className,
+      level: unit.level,
+      experience: 0,
+      masteryPoints: 0,
+      subclass: ["Blacksmith", "Scout", "Herbalist", "Alchemist"][index] ?? "Caretaker",
+      state: "idle",
+      equipment: [],
+    }));
+    const guildBefore = createGuildState(roster);
+    const firstBattle = createSliceBattleState(chapterOne, {
+      inventory: guildBefore.inventory,
+      gold: guildBefore.gold,
+      experienceByUnit: Object.fromEntries(
+        guildBefore.roster.map((unit) => [unit.id, unit.experience]),
+      ),
+    });
+    const battleInventory = { ...firstBattle.inventory, potion: 2 };
+    const guildAfter = completeGuildBattle(guildBefore, firstBattle.battleId, {
+      victory: true,
+      gold: 125,
+      inventory: battleInventory,
+      playerProgress: [{ id: "bran", level: 4, experience: 15 }],
+    });
+    const nextBattle = createSliceBattleState(chapterOne, {
+      inventory: guildAfter.inventory,
+      gold: guildAfter.gold,
+      experienceByUnit: Object.fromEntries(
+        guildAfter.roster.map((unit) => [unit.id, unit.experience]),
+      ),
+    });
+
+    expect(nextBattle.usesGuildInventory).toBe(true);
+    expect(nextBattle.inventory.potion).toBe(2);
+    expect(nextBattle.gold).toBe(375);
+    expect(nextBattle.players.find((player) => player.id === "bran")?.experience).toBe(15);
   });
 
   it("accepts a current-version battle save", () => {

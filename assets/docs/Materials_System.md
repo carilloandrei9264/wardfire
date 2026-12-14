@@ -380,6 +380,8 @@ Quantities are multiplied by a **size factor** and rounded up (minimum 1):
 | **Brewer** | Brews | Barley, Hops, Grapes | n/a |
 | **Enchanter** | Temporary imbues (§7.5) | Essence | n/a |
 
+Scribes craft books for the Priest and Shaman weapon lines; neither class can equip staves. Shield wearer restrictions are defined in `Equipment_and_Consumables.md` §3.
+
 ### 7.4 Subclass crafting bonuses **[PROPOSED]** (built from the Class System passives)
 
 | Subclass | Bonus |

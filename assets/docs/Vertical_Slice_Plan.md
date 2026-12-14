@@ -324,7 +324,7 @@ For Slice 1, the Markdown tables in the design documents are the source of truth
 | **M1: Movement and attacks** | Selection, movement range, basic attacks, damage, HP | A unit can move and defeat another unit. Formula tests pass — **Complete (2026-12-13)** |
 | **M2: Slice 1 complete** | Everything in §3.2 | Chapter 1 is playable from start to victory, with enemy AI — **Complete (2026-12-13)** |
 | **M3: Slice 2** | Charge spells, Spirit Pact, Seize and Survive, fog | Chapters 3, 6, and 7 are playable — **Complete (2026-12-13)** |
-| **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works — **In progress (2026-12-13)** |
+| **M4: Slice 3** | Guild Hall: roster, equipment, shop, crafting, dispatch | The loop "battle, camp, battle" works — **Complete (2026-12-13)** |
 | **M5: Slice 4** | Promotion, paths, a boss fight (Elder Treant) | Chapter 8 plays through |
 | **M6: Slice 5** | World map, scenes, route splits, saves | Act I plays from Chapter 1 to 8 |
 

@@ -17,9 +17,12 @@ import {
   getPendingChargeTiles,
   getReachablePlayerTiles,
   getPlayerSkills,
+  getPlayerItemCleansableStatuses,
+  getPlayerItemTargets,
   getVisibleEnemies,
   guardPlayer,
   movePlayer,
+  previewPlayerAttack,
   prepareEnemyPhase,
   resolveEnemyTurn,
   undoPlayerMovement,
@@ -65,6 +68,125 @@ function updateEnemy(
 }
 
 describe("Battle system rules", () => {
+  it("applies equipped rare-weapon passives to positioning, range, and stamina", () => {
+    const meleeMap = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 7, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3"
+          ? { ...enemy, position: { x: 8, y: 3 } }
+          : enemy.id === "wolf-2"
+            ? { ...enemy, position: { x: 7, y: 2 } }
+            : enemy,
+      ),
+    };
+    const melee = createSliceBattleState(meleeMap);
+    const ironclad = updatePlayer(melee, "bran", {
+      equipmentPassiveIds: ["ironclad-edge"],
+    });
+    expect(previewPlayerAttack(ironclad, meleeMap, "bran", "wolf-3").damage)
+      .toBeGreaterThan(previewPlayerAttack(melee, meleeMap, "bran", "wolf-3").damage);
+
+    const rangedMap = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "lirael" ? { ...unit, position: { x: 5, y: 4 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3" ? { ...enemy, position: { x: 7, y: 3 } } : enemy,
+      ),
+    };
+    const ranged = createSliceBattleState(rangedMap);
+    const hawkeye = updatePlayer(ranged, "lirael", {
+      equipmentPassiveIds: ["hawkeye"],
+    });
+    expect(previewPlayerAttack(hawkeye, rangedMap, "lirael", "wolf-3").hitChance)
+      .toBe(previewPlayerAttack(ranged, rangedMap, "lirael", "wolf-3").hitChance + 8);
+
+    const attackerState = updatePlayer(melee, "bran", {
+      equipmentPassiveIds: ["flowing-ki"],
+      stm: 50,
+      speed: 1,
+    });
+    const attack = basicAttack(attackerState, meleeMap, "bran", "wolf-3", hitRolls);
+    expect(attack.state.players.find((unit) => unit.id === "bran")?.stm).toBe(49);
+  });
+
+  it("restores adjacent allies' Stamina from Resonant Harp at turn start", () => {
+    const map = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran"
+          ? { ...unit, equipmentPassiveIds: ["resonant-pulse"] }
+          : unit.id === "lirael"
+            ? { ...unit, position: { x: 1, y: 6 } }
+            : unit,
+      ),
+    };
+    const state = createSliceBattleState(map);
+    const tired = updatePlayer(state, "lirael", { stm: 50 });
+    const activated = activatePlayerUnit(tired, map, "lirael");
+
+    expect(activated.state.players.find((unit) => unit.id === "lirael")?.stm).toBe(53);
+    expect(activated.message).toContain("Resonant Pulse");
+  });
+
+  it("mitigates physical damage with Fortress Plate while surrounded", () => {
+    const map = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 7, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3"
+          ? { ...enemy, position: { x: 8, y: 3 } }
+          : enemy.id === "wolf-2"
+            ? { ...enemy, position: { x: 7, y: 2 } }
+            : enemy,
+      ),
+    };
+    const base = createSliceBattleState(map);
+    const armored = updatePlayer(base, "bran", {
+      equipmentPassiveIds: ["bulwark-armor"],
+    });
+    const resolveAttack = (state: SliceBattleState) =>
+      resolveEnemyTurn(
+        { ...state, phase: "enemy" },
+        map,
+        "wolf-3",
+        hitRolls,
+      ).state.players.find((unit) => unit.id === "bran")?.hp;
+
+    expect(resolveAttack(armored)).toBeGreaterThan(resolveAttack(base) ?? 0);
+  });
+
+  it("applies camp morale damage and defense modifiers to player combat", () => {
+    const adjacentMap = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 7, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3" ? { ...enemy, position: { x: 8, y: 3 } } : enemy,
+      ),
+    };
+    const steady = createSliceBattleState(adjacentMap, { morale: 50 });
+    const inspired = createSliceBattleState(adjacentMap, { morale: 75 });
+    const weary = createSliceBattleState(adjacentMap, { morale: 24 });
+    const alwaysHit: RandomSource = { next: () => 0 };
+
+    expect(inspired.players.find((unit) => unit.id === "bran"))
+      .toMatchObject({ moraleDamageBonus: 5, moraleDefenseBonus: 5 });
+    expect(weary.players.find((unit) => unit.id === "bran"))
+      .toMatchObject({ moraleDamageBonus: -5, moraleDefenseBonus: -5 });
+    expect(basicAttack(inspired, adjacentMap, "bran", "wolf-3", alwaysHit).damage)
+      .toBeGreaterThan(basicAttack(steady, adjacentMap, "bran", "wolf-3", alwaysHit).damage ?? 0);
+    expect(createSliceBattleState(chapterOne, { reconRegion: "whispering-forest" }).reconRegion)
+      .toBe("whispering-forest");
+  });
+
   it("loads the documented skills and honors level unlocks", () => {
     const state = createSliceBattleState(chapterOne);
 
@@ -296,6 +418,23 @@ describe("M3 chapter objectives and battle mechanics", () => {
       expect(getReachablePlayerTiles(activation, chapterOne, "bran").length)
         .toBeGreaterThan(0);
       expect(getEnemyTurnOrder(activation)).toEqual([]);
+    });
+
+    it("gives Fear a 50% chance to block the main action without blocking movement", () => {
+      let state = createSliceBattleState(chapterOne);
+      state = updatePlayer(state, "bran", {
+        statuses: [{ type: "fear", turns: 2, stacks: 1 }],
+      });
+
+      const fearedActivation = activatePlayerUnit(state, chapterOne, "bran", hitRolls).state;
+      const unaffectedActivation = activatePlayerUnit(state, chapterOne, "bran", missRolls).state;
+      expect(fearedActivation.players.find((player) => player.id === "bran")).toMatchObject({
+        mainActionBlocked: true,
+        turnEnded: false,
+      });
+      expect(fearedActivation.log[0]).toContain("Feared");
+      expect(unaffectedActivation.players.find((player) => player.id === "bran"))
+        .toMatchObject({ mainActionBlocked: false, turnEnded: false });
     });
 
     it("triggers a Spirit Pact echo after a skill and preserves its remaining turns", () => {
@@ -580,6 +719,145 @@ describe("M3 chapter objectives and battle mechanics", () => {
       defeated: false,
     });
     expect(result.state.inventory.phoenix_down).toBe(0);
+  });
+
+  it("restores the documented percentage of max HP with Hi-Potion", () => {
+    let state = createSliceBattleState(chapterOne);
+    state = {
+      ...state,
+      inventory: { hi_potion: 1 },
+    };
+    state = updatePlayer(state, "bran", {
+      hp: 20,
+      maxHp: 100,
+      turnStarted: true,
+      activationCount: 1,
+    });
+
+    const result = usePlayerItem(state, chapterOne, "bran", "hi_potion", "bran", missRolls);
+
+    expect(result.state.players.find((player) => player.id === "bran")?.hp).toBe(80);
+    expect(result.state.inventory.hi_potion).toBe(0);
+  });
+
+  it("restores the documented percentage of max MP with Hi-Ether", () => {
+    let state = createSliceBattleState(chapterOne);
+    state = {
+      ...state,
+      inventory: { hi_ether: 1 },
+    };
+    state = updatePlayer(state, "bran", {
+      mp: 10,
+      maxMp: 100,
+      turnStarted: true,
+      activationCount: 1,
+    });
+
+    const result = usePlayerItem(state, chapterOne, "bran", "hi_ether", "bran", missRolls);
+
+    expect(result.state.players.find((player) => player.id === "bran")?.mp).toBe(45);
+    expect(result.state.inventory.hi_ether).toBe(0);
+  });
+
+  it("lets Remedy remove up to three chosen statuses and grants hard-disable immunity", () => {
+    let state = createSliceBattleState(chapterOne);
+    state = {
+      ...state,
+      inventory: { remedy: 1 },
+    };
+    state = updatePlayer(state, "mira", {
+      position: { x: 1, y: 6 },
+      turnStarted: true,
+      activationCount: 1,
+    });
+    state = updatePlayer(state, "bran", {
+      statuses: [
+        { type: "poison", turns: 3, stacks: 1 },
+        { type: "sleep", turns: 1, stacks: 1 },
+        { type: "burn", turns: 2, stacks: 1 },
+        { type: "shock", turns: 2, stacks: 1 },
+      ],
+    });
+    expect(getPlayerItemCleansableStatuses(state, "remedy", "bran"))
+      .toEqual(["burn", "poison", "shock", "sleep"]);
+
+    const result = usePlayerItem(
+      state,
+      chapterOne,
+      "mira",
+      "remedy",
+      "bran",
+      missRolls,
+      ["poison", "sleep", "burn"],
+    );
+    const target = result.state.players.find((player) => player.id === "bran");
+    expect(target?.statuses).toEqual([{ type: "shock", turns: 2, stacks: 1 }]);
+    expect(target?.statusImmunity.sleep).toBe(2);
+    expect(result.state.inventory.remedy).toBe(0);
+    expect(result.message).toContain("Poison, Sleep, Burn");
+  });
+
+  it("rejects Remedy selections over three or for absent statuses without consuming it", () => {
+    let state = createSliceBattleState(chapterOne);
+    state = {
+      ...state,
+      inventory: { remedy: 1 },
+    };
+    state = updatePlayer(state, "mira", {
+      position: { x: 1, y: 6 },
+      turnStarted: true,
+      activationCount: 1,
+    });
+    state = updatePlayer(state, "bran", {
+      statuses: [
+        { type: "poison", turns: 3, stacks: 1 },
+        { type: "burn", turns: 2, stacks: 1 },
+        { type: "shock", turns: 2, stacks: 1 },
+        { type: "fear", turns: 2, stacks: 1 },
+      ],
+    });
+
+    expect(() => usePlayerItem(
+      state,
+      chapterOne,
+      "mira",
+      "remedy",
+      "bran",
+      missRolls,
+      ["poison", "burn", "shock", "fear"],
+    )).toThrow("Choose 1 to 3 active statuses for Remedy.");
+    expect(() => usePlayerItem(
+      state,
+      chapterOne,
+      "mira",
+      "remedy",
+      "bran",
+      missRolls,
+      ["poison", "poison"],
+    )).toThrow("Choose 1 to 3 active statuses for Remedy.");
+    expect(state.inventory.remedy).toBe(1);
+  });
+
+  it("uses Calming Incense only on a Feared ally", () => {
+    let state = createSliceBattleState(chapterOne);
+    state = {
+      ...state,
+      inventory: { calming_incense: 1 },
+    };
+    state = updatePlayer(state, "mira", {
+      position: { x: 1, y: 6 },
+      turnStarted: true,
+      activationCount: 1,
+    });
+    state = updatePlayer(state, "bran", {
+      statuses: [{ type: "fear", turns: 2, stacks: 1 }],
+    });
+    expect(getPlayerItemTargets(state, "mira", "calming_incense").map(({ id }) => id))
+      .toEqual(["bran"]);
+
+    const result = usePlayerItem(state, chapterOne, "mira", "calming_incense", "bran", missRolls);
+    expect(result.state.players.find((player) => player.id === "bran")?.statuses).toEqual([]);
+    expect(result.state.inventory.calming_incense).toBe(0);
   });
 
   it("ends the battle as a defeat when all countdowns expire", () => {

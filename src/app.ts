@@ -4,6 +4,7 @@ import chapterSixData from "./data/ch06.json";
 import chapterSevenData from "./data/ch07.json";
 import mechanicsLabData from "./data/m3-mechanics-lab.json";
 import {
+  derivePlayerCombatStats,
   getCombatTerrainBonuses,
   getTerrainMovementCost,
 } from "./engine/combat";
@@ -11,18 +12,45 @@ import { parseChapterMap, type ChapterMap, type GridPosition, type PlayerUnit, t
 import {
   buyGuildItem,
   buyGuildEquipment,
+  buyGuildMaterial,
+  buyGuildSettlementDeal,
+  acceptGuildQuest,
+  CODEX_TAGS,
+  canEquipGuildEquipment,
+  CONSUMABLE_RECIPES,
+  craftGuildConsumable,
+  craftGuildEquipment,
   craftGuildPotion,
   createGuildState,
   equipGuildItem,
   completeGuildBattle,
   EQUIPMENT,
+  EQUIPMENT_PASSIVE_DESCRIPTIONS,
+  EQUIPMENT_RECIPES,
+  GUILD_REGIONS,
+  getGuildMaterialSellPrice,
+  getGuildPlayerProgressForBattle,
   getGuildRank,
+  getGuildSettlementDeal,
+  getGuildSettlementStanding,
+  getGuildShopDiscountPercent,
+  getGuildShopPrice,
+  hasGuildSettlementBonusStock,
+  openGuildCurios,
+  LIMITED_MATERIAL_SHOP_STOCK,
+  LIMITED_CONSUMABLE_SHOP_STOCK,
+  MATERIAL_SHOP_STOCK,
+  isGuildRareConsumableShopOpen,
+  recoverWoundedGuildUnit,
   sellGuildMaterial,
+  sellGuildCurios,
   setSquadMember,
+  setGuildQuestRegion,
   startGuildDispatch,
   type GuildBattleRewards,
   type GuildUnit,
 } from "./engine/guild";
+import { getGuildQuestById } from "./engine/guild-quests";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -36,6 +64,7 @@ import {
   getVisibleEnemies,
   getBattleInventory,
   getPlayerAttackTargets,
+  getPlayerItemCleansableStatuses,
   getPlayerItemTargets,
   getPlayerSkills,
   getPlayerSkillTargets,
@@ -55,6 +84,7 @@ import {
   type SliceBattleState,
   type SliceEnemy,
   type SlicePlayer,
+  type StatusType,
   type TargetOption,
 } from "./engine/slice-battle";
 import {
@@ -301,6 +331,7 @@ export function mountApp(root: HTMLElement): void {
     level: unit.level,
     experience: 0,
     masteryPoints: 0,
+    charisma: derivePlayerCombatStats(unit).charisma,
     subclass: ["Blacksmith", "Scout", "Herbalist", "Alchemist"][index] ?? "Caretaker",
     state: "idle",
     equipment: [],
@@ -331,6 +362,14 @@ export function mountApp(root: HTMLElement): void {
           equipmentAttackBonus: equipment.reduce((total, item) => total + item.attackBonus, 0),
           equipmentDefenseBonus: equipment.reduce((total, item) => total + item.defenseBonus, 0),
           equipmentMagicBonus: equipment.reduce((total, item) => total + item.magicBonus, 0),
+          equipmentFaithPowerBonus: equipment.reduce((total, item) => total + (item.faithPowerBonus ?? 0), 0),
+          equipmentMagicResistanceBonus: equipment.reduce((total, item) => total + (item.magicResistanceBonus ?? 0), 0),
+          equipmentAccuracyBonus: equipment.reduce((total, item) => total + (item.accuracyBonus ?? 0), 0),
+          equipmentCritRateBonus: equipment.reduce((total, item) => total + (item.critRateBonus ?? 0), 0),
+          equipmentEvasionBonus: equipment.reduce((total, item) => total + (item.evasionBonus ?? 0), 0),
+          equipmentPassiveIds: equipment.flatMap((item) =>
+            item.passiveId ? [item.passiveId] : [],
+          ),
         };
       });
     return { ...map, playerUnits };
@@ -340,9 +379,15 @@ export function mountApp(root: HTMLElement): void {
     if (map.id === "m3-mechanics-lab") {
       return createSliceBattleState(map);
     }
-    return createSliceBattleState(guildBattleMap(map), {
+    const region = map.region ?? "whispering-forest";
+    const reconRegion = guildState.reconBattles[region] > 0 ? region : undefined;
+    const battleMap = guildBattleMap(map);
+    if (reconRegion) battleMap.fog = false;
+    return createSliceBattleState(battleMap, {
       inventory: guildState.inventory,
       gold: guildState.gold,
+      morale: guildState.morale,
+      reconRegion,
       experienceByUnit: Object.fromEntries(
         guildState.roster.map((unit) => [unit.id, unit.experience]),
       ),
@@ -354,6 +399,7 @@ export function mountApp(root: HTMLElement): void {
   let selectedTargetId: string | null = null;
   let selectedSkillId: string | null = null;
   let selectedItemId: string | null = null;
+  let selectedRemedyStatuses: StatusType[] = [];
   let mode: InteractionMode = "inspect";
   let message = "Select a unit. Blue tiles show movement; red enemies are attack targets.";
   let resolvingPhase = false;
@@ -412,27 +458,44 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function getGuildProgress(experiencePerUnit: number): GuildBattleRewards["playerProgress"] {
-    const activePlayers = new Map(state.players.map((player) => [player.id, player]));
-    return guildState.roster.map((unit) => {
-      const active = activePlayers.get(unit.id);
-      let level = active?.level ?? unit.level;
-      let experience = active?.experience ?? unit.experience + Math.floor(experiencePerUnit / 2);
-      while (level < 25 && experience >= 100 + 10 * level) {
-        experience -= 100 + 10 * level;
-        level += 1;
-      }
-      return { id: unit.id, level, experience };
-    });
+    return getGuildPlayerProgressForBattle(guildState, state.players, experiencePerUnit);
   }
 
   function openGuildHall(): void {
     if (outcomeDialog.open) outcomeDialog.close();
+    const updatedGuild = setGuildQuestRegion(
+      guildState,
+      activeMap.region ?? "whispering-forest",
+    );
+    if (updatedGuild !== guildState) {
+      guildState = updatedGuild;
+      persistGuild();
+    }
     renderGuildHall();
     if (!guildDialog.open) guildDialog.showModal();
   }
 
   function renderGuildHall(): void {
     const rank = getGuildRank(guildState.reputation);
+    const currentGuildRegion = activeMap.region ?? "whispering-forest";
+    const rareConsumablesAvailable = isGuildRareConsumableShopOpen(currentGuildRegion);
+    const settlementStanding = getGuildSettlementStanding(
+      guildState.settlementFavors[currentGuildRegion],
+    );
+    const settlementDiscount = getGuildShopDiscountPercent(guildState, currentGuildRegion);
+    const settlementDeal = getGuildSettlementDeal(guildState, currentGuildRegion);
+    const hasBonusStock = hasGuildSettlementBonusStock(guildState, currentGuildRegion);
+    const consumableInventory = [
+      { id: "potion", name: "Potion" },
+      ...LIMITED_CONSUMABLE_SHOP_STOCK,
+    ].map(({ id, name }) =>
+      `${escapeHtml(name)}: <b>${guildState.inventory[id] ?? 0}</b>`,
+    ).join(" · ");
+    const hasCaregiver = guildState.roster.some((unit) =>
+      unit.state !== "on-dispatch" &&
+      ["maid", "butler"].includes(unit.subclass.toLowerCase()),
+    );
+    const recoveryAvailable = guildState.completedBattles > guildState.lastWoundedRecoveryBattle;
     const rosterRows = guildState.roster.map((unit) => {
       const selected = guildState.squadIds.includes(unit.id);
       const stateLabel = unit.state === "on-dispatch"
@@ -440,15 +503,25 @@ export function mountApp(root: HTMLElement): void {
         : unit.state === "wounded"
           ? "Wounded"
           : selected ? "Deployed" : "Idle";
+      const accessoryCount = unit.equipment.filter((id) =>
+        EQUIPMENT.find((item) => item.id === id)?.slot === "accessory",
+      ).length;
       const equipmentRows = EQUIPMENT
-        .filter((item) => item.classIds.includes(unit.classId))
+        .filter((item) => canEquipGuildEquipment(unit, item))
         .map((item) => {
           const equipped = unit.equipment.includes(item.id);
+          const accessorySlotsFull = item.slot === "accessory" && accessoryCount >= 3;
+          const passive = item.passiveId
+            ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[item.passiveId])}</small>`
+            : "";
           if (!guildState.ownedEquipment.includes(item.id)) {
-            return `<small class="guild-unowned">${escapeHtml(item.name)} · not owned</small>`;
+            return `<small class="guild-unowned">${escapeHtml(item.name)} · not owned</small>${passive}`;
           }
-          return `<button type="button" data-guild-action="equip" data-unit-id="${unit.id}" data-equipment-id="${item.id}"${equipped ? " disabled" : ""}>${equipped ? "Equipped" : `Equip ${escapeHtml(item.name)}`}</button>`;
+          return `<button type="button" data-guild-action="equip" data-unit-id="${unit.id}" data-equipment-id="${item.id}"${equipped || accessorySlotsFull ? " disabled" : ""}>${equipped ? "Equipped" : accessorySlotsFull ? "Accessory slots full" : `Equip ${escapeHtml(item.name)}`}</button>${passive}`;
         }).join("");
+      const recoveryControl = unit.state === "wounded"
+        ? `<button type="button" data-guild-action="recover-wounded" data-unit-id="${escapeHtml(unit.id)}"${!hasCaregiver || !recoveryAvailable ? " disabled" : ""}>${!hasCaregiver ? "Requires Maid / Butler" : recoveryAvailable ? "Recover" : "Used this camp"}</button>`
+        : "";
       return `
         <article class="guild-roster-card">
           <div>
@@ -460,20 +533,116 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <div class="guild-card-actions">
             <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${selected ? "Remove from squad" : "Add to squad"}</button>
+            ${recoveryControl}
             ${equipmentRows}
           </div>
         </article>`;
     }).join("");
     const materials = Object.entries(guildState.materials)
       .filter(([, count]) => count > 0)
-      .map(([id, count]) => `
+      .map(([id, count]) => {
+        const sellPrice = getGuildMaterialSellPrice(id);
+        const sellControl = sellPrice === undefined
+          ? "<small>Not priced</small>"
+          : `<button type="button" data-guild-action="sell-material" data-material-id="${escapeHtml(id)}">Sell 1 · ${sellPrice} gold</button>`;
+        return `
         <li><span>${escapeHtml(id.replaceAll("_", " "))}</span><b>${count}</b>
-          <button type="button" data-guild-action="sell-material" data-material-id="${id}">Sell 1</button>
-        </li>`).join("");
+          ${sellControl}
+        </li>`;
+      }).join("");
     const dispatches = guildState.dispatches.map((dispatch) =>
-      `<li><b>${escapeHtml(dispatch.name)}</b><span>${dispatch.battlesRemaining}/${dispatch.duration} battles · ${escapeHtml(dispatch.reward)}</span></li>`,
+      `<li><b>${escapeHtml(dispatch.name)}</b><span>${escapeHtml(GUILD_REGIONS[dispatch.region].name)} · ${dispatch.battlesRemaining}/${dispatch.duration} battles · ${escapeHtml(dispatch.reward)}</span></li>`,
     ).join("");
+    const questBoardRows = guildState.questBoard.map((offer) => {
+      const quest = getGuildQuestById(offer.definitionId);
+      if (!quest) {
+        throw new Error(`No quest definition exists for offer "${offer.instanceId}".`);
+      }
+      const inProgress = Boolean(offer.acceptedDispatchId);
+      return `
+        <div class="guild-shop-row guild-quest-row">
+          <span><b>${escapeHtml(quest.title)}</b> · ${escapeHtml(quest.tier)} · ${quest.duration} battle${quest.duration === 1 ? "" : "s"} · ${quest.minimumUnits}–${quest.maximumUnits} units · average Lv ${quest.minimumAverageLevel}${quest.requiredSubclass ? ` · requires ${escapeHtml(quest.requiredSubclass)}` : ""}${quest.preferredSubclass ? ` · bonus for ${escapeHtml(quest.preferredSubclass)}` : ""} · expires in ${offer.expiresIn} battle${offer.expiresIn === 1 ? "" : "s"}</span>
+          <button type="button" data-guild-action="accept-quest" data-quest-offer-id="${escapeHtml(offer.instanceId)}"${inProgress ? " disabled" : ""}>${inProgress ? "In progress" : "Accept"}</button>
+        </div>`;
+    }).join("");
+    const equipmentCraftRows = EQUIPMENT_RECIPES.map((recipe) => {
+      const equipment = EQUIPMENT.find((item) => item.id === recipe.equipmentId);
+      if (!equipment) {
+        throw new Error(`No equipment definition exists for recipe "${recipe.equipmentId}".`);
+      }
+      const hasCrafter = guildState.roster.some((unit) =>
+        unit.state !== "on-dispatch" &&
+        recipe.crafterSubclasses.includes(unit.subclass.toLowerCase()),
+      );
+      const hasMaterials = Object.entries(recipe.materials).every(([materialId, count]) =>
+        (guildState.materials[materialId] ?? 0) >= count,
+      );
+      const hasBlueprints = Object.entries(recipe.blueprints ?? {}).every(([id, count]) =>
+        (guildState.inventory[id] ?? 0) >= count,
+      );
+      const owned = guildState.ownedEquipment.includes(equipment.id);
+      const requirements = Object.entries(recipe.materials)
+        .map(([materialId, count]) => `${count} ${materialId.replaceAll("_", " ")}`)
+        .join(" + ");
+      const blueprintRequirements = Object.entries(recipe.blueprints ?? {})
+        .map(([id, count]) => `${count} ${id.replaceAll("_", " ")}`)
+        .join(" + ");
+      const crafterNames = recipe.crafterSubclasses
+        .map((subclass) => `${subclass[0]?.toUpperCase() ?? ""}${subclass.slice(1)}`)
+        .join(", ");
+      const actionLabel = owned
+        ? "Owned"
+        : !hasCrafter
+          ? `Requires ${crafterNames}`
+          : !hasMaterials
+            ? "Missing materials"
+            : !hasBlueprints
+              ? "Missing blueprint"
+            : guildState.gold < recipe.goldFee
+              ? "Not enough gold"
+              : "Craft";
+      return `
+        <div class="guild-shop-row">
+          <span>${escapeHtml(equipment.name)}${equipment.rarity ? ` · ${equipment.rarity}` : ""} · ${escapeHtml(requirements)}${blueprintRequirements ? ` + ${escapeHtml(blueprintRequirements)}` : ""} + ${recipe.goldFee} gold${equipment.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[equipment.passiveId])}</small>` : ""}</span>
+          <button type="button" data-guild-action="craft-equipment" data-equipment-id="${equipment.id}" ${owned || !hasCrafter || !hasMaterials || !hasBlueprints || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
+        </div>`;
+    }).join("");
+    const consumableCraftRows = CONSUMABLE_RECIPES.map((recipe) => {
+      const item = LIMITED_CONSUMABLE_SHOP_STOCK.find((candidate) =>
+        candidate.id === recipe.itemId,
+      );
+      if (!item) {
+        throw new Error(`No shop definition exists for recipe "${recipe.itemId}".`);
+      }
+      const hasCrafter = guildState.roster.some((unit) =>
+        unit.state !== "on-dispatch" &&
+        recipe.crafterSubclasses.includes(unit.subclass.toLowerCase()),
+      );
+      const hasMaterials = Object.entries(recipe.materials).every(([materialId, count]) =>
+        (guildState.materials[materialId] ?? 0) >= count,
+      );
+      const requirements = Object.entries(recipe.materials)
+        .map(([materialId, count]) => `${count} ${materialId.replaceAll("_", " ")}`)
+        .join(" + ");
+      const crafterNames = recipe.crafterSubclasses
+        .map((subclass) => `${subclass[0]?.toUpperCase() ?? ""}${subclass.slice(1)}`)
+        .join(", ");
+      const actionLabel = !hasCrafter
+        ? `Requires ${crafterNames}`
+        : !hasMaterials
+          ? "Missing materials"
+          : guildState.gold < recipe.goldFee
+            ? "Not enough gold"
+            : "Craft";
+      return `
+        <div class="guild-shop-row">
+          <span>${escapeHtml(item.name)} · ${escapeHtml(requirements)} + ${recipe.goldFee} gold</span>
+          <button type="button" data-guild-action="craft-consumable" data-item-id="${recipe.itemId}" ${!hasCrafter || !hasMaterials || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
+        </div>`;
+    }).join("");
     const idleUnits = guildState.roster.filter((unit) => unit.state === "idle" && !guildState.squadIds.includes(unit.id));
+    const hasIdleDiplomat = idleUnits.some((unit) => unit.subclass.toLowerCase() === "diplomat");
+    const hasIdleAppraiser = idleUnits.some((unit) => unit.subclass.toLowerCase() === "appraiser");
     const maxDispatchDuration = rank.rank >= 3 ? 4 : rank.rank === 2 ? 3 : 2;
     const durationOptions = Array.from({ length: maxDispatchDuration }, (_, index) => {
       const duration = index + 1;
@@ -497,18 +666,29 @@ export function mountApp(root: HTMLElement): void {
           <option value="fishing">Fishing</option>
           <option value="training">Training</option>
           <option value="trade">Trade</option>
+          <option value="performance">Performance</option>
+          <option value="gambling">Gambling Den</option>
+          <option value="diplomacy" ${rank.rank < 2 || !hasIdleDiplomat ? "disabled" : ""}>Diplomacy · Rank 2, Diplomat required</option>
+          <option value="recon">Recon</option>
+          <option value="research">Research</option>
+          <option value="appraisal" ${!hasIdleAppraiser ? "disabled" : ""}>Appraisal · Appraiser required</option>
         </select>
         <select data-dispatch-duration aria-label="Dispatch duration">${durationOptions}</select>
+        <fieldset data-research-targets hidden aria-label="Research targets">
+          ${CODEX_TAGS.map((tag) => `<label><input type="checkbox" data-research-tag value="${tag}">${tag}</label>`).join("")}
+        </fieldset>
         <button type="button" data-guild-action="dispatch" disabled>Send</button>
         <span data-dispatch-selection-status role="status">${guildState.dispatches.length >= rank.dispatchSlots ? "All dispatch slots are in use." : "Select 1–3 units to enable dispatch."}</span>
       </div>`;
     guildContent.innerHTML = `
-      <p class="eyebrow">CAMP · WHISPERING FOREST</p>
+      <p class="eyebrow">CAMP · ${GUILD_REGIONS[activeMap.region ?? "whispering-forest"].name.toUpperCase()}</p>
       <h2 id="guild-title">Guild Hall</h2>
       <div class="guild-summary">
         <span><b>${guildState.gold}</b> gold</span>
         <span><b>${guildState.reputation}</b> reputation</span>
         <span>Rank <b>${rank.rank}</b> · Squad ${guildState.squadIds.length}/${rank.squadSize}</span>
+        <span>${escapeHtml(GUILD_REGIONS[currentGuildRegion].name)} Favors: <b>${guildState.settlementFavors[currentGuildRegion]}</b> · Standing ${settlementStanding}${settlementDiscount ? ` · ${settlementDiscount}% shop discount` : ""}</span>
+        <span>Morale <b>${guildState.morale}</b> · ${guildState.morale >= 75 ? "Inspired" : guildState.morale <= 24 ? "Weary" : "Steady"}</span>
       </div>
       <div class="guild-columns">
         <section class="guild-section">
@@ -517,20 +697,70 @@ export function mountApp(root: HTMLElement): void {
         </section>
         <section class="guild-section guild-side">
           <p class="eyebrow">SHOP</p>
-          <div class="guild-shop-row"><span>Potion · 45 gold</span><button type="button" data-guild-action="buy-potion" ${guildState.gold < 45 ? "disabled" : ""}>Buy</button></div>
-          <div class="guild-shop-row"><span>Phoenix Down · 450 gold</span><button type="button" data-guild-action="buy-phoenix" ${guildState.gold < 450 ? "disabled" : ""}>Buy</button></div>
-          <p class="eyebrow guild-spacer">EQUIPMENT</p>
-          ${EQUIPMENT.map((item) => `
+          <div class="guild-shop-row"><span>Potion · ${getGuildShopPrice(guildState, currentGuildRegion, 45)} gold${settlementDiscount ? ` · ${settlementDiscount}% settlement discount` : ""}</span><button type="button" data-guild-action="buy-potion" ${guildState.gold < getGuildShopPrice(guildState, currentGuildRegion, 45) ? "disabled" : ""}>Buy</button></div>
+          ${LIMITED_CONSUMABLE_SHOP_STOCK.map(({ id, name, price }) => {
+            const stock = guildState.limitedConsumableStock[id] ?? 0;
+            const canUseBonusStock = stock === 0 && hasBonusStock && rareConsumablesAvailable;
+            const priceAfterDiscount = getGuildShopPrice(guildState, currentGuildRegion, price);
+            return `
+              <div class="guild-shop-row">
+                <span>${escapeHtml(name)} · ${priceAfterDiscount} gold · ${rareConsumablesAvailable ? `${stock} left${canUseBonusStock ? " + 1 settlement slot" : ""}` : "available from Sunken Dungeon onward"}</span>
+                <button type="button" data-guild-action="buy-consumable" data-item-id="${id}" ${!rareConsumablesAvailable || (stock < 1 && !canUseBonusStock) || guildState.gold < priceAfterDiscount ? "disabled" : ""}>${!rareConsumablesAvailable ? "Unavailable" : stock < 1 ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button>
+              </div>`;
+          }).join("")}
+          <p class="eyebrow guild-spacer">MATERIAL STOCK</p>
+          ${MATERIAL_SHOP_STOCK.map((item) => {
+            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+            return `
             <div class="guild-shop-row">
-              <span>${escapeHtml(item.name)} · ${item.price} gold</span>
-              <button type="button" data-guild-action="buy-equipment" data-equipment-id="${item.id}" ${guildState.ownedEquipment.includes(item.id) || guildState.gold < item.price ? "disabled" : ""}>${guildState.ownedEquipment.includes(item.id) ? "Owned" : "Buy"}</button>
-            </div>`).join("")}
+              <span>${escapeHtml(item.name)} · ${price} gold</span>
+              <button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${guildState.gold < price ? "disabled" : ""}>Buy</button>
+            </div>`;
+          }).join("")}
+          <p class="eyebrow guild-spacer">LIMITED MATERIAL STOCK</p>
+          ${LIMITED_MATERIAL_SHOP_STOCK.map((item) => {
+            const remaining = guildState.limitedShopStock[item.id];
+            const soldOut = remaining === 0;
+            const canUseBonusStock = soldOut && hasBonusStock;
+            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+            return `
+            <div class="guild-shop-row">
+              <span>${escapeHtml(item.name)} · ${price} gold · ${remaining} left${canUseBonusStock ? " + 1 settlement slot" : ""}</span>
+              <button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${soldOut && !canUseBonusStock || guildState.gold < price ? "disabled" : ""}>${soldOut ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button>
+            </div>`;
+          }).join("")}
+          <p class="eyebrow guild-spacer">EQUIPMENT</p>
+          ${EQUIPMENT.map((item) => {
+            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+            return `
+            <div class="guild-shop-row">
+              <span>${escapeHtml(item.name)}${item.rarity ? ` · ${item.rarity}` : ""} · ${item.shopAvailable === false ? "Craft only" : `${price} gold`}${item.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[item.passiveId])}</small>` : ""}</span>
+              <button type="button" data-guild-action="buy-equipment" data-equipment-id="${item.id}" ${item.shopAvailable === false || guildState.ownedEquipment.includes(item.id) || guildState.gold < price ? "disabled" : ""}>${guildState.ownedEquipment.includes(item.id) ? "Owned" : item.shopAvailable === false ? "Craft only" : "Buy"}</button>
+            </div>`;
+          }).join("")}
+          <p class="eyebrow guild-spacer">SETTLEMENT DEAL</p>
+          ${settlementDeal
+            ? `<div class="guild-shop-row"><span>${escapeHtml(settlementDeal.name)} · ${settlementDeal.price} gold · one per visit</span><button type="button" data-guild-action="buy-settlement-deal" ${guildState.gold < settlementDeal.price ? "disabled" : ""}>Buy deal</button></div>`
+            : settlementStanding < 2
+              ? "<p>Reach Standing 2 (3 Favors) to unlock a discounted rare item and +1 limited-stock slot per visit.</p>"
+              : "<p>Settlement deal already claimed this visit.</p>"}
           <p class="eyebrow guild-spacer">CRAFTING</p>
           <div class="guild-shop-row"><span>Potion · 1 Herb + 1 Water</span><button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button></div>
+          ${consumableCraftRows}
+          ${equipmentCraftRows}
           <p class="eyebrow guild-spacer">MATERIALS &amp; INVENTORY</p>
           <ul class="guild-materials">${materials || "<li>Inventory empty</li>"}</ul>
-          <p>Potion: <b>${guildState.inventory.potion ?? 0}</b> · Phoenix Down: <b>${guildState.inventory.phoenix_down ?? 0}</b></p>
+          <p>${consumableInventory}</p>
+          <p>Curios: <b>${guildState.inventory.curio ?? 0}</b> · Rare Blueprints: <b>${guildState.inventory.rare_blueprint ?? 0}</b> · Epic Blueprints: <b>${guildState.inventory.epic_blueprint ?? 0}</b></p>
+          ${(guildState.inventory.curio ?? 0) > 0
+            ? `<div class="guild-shop-row"><span>Curio · sell for 100 gold or open at camp</span><button type="button" data-guild-action="sell-curio">Sell 1</button><button type="button" data-guild-action="open-curio">Open 1</button></div>`
+            : ""}
+          ${guildState.codexTags.length ? `<p>Codex: ${guildState.codexTags.map(escapeHtml).join(", ")}</p>` : ""}
           <p class="eyebrow guild-spacer">DISPATCH BOARD</p>
+          <p class="eyebrow guild-spacer">DISPATCH QUESTS · ${escapeHtml(GUILD_REGIONS[guildState.questBoardRegion].name.toUpperCase())}</p>
+          <p>Accept a posted contract using idle units selected below. Quest rewards are paid when its linked dispatch returns.</p>
+          <div class="guild-quest-board">${questBoardRows || "<p>No available contracts.</p>"}</div>
+          <span data-quest-status role="status"></span>
           <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
           <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
           ${guildState.dispatchLog.length
@@ -551,7 +781,7 @@ export function mountApp(root: HTMLElement): void {
     chapterTitle.textContent = activeMap.title;
     regionLabel.textContent = activeMap.id === "m3-mechanics-lab"
       ? "M3 TEST SCENARIO"
-      : "ACT I · WHISPERING FOREST";
+      : `ACT I · ${GUILD_REGIONS[activeMap.region ?? "whispering-forest"].name.toUpperCase()}`;
     objectiveTitle.textContent = activeMap.objective;
     mapSizeLabel.textContent = `${activeMap.width} × ${activeMap.height}`;
     const notes: string[] = [];
@@ -572,6 +802,9 @@ export function mountApp(root: HTMLElement): void {
     }
     if (activeMap.waves?.length) {
       notes.push(`Reinforcements on turns ${activeMap.waves.map((wave) => wave.turn).join(", ")}`);
+    }
+    if (state.reconRegion) {
+      notes.push(`Recon active · fog lifted and enemy composition revealed`);
     }
     if (activeMap.id === "m3-mechanics-lab") {
       notes.push("Rank S test skills are temporary and not campaign unlocks");
@@ -715,6 +948,7 @@ export function mountApp(root: HTMLElement): void {
     selectedTargetId = null;
     selectedSkillId = null;
     selectedItemId = null;
+    selectedRemedyStatuses = [];
   }
 
   function queueSave(snapshot: SliceBattleState): void {
@@ -791,6 +1025,7 @@ export function mountApp(root: HTMLElement): void {
     selectedTargetId = null;
     selectedSkillId = null;
     selectedItemId = null;
+    selectedRemedyStatuses = [];
     if (state.phase === "player" && !player.turnStarted && player.hp > 0 && !player.defeated) {
       try {
         const report = activatePlayerUnit(state, activeMap, unitId);
@@ -1111,11 +1346,23 @@ export function mountApp(root: HTMLElement): void {
       const actionLabel = mode === "item"
         ? getBattleInventory(state).find((item) => item.id === selectedItemId)?.name
         : skillName;
+      const remedyOptions = mode === "item" && selectedItemId === "remedy"
+        ? getPlayerItemCleansableStatuses(state, "remedy", target.id)
+        : [];
+      const remedyControls = remedyOptions.length
+        ? `<fieldset class="remedy-statuses"><legend>Choose up to 3 statuses to remove</legend>${remedyOptions.map((status) => `
+            <label><input type="checkbox" data-remedy-status="${status}" ${selectedRemedyStatuses.includes(status) ? "checked" : ""}>${escapeHtml(status[0]?.toUpperCase() ?? "")}${escapeHtml(status.slice(1))}</label>
+          `).join("")}</fieldset>`
+        : "";
+      const invalidRemedySelection = mode === "item" &&
+        selectedItemId === "remedy" &&
+        selectedRemedyStatuses.length === 0;
       return `
         <p class="eyebrow">${mode === "item" ? "ITEM TARGET" : "SKILL TARGET"}</p>
         <h3>${escapeHtml(actionLabel ?? "Action")} <span>→ ${escapeHtml(target.name)}</span></h3>
         <p class="forecast-note">${target.hp <= 0 ? `Death countdown: ${(target as SlicePlayer).fallCountdown ?? 0} turn(s).` : `Current HP: ${target.hp}/${target.maxHp}.`}</p>
-        <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(actionLabel ?? "action")}</button>
+        ${remedyControls}
+        <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) || invalidRemedySelection ? "disabled" : ""}>Confirm ${escapeHtml(actionLabel ?? "action")}</button>
       `;
     } catch (error: unknown) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -1139,10 +1386,22 @@ export function mountApp(root: HTMLElement): void {
         const guildRewards: GuildBattleRewards = {
           victory: true,
           gold: rewards.gold,
+          defeatedMiniBossIds: state.enemies
+            .filter((enemy) => enemy.defeated && enemy.rank === "mini-boss")
+            .map((enemy) => `${activeMap.id}:${enemy.id}`),
+          defeatedBossIds: state.enemies
+            .filter((enemy) => enemy.defeated && enemy.rank === "boss")
+            .map((enemy) => `${activeMap.id}:${enemy.id}`),
           drops: rewards.drops,
           inventory: state.usesGuildInventory ? state.inventory : undefined,
           playerProgress: getGuildProgress(rewards.experiencePerUnit),
           woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
+          region: activeMap.region ?? "whispering-forest",
+          reconUsedRegion: state.reconRegion,
+          clearedCampaignNodeId: activeMap.id,
+          eligibleCurioDrop: state.enemies.some((enemy) =>
+            enemy.defeated && (enemy.rank === "elite" || enemy.rank === "mini-boss"),
+          ),
         };
         const nextGuild = completeGuildBattle(guildState, state.battleId, guildRewards);
         if (nextGuild !== guildState) {
@@ -1195,6 +1454,7 @@ export function mountApp(root: HTMLElement): void {
     selectedTargetId = null;
     selectedSkillId = skillId ?? null;
     selectedItemId = itemId ?? null;
+    selectedRemedyStatuses = [];
     const options = nextMode === "attack"
       ? getPlayerAttackTargets(state, unit.id)
       : nextMode === "skill" && skillId
@@ -1317,6 +1577,7 @@ export function mountApp(root: HTMLElement): void {
           .find((candidate) => candidate.id === playerAtPosition.id);
         if (option) {
           selectedTargetId = playerAtPosition.id;
+          selectedRemedyStatuses = [];
           message = `${playerAtPosition.name} selected. Confirm item use.`;
           render();
           return;
@@ -1343,7 +1604,18 @@ export function mountApp(root: HTMLElement): void {
       } else if (mode === "skill" && selectedSkillId) {
         void commit(usePlayerSkill(state, activeMap, unit.id, selectedSkillId, target.id));
       } else if (mode === "item" && selectedItemId) {
-        void commit(usePlayerItem(state, activeMap, unit.id, selectedItemId, target.id));
+        const statusesToCleanse = selectedItemId === "remedy"
+          ? selectedRemedyStatuses
+          : undefined;
+        void commit(usePlayerItem(
+          state,
+          activeMap,
+          unit.id,
+          selectedItemId,
+          target.id,
+          undefined,
+          statusesToCleanse,
+        ));
       }
     } catch (error: unknown) {
       reportError(error);
@@ -1473,6 +1745,8 @@ export function mountApp(root: HTMLElement): void {
           state.battleId,
           {
             victory: false,
+            defeat: state.phase === "defeat",
+            reconUsedRegion: state.reconRegion,
             inventory: state.usesGuildInventory ? state.inventory : undefined,
             woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
           },
@@ -1567,6 +1841,34 @@ export function mountApp(root: HTMLElement): void {
         `Unable to load ${map.title}: ${error instanceof Error ? error.message : String(error)}`;
     }
   }
+
+  forecastPanel.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.dataset.remedyStatus || !selectedTargetId) {
+      return;
+    }
+    const availableStatuses = getPlayerItemCleansableStatuses(
+      state,
+      "remedy",
+      selectedTargetId,
+    );
+    const selectedStatuses = Array.from(
+      forecastPanel.querySelectorAll<HTMLInputElement>("[data-remedy-status]:checked"),
+    ).flatMap((checkbox) => {
+      const status = availableStatuses.find((candidate) =>
+        candidate === checkbox.dataset.remedyStatus,
+      );
+      return status ? [status] : [];
+    });
+    if (selectedStatuses.length > 3) {
+      input.checked = false;
+      message = "Remedy can remove at most three statuses.";
+      render();
+      return;
+    }
+    selectedRemedyStatuses = selectedStatuses;
+    render();
+  });
 
   root.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) {
@@ -1754,22 +2056,94 @@ export function mountApp(root: HTMLElement): void {
     if (action === "squad") {
       const unitId = button.dataset.unitId;
       if (unitId) guildState = setSquadMember(guildState, unitId);
+    } else if (action === "recover-wounded") {
+      const unitId = button.dataset.unitId;
+      if (unitId) guildState = recoverWoundedGuildUnit(guildState, unitId);
     } else if (action === "equip") {
       const unitId = button.dataset.unitId;
       const equipmentId = button.dataset.equipmentId;
       if (unitId && equipmentId) guildState = equipGuildItem(guildState, unitId, equipmentId);
     } else if (action === "buy-potion") {
-      guildState = buyGuildItem(guildState, "potion");
-    } else if (action === "buy-phoenix") {
-      guildState = buyGuildItem(guildState, "phoenix_down");
+      guildState = buyGuildItem(
+        guildState,
+        "potion",
+        activeMap.region ?? "whispering-forest",
+      );
+    } else if (action === "buy-consumable") {
+      const itemId = button.dataset.itemId;
+      if (
+        itemId === "phoenix_down" ||
+        itemId === "hi_potion" ||
+        itemId === "hi_ether" ||
+        itemId === "remedy" ||
+        itemId === "calming_incense"
+      ) {
+        guildState = buyGuildItem(guildState, itemId, activeMap.region ?? "whispering-forest");
+      }
+    } else if (action === "buy-material") {
+      const materialId = button.dataset.materialId;
+      if (materialId) {
+        guildState = buyGuildMaterial(
+          guildState,
+          materialId,
+          activeMap.region ?? "whispering-forest",
+        );
+      }
     } else if (action === "buy-equipment") {
       const equipmentId = button.dataset.equipmentId;
-      if (equipmentId) guildState = buyGuildEquipment(guildState, equipmentId);
+      if (equipmentId) {
+        guildState = buyGuildEquipment(
+          guildState,
+          equipmentId,
+          activeMap.region ?? "whispering-forest",
+        );
+      }
+    } else if (action === "buy-settlement-deal") {
+      guildState = buyGuildSettlementDeal(
+        guildState,
+        activeMap.region ?? "whispering-forest",
+      );
     } else if (action === "craft-potion") {
       guildState = craftGuildPotion(guildState);
+    } else if (action === "craft-consumable") {
+      const itemId = button.dataset.itemId;
+      if (
+        itemId === "hi_potion" ||
+        itemId === "hi_ether" ||
+        itemId === "remedy" ||
+        itemId === "calming_incense"
+      ) {
+        guildState = craftGuildConsumable(guildState, itemId);
+      }
+    } else if (action === "craft-equipment") {
+      const equipmentId = button.dataset.equipmentId;
+      if (equipmentId) guildState = craftGuildEquipment(guildState, equipmentId);
     } else if (action === "sell-material") {
       const materialId = button.dataset.materialId;
       if (materialId) guildState = sellGuildMaterial(guildState, materialId);
+    } else if (action === "sell-curio") {
+      guildState = sellGuildCurios(guildState);
+    } else if (action === "open-curio") {
+      guildState = openGuildCurios(guildState, 1, activeMap.region ?? "whispering-forest");
+    } else if (action === "accept-quest") {
+      const offerId = button.dataset.questOfferId;
+      const status = guildContent.querySelector<HTMLElement>("[data-quest-status]");
+      const unitIds = Array.from(
+        guildContent.querySelectorAll<HTMLInputElement>("[data-dispatch-unit]:checked"),
+        (input) => input.value,
+      );
+      if (!offerId || unitIds.length === 0) {
+        if (status) status.textContent = "Select idle units in the dispatch crew list before accepting a quest.";
+        return;
+      }
+      const previousGuildState = guildState;
+      guildState = acceptGuildQuest(guildState, offerId, unitIds);
+      if (guildState === previousGuildState) {
+        if (status) {
+          status.textContent = "This crew cannot accept the quest. Check its level, subclass, availability, and dispatch-slot requirements.";
+        }
+        return;
+      }
     } else if (action === "dispatch") {
       const controls = button.closest<HTMLElement>(".guild-dispatch-unit");
       const unitIds = Array.from(
@@ -1780,6 +2154,11 @@ export function mountApp(root: HTMLElement): void {
       const selectedDuration = Number(
         controls?.querySelector<HTMLSelectElement>("[data-dispatch-duration]")?.value,
       );
+      const status = controls?.querySelector<HTMLElement>("[data-dispatch-selection-status]");
+      const targetTags = Array.from(
+        controls?.querySelectorAll<HTMLInputElement>("[data-research-tag]:checked") ?? [],
+        (input) => input.value,
+      );
       if (
         unitIds.length >= 1 &&
         unitIds.length <= 3 &&
@@ -1789,11 +2168,46 @@ export function mountApp(root: HTMLElement): void {
           dispatchType === "foraging" ||
           dispatchType === "fishing" ||
           dispatchType === "training" ||
-          dispatchType === "trade"
+          dispatchType === "trade" ||
+          dispatchType === "diplomacy" ||
+          dispatchType === "performance" ||
+          dispatchType === "gambling" ||
+          dispatchType === "recon" ||
+          dispatchType === "research" ||
+          dispatchType === "appraisal"
         )
       ) {
-        const duration = dispatchType === "training" ? 1 : dispatchType === "trade" ? 2 : selectedDuration;
-        guildState = startGuildDispatch(guildState, unitIds, dispatchType, duration);
+        const selectedSubclasses = unitIds.map((id) =>
+          guildState.roster.find((unit) => unit.id === id)?.subclass.toLowerCase(),
+        );
+        if (
+          dispatchType === "research" &&
+          targetTags.length !== (selectedDuration === 3 ? 2 : 1) +
+            Number(selectedSubclasses.includes("scholar"))
+        ) {
+          if (status) {
+            status.textContent = `Select ${(selectedDuration === 3 ? 2 : 1) + Number(selectedSubclasses.includes("scholar"))} Codex tag${targetTags.length === 1 ? "" : "s"} for this Research crew.`;
+          }
+          return;
+        }
+        const previousGuildState = guildState;
+        const duration = dispatchType === "training" ? 1
+          : dispatchType === "trade" ? 2
+            : dispatchType === "diplomacy" ? 3
+              : dispatchType === "appraisal" ? 2
+                : selectedDuration;
+        guildState = startGuildDispatch(
+          guildState,
+          unitIds,
+          dispatchType,
+          duration,
+          activeMap.region ?? "whispering-forest",
+          targetTags,
+        );
+        if (guildState === previousGuildState) {
+          if (status) status.textContent = "The selected crew does not meet this dispatch's requirements.";
+          return;
+        }
       }
     }
     persistGuild();
@@ -1826,12 +2240,32 @@ export function mountApp(root: HTMLElement): void {
       .closest<HTMLElement>(".guild-dispatch-unit")
       ?.querySelector<HTMLSelectElement>("[data-dispatch-duration]");
     if (!durationSelect) return;
-    if (target.value === "training" || target.value === "trade") {
-      durationSelect.value = target.value === "training" ? "1" : "2";
-      durationSelect.disabled = true;
-    } else {
-      durationSelect.disabled = false;
+    const controls = target.closest<HTMLElement>(".guild-dispatch-unit");
+    const researchTargets = controls?.querySelector<HTMLElement>("[data-research-targets]");
+    if (researchTargets) researchTargets.hidden = target.value !== "research";
+    controls?.querySelectorAll<HTMLInputElement>("[data-research-tag]").forEach((input) => {
+      input.checked = false;
+    });
+    const fixedDuration: Record<string, string> = {
+      training: "1",
+      trade: "2",
+      diplomacy: "3",
+      appraisal: "2",
+    };
+    durationSelect.disabled = Object.hasOwn(fixedDuration, target.value);
+    if (fixedDuration[target.value]) durationSelect.value = fixedDuration[target.value];
+    for (const option of Array.from(durationSelect.options)) {
+      const duration = Number(option.value);
+      const valid = target.value === "research"
+        ? duration === 2 || (duration === 3 && getGuildRank(guildState.reputation).rank >= 2)
+        : target.value === "gambling"
+          ? duration === 2 || (duration === 3 && getGuildRank(guildState.reputation).rank >= 2)
+          : target.value === "performance" || target.value === "recon"
+            ? duration <= 2
+            : true;
+      option.disabled = !valid;
     }
+    if (target.value === "research") durationSelect.value = "2";
   });
 
   requireElement<HTMLButtonElement>('[data-camera="out"]').addEventListener("click", () => view.zoom(-1));

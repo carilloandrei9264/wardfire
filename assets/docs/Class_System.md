@@ -47,9 +47,9 @@ Promotion changes the class name, upgrades or transforms the signature skill, an
 
 | Base Class | Design Identity / Flavor | Equipment (Weapon / Armor) | Signature Passive | Attribute Lean |
 |------------|--------------------------|----------------------------|-------------------|----------------|
-| **Warrior** | Balanced heavy combatant who anchors the front line. | Greatsword / Heavy Armor, Heavy Shield | **Ironclad** – Reduces physical damage taken when adjacent to 2 or more enemies. | High HP, solid Defense, reliable physical power |
-| **Axeman** | Brutal cleaver who trades safety for overwhelming force. | Axe / Medium-Heavy Armor | **Momentum** – Restores Stamina when defeating a unit or hitting 2+ units with one attack. | High STR, high HP; lower Defense |
-| **Swordsman** | Precision blade specialist focused on technique and critical strikes. | Sword / Medium Armor, Medium Shield | **Blade Tempo** – Landing a hit grants bonus Critical Rate on the following turn. | High DEX / Crit, good Speed |
+| **Warrior** | Balanced heavy combatant who anchors the front line. | Greatsword / Heavy Armor, all shield types | **Ironclad** – Reduces physical damage taken when adjacent to 2 or more enemies. | High HP, solid Defense, reliable physical power |
+| **Axeman** | Brutal cleaver who trades safety for overwhelming force. | Axe / Medium-Heavy Armor, bucklers and small shields | **Momentum** – Restores Stamina when defeating a unit or hitting 2+ units with one attack. | High STR, high HP; lower Defense |
+| **Swordsman** | Precision blade specialist focused on technique and critical strikes. | Sword / Medium Armor, bucklers and small shields | **Blade Tempo** – Landing a hit grants bonus Critical Rate on the following turn. | High DEX / Crit, good Speed |
 | **Lancer** | Reach and armor-piercing specialist who controls space. | Polearm / Medium Armor | **Polearm Reach** – Bonus damage against targets 2+ tiles away. | High STR, good Movement; solid Defense |
 | **Monk** | Unarmed martial artist who channels ki for self-buffs and rapid strikes. | Knuckles / Light Armor | **Flowing Ki** – Recovers extra Stamina when performing basic attacks or Guard. | High Speed, high DEX; moderate HP |
 | **Thief** | High-mobility infiltrator who strikes from the shadows. | Dagger / Light Armor | **Shadowstep** – Bonus Evasion and flanking damage when attacking from side or rear. | High Speed, high Crit / Evasion; low Defense |
@@ -62,8 +62,8 @@ Promotion changes the class name, upgrades or transforms the signature skill, an
 | **Lightning Mage** | Fast, chaining striker who commands the power of storms. | Staff / Robe | **Conductive** – Lightning spells have increased Shock chance and deal bonus damage to Wet targets. | High INT, high Speed |
 | **Verdant Mage** | Nature mage who commands growth, life, and the wild. | Staff / Robe | **Overgrowth** – Regen from Verdant spells is stronger; Poison lasts 1 turn longer. | High INT / Magic |
 | **Ice Mage** | Control specialist who freezes, hardens, and dominates the battlefield with cold. | Staff / Robe | **Frostbite** – Ice spells inflict Chill more reliably; Chilled targets take slightly more physical damage. | High INT / Magic |
-| **Priest** | Sole source of true Holy magic — healing, barriers, and radiant offense. | Staff or Book / Robe, Light Shield (Book only) | **Grace of Light** – Healing and barrier skills gain bonus potency. | High FTH / Magic, solid support |
-| **Shaman** | Sole source of true Dark magic — curses, life drain, and dread. | Staff or Book / Robe | **Dread Aura** – Adjacent enemies suffer reduced Accuracy and Resistance at the start of their turn. | High FTH / Magic, solid offensive support |
+| **Priest** | Sole source of true Holy magic — healing, barriers, and radiant offense. | Book / Robe | **Grace of Light** – Healing and barrier skills gain bonus potency. | High FTH / Magic, solid support |
+| **Shaman** | Sole source of true Dark magic — curses, life drain, and dread. | Book / Robe | **Dread Aura** – Adjacent enemies suffer reduced Accuracy and Resistance at the start of their turn. | High FTH / Magic, solid offensive support |
 
 ---
 
@@ -154,6 +154,6 @@ Promotion changes the class name, upgrades or transforms the signature skill, an
 - Subclass signature passives are defined here as the current baseline (previously OPEN).
 - Archmage has the innate ability to permanently use two elements. The second element is chosen once at promotion and cannot be changed.
 - Holy and Dark magic both scale primarily with **FTH**.
-- Shields: Warrior line (Heavy Shield, may wield a Greatsword with a shield at reduced Weapon Power), Swordsman line (Medium Shield), Priest line (Light Shield, Book only). Full equipment locks live in `Equipment_and_Consumables.md`.
+- Shields: only Warrior, Axeman, and Swordsman lines can equip shields. Warriors can use all shield types; Axemen and Swordsmen are limited to bucklers and small shields. Priest and Shaman are Book-only weapon lines and cannot equip shields or staves. Full equipment locks live in `Equipment_and_Consumables.md`.
 - Attribute leans become numbers (High / Mid / Low growth per attribute, HP and DEF modifiers, Movement) in `Stat_System.md`.
 - Only passives are listed in this document. All skills, resource costs, cooldowns, and detailed effects live in the Skill System document.

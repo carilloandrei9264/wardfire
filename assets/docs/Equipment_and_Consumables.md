@@ -71,19 +71,20 @@ Bonuses from gear, passives, and mastery together cannot exceed:
 
 | Base Class | Weapon | Armor weight (helmet and body) | Shield |
 |---|---|---|---|
-| Warrior | Greatsword | Heavy | Heavy Shield (Heavy Grip, below) |
-| Axeman | Axe | Medium or Heavy | — |
-| Swordsman | Sword | Medium | Medium Shield |
+| Warrior | Greatsword | Heavy | All shield types |
+| Axeman | Axe | Medium or Heavy | Bucklers and small shields only |
+| Swordsman | Sword | Medium | Bucklers and small shields only |
 | Lancer | Polearm | Medium | — |
 | Monk | Knuckles | Light | — |
 | Thief | Dagger | Light | — |
 | Archer | Bow | Light or Medium | — |
 | Bard | Instrument | Light | — |
 | Elemental Mages (all 7) | Staff | Robe | — |
-| Priest | Staff or Book | Robe | Light Shield (**Book only**; Staff is two-handed) |
-| Shaman | Staff or Book | Robe | — |
+| Priest | Book only | Robe | — |
+| Shaman | Book only | Robe | — |
 
 - **Two-handed rule:** two-handed weapons (Greatsword, Axe, Polearm, Bow, Staff) and Knuckles cannot be used with a shield.
+- **Shield class lock:** only Warriors, Axemen, and Swordsmen can equip shields. Warriors can use all shield types; Axemen and Swordsmen are limited to bucklers and small shields. The two-handed rule still applies to the weapon/shield combination.
 - **Heavy Grip (Warrior line only):** a Warrior may wield a Greatsword with a shield. While a shield is equipped, the Greatsword's WP is multiplied by **0.85**. This is the tank-versus-damage choice for Knight and Paladin builds.
 - **Staff lock by element:** elemental staves belong to their element line. An **Archmage** may use staves of either of their two elements. A **Theurge or Warlock** may use staves of their bound element or the Apprentice Staff.
 - **Promoted classes** follow their base class (a Rune Knight uses Warrior gear, a Valkyrie uses Lancer gear).
@@ -156,7 +157,7 @@ All numbers in item passives follow this key, so effects stay comparable:
 | **Thief’s Dagger** | Dagger | Lightweight blade made for quick, quiet strikes. | Thief line | 10 | — |
 | **Hunting Bow** | Bow | Sturdy short bow used by scouts and hunters. | Archer line | 12 | — |
 | **Travel Lute** | Instrument | Modest instrument that still carries a clear tone. | Bard line | 11 | — |
-| **Apprentice Staff** | Staff | Basic focusing rod for elemental students. | Elemental Mage lines, Priest, Shaman | 12 | — |
+| **Apprentice Staff** | Staff | Basic focusing rod for elemental students. | Elemental Mage lines | 12 | — |
 | **Prayer Book** | Book | Simple holy text used by novice priests. | Priest line | 11 | — |
 | **Grimoire of Shadows** | Book | Dark-bound tome used by fledgling shamans. | Shaman line | 11 | — |
 
@@ -242,7 +243,7 @@ Helmets are about 40% of body armor values. **Robes** trade DEF for Magic Resist
 | Shield | Medium | DEF 4 / MR 1 | DEF 6 / MR 2 | DEF 10 / MR 3 | DEF 14 / MR 5 |
 | Shield | Light | DEF 2 / MR 4 | DEF 3 / MR 7 | DEF 5 / MR 10 | DEF 7 / MR 14 |
 
-A full Heavy set with Heavy Shield: DEF Common 20, Rare 32, Epic 48, Unique 64. A full Robe set (helmet and body): MR Common 11, Rare 18, Epic 27, Unique 36. A Priest adds a Light Shield for +4 / +7 / +10 / +14 MR.
+A full Heavy set with Heavy Shield: DEF Common 20, Rare 32, Epic 48, Unique 64. A full Robe set (helmet and body): MR Common 11, Rare 18, Epic 27, Unique 36. Shields are available only to the Warrior, Axeman, and Swordsman lines; Priest and Shaman use books and cannot equip shields.
 
 ### 5.2 Helmets
 
@@ -314,31 +315,31 @@ A full Heavy set with Heavy Shield: DEF Common 20, Rare 32, Epic 48, Unique 64. 
 
 ### 5.4 Shields
 
-Shields are class locked (§3). Every shield also raises the benefit of **Guard**, which gives DEF +30% until your next turn.
+Shields are class locked (§3). Warriors may use every shield type; Axemen and Swordsmen may use only bucklers and small shields. No other class may equip a shield. Every shield also raises the benefit of **Guard**, which gives DEF +30% until your next turn.
 
 #### Common
 
 | Name | Weight | Flavor | Who Can Wear | Stats | Passive |
 |---|---|---|---|---|---|
 | **Iron Tower Shield** | Heavy | Broad iron shield for holding a chokepoint. | Warrior line | DEF 6 / MR 0 | — |
-| **Round Buckler** | Medium | Small, quick shield for duelists. | Swordsman line | DEF 4 / MR 1 | — |
-| **Prayer Buckler** | Light | Light shield engraved with simple blessings. | Priest line (with Book) | DEF 2 / MR 4 | — |
+| **Round Buckler** | Medium | Small, quick shield for duelists. | Warrior, Axeman, or Swordsman lines | DEF 4 / MR 1 | — |
+| **Prayer Buckler** | Light | Light shield engraved with simple blessings. | Warrior, Axeman, or Swordsman lines | DEF 2 / MR 4 | — |
 
 #### Rare
 
 | Name | Weight | Flavor | Who Can Wear | Stats | Passive |
 |---|---|---|---|---|---|
 | **Bulwark Shield** | Heavy | Thick shield built to be braced against. | Warrior line | DEF 10 / MR 1 | **Brace** – When Guarding, DEF +15% extra (Guard itself gives +30%). |
-| **Duelist’s Kite** | Medium | Kite-shaped shield that turns blades aside. | Swordsman line | DEF 6 / MR 2 | **Parry** – +8% Evasion against melee attacks. |
-| **Sanctified Ward** | Light | Shield wrought with a protective hymn. | Priest line (with Book) | DEF 3 / MR 7 | **Warding Light** – +20% status resistance. |
+| **Duelist’s Kite** | Medium | Kite-shaped shield that turns blades aside. | Warrior line | DEF 6 / MR 2 | **Parry** – +8% Evasion against melee attacks. |
+| **Sanctified Ward** | Light | Shield wrought with a protective hymn. | Warrior, Axeman, or Swordsman lines (small shield for Axemen and Swordsmen) | DEF 3 / MR 7 | **Warding Light** – +20% status resistance. |
 
 #### Epic
 
 | Name | Weight | Flavor | Who Can Wear | Stats | Passive |
 |---|---|---|---|---|---|
 | **Dragonscale Shield** | Heavy | Shield covered in overlapping dragon scales. | Warrior line | DEF 14 / MR 2 | **Scale Reprisal** – Melee attackers take 10% of the damage they deal back. |
-| **Mirror Kite** | Medium | Polished shield that bends hostile spells. | Swordsman line | DEF 10 / MR 3 | **Spell Mirror** – The first spell each battle that targets the wearer deals 50% less damage. |
-| **Seraph Shield** | Light | Shield that glows with a faint halo. | Priest line (with Book) | DEF 5 / MR 10 | **Hallowed Guard** – When the wearer Guards, cleanse 1 debuff from self and adjacent allies. |
+| **Mirror Kite** | Medium | Polished shield that bends hostile spells. | Warrior line | DEF 10 / MR 3 | **Spell Mirror** – The first spell each battle that targets the wearer deals 50% less damage. |
+| **Seraph Shield** | Light | Shield that glows with a faint halo. | Warrior line | DEF 5 / MR 10 | **Hallowed Guard** – When the wearer Guards, cleanse 1 debuff from self and adjacent allies. |
 
 #### Unique
 
@@ -470,7 +471,7 @@ Herbalists craft most of these. Each cleanse covers specific statuses, so the He
 ### Equipment
 - Common gear is early game and filler. Rare is a clear upgrade. Epic creates memorable moments. Unique is a story reward that can define a build.
 - A Unique's stats are the top of the table but its reaction is the main draw. Players should rarely have more than one or two before the endgame.
-- Shields give the Warrior line a real tank-versus-damage choice, and give Swordsman and Priest a sturdy off-hand option.
+- Shields give the Warrior line a tank-versus-damage choice; Axemen and Swordsmen can use bucklers and small shields. Priest and Shaman weapon lines are book-only and cannot equip shields.
 
 ### Consumables
 - Common consumables should be abundant so players feel comfortable using them.

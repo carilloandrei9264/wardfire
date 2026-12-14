@@ -16,6 +16,7 @@ import type {
   GridPosition,
   PlayerUnit,
 } from "./map";
+import type { GuildRegion } from "./regions";
 
 export type Facing = "north" | "east" | "south" | "west";
 export type BattlePhase = "player" | "enemy" | "victory" | "defeat";
@@ -27,6 +28,7 @@ export type StatusType =
   | "stun"
   | "shock"
   | "chill"
+  | "fear"
   | "silence"
   | "sleep"
   | "paralysis"
@@ -61,8 +63,13 @@ export function getPlayerItemTargets(
       const targetable = item.target === "fallen"
         ? isFallen(target)
         : isAlive(target);
+      const hasCleansableStatus = !item.cleanseStatuses ||
+        item.cleanseStatuses.some((status) =>
+          target.statuses.some((activeStatus) => activeStatus.type === status),
+        );
       return (
         targetable &&
+        hasCleansableStatus &&
         manhattanDistance(unit.position, target.position) >= item.range.min &&
         manhattanDistance(unit.position, target.position) <= item.range.max
       );
@@ -72,6 +79,19 @@ export function getPlayerItemTargets(
       name: target.name,
       fallen: isFallen(target),
     }));
+}
+
+export function getPlayerItemCleansableStatuses(
+  state: SliceBattleState,
+  itemId: string,
+  targetId: string,
+): StatusType[] {
+  const item = data.items[itemId];
+  const target = getPlayer(state, targetId);
+  return item?.cleanseStatuses?.filter((type): type is StatusType =>
+    Object.hasOwn(data.statuses, type) &&
+    target.statuses.some((status) => status.type === type),
+  ) ?? [];
 }
 
 export function getBattleInventory(
@@ -112,6 +132,11 @@ export function previewPlayerAttack(
     map,
     100,
     "attack",
+    undefined,
+    0,
+    0,
+    true,
+    state.turn,
   );
 }
 
@@ -146,6 +171,9 @@ export function previewPlayerSkill(
     skill.scaling ?? "attack",
     skill.element,
     skill.accuracyBonus,
+    0,
+    false,
+    state.turn,
   );
 }
 
@@ -220,7 +248,10 @@ interface ConsumableDefinition {
   target: string;
   range: NumericRange;
   healPercent?: number;
+  restoreMpPercent?: number;
   revivePercent?: number;
+  cleanseStatuses?: string[];
+  maxStatusesToCleanse?: number;
 }
 
 interface DropDefinition {
@@ -310,6 +341,7 @@ interface BattleUnitState {
   barrier: number;
   pendingCharge: PendingCharge | null;
   spiritPact: ActiveSpiritPact | null;
+  equipmentCritBonusTurn: number | null;
 }
 
 export interface SlicePlayer extends PlayerUnit, PlayerCombatStats, BattleUnitState {
@@ -338,6 +370,7 @@ export interface SliceBattleState {
   battleId: string;
   usesGuildInventory: boolean;
   chapterId: string;
+  reconRegion?: GuildRegion;
   turn: number;
   level: number;
   phase: BattlePhase;
@@ -426,6 +459,7 @@ function initialUnitState(): Pick<
   | "barrier"
   | "pendingCharge"
   | "spiritPact"
+  | "equipmentCritBonusTurn"
 > {
   return {
     statuses: [],
@@ -452,6 +486,7 @@ function initialUnitState(): Pick<
     barrier: 0,
     pendingCharge: null,
     spiritPact: null,
+    equipmentCritBonusTurn: null,
   };
 }
 
@@ -541,14 +576,23 @@ export function createSliceBattleState(
     inventory?: Record<string, number>;
     gold?: number;
     experienceByUnit?: Record<string, number>;
+    morale?: number;
+    reconRegion?: GuildRegion;
   } = {},
 ): SliceBattleState {
+  const moraleBonus = (options.morale ?? 50) >= 75
+    ? 5
+    : (options.morale ?? 50) <= 24
+      ? -5
+      : 0;
   const players: SlicePlayer[] = map.playerUnits.map((unit) => {
     const stats = derivePlayerCombatStats(unit);
     const skills = getUnlockedSkills(unit);
     return {
       ...unit,
       ...stats,
+      moraleDamageBonus: moraleBonus,
+      moraleDefenseBonus: moraleBonus,
       ...initialUnitState(),
       hp: stats.maxHp,
       stm: stats.maxStm,
@@ -569,6 +613,7 @@ export function createSliceBattleState(
     battleId: globalThis.crypto?.randomUUID?.() ?? `battle-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     usesGuildInventory: options.inventory !== undefined,
     chapterId: map.id,
+    ...(options.reconRegion ? { reconRegion: options.reconRegion } : {}),
     turn: 1,
     level: map.level,
     phase: map.ambushStart ? "enemy" : "player",
@@ -652,6 +697,15 @@ function statusCancelsCharge(
 
 function statusOf(unit: BattleUnitState, type: StatusType): BattleStatus | undefined {
   return unit.statuses.find((status) => status.type === type);
+}
+
+function statusBlocksMainAction(
+  unit: BattleUnitState,
+  type: StatusType,
+  random: RandomSource,
+): boolean {
+  const chance = statusOf(unit, type) ? data.statuses[type].actionBlockChance ?? 0 : 0;
+  return chance > 0 && randomValue(random) * 100 < chance;
 }
 
 function modifierTotal(
@@ -772,6 +826,20 @@ export function activatePlayerUnit(
     bleedTriggeredThisTurn: false,
   };
   const messages: string[] = [];
+  const resonanceSources = state.players.filter((ally) =>
+    ally.id !== unit.id &&
+    isAlive(ally) &&
+    hasEquipmentPassive(ally, "resonant-pulse") &&
+    manhattanDistance(ally.position, unit.position) <= 1,
+  );
+  const resonanceRestored = resonanceSources.length * 3;
+  if (resonanceRestored > 0) {
+    updated = {
+      ...updated,
+      stm: Math.min(updated.maxStm, updated.stm + resonanceRestored),
+    };
+    messages.push(`${updated.name} recovers ${resonanceRestored} STM from Resonant Pulse.`);
+  }
   const hardDisable = getHardDisableStatus(updated);
   if (hardDisable) {
     updated = { ...updated, mainActionBlocked: true, turnEnded: true };
@@ -779,11 +847,12 @@ export function activatePlayerUnit(
       `${updated.name} is affected by ${data.statuses[hardDisable.type].name} and loses this turn.`,
     );
   } else {
-    const shock = statusOf(updated, "shock");
-    const chance = shock ? data.statuses.shock.actionBlockChance ?? 0 : 0;
-    if (chance > 0 && randomValue(random) * 100 < chance) {
+    const shocked = statusBlocksMainAction(updated, "shock", random);
+    const feared = statusBlocksMainAction(updated, "fear", random);
+    if (shocked || feared) {
       updated = { ...updated, mainActionBlocked: true };
-      messages.push(`${updated.name} is Shocked and loses their main action, but can still move.`);
+      if (shocked) messages.push(`${updated.name} is Shocked and loses their main action, but can still move.`);
+      if (feared) messages.push(`${updated.name} is Feared and loses their main action, but can still move.`);
     }
   }
   let next = {
@@ -815,6 +884,15 @@ type AttackAngle = "front" | "flank" | "rear";
 
 function isPlayerUnit(unit: BattleCombatant): unit is SlicePlayer {
   return "stm" in unit;
+}
+
+function hasEquipmentPassive(unit: BattleCombatant, passiveId: string): boolean {
+  return isPlayerUnit(unit) && unit.equipmentPassiveIds?.includes(passiveId) === true;
+}
+
+function equipmentStatusResistance(unit: BattleCombatant): number {
+  return Number(hasEquipmentPassive(unit, "terra-firmness")) * 20 +
+    Number(hasEquipmentPassive(unit, "warding-light")) * 20;
 }
 
 function attackAngle(attacker: GridPosition, target: BattleCombatant): AttackAngle {
@@ -861,15 +939,23 @@ function effectiveEvasion(
   unit: BattleCombatant,
   map: ChapterMap,
   friends: readonly BattleCombatant[],
+  attacker?: BattleCombatant,
 ): number {
   const allies = adjacentUnits(unit, friends);
   const supportBonus = allies >= 2 ? 5 : allies === 1 ? 3 : 0;
+  const distance = attacker ? manhattanDistance(unit.position, attacker.position) : 0;
+  const gearBonus = distance > 1 && hasEquipmentPassive(unit, "zephyr")
+    ? 8
+    : distance === 1 && hasEquipmentPassive(unit, "parry")
+      ? 8
+      : 0;
   const terrain = terrainBonuses(map, unit.position);
   return Math.max(
     0,
     unit.evasion +
       terrain.evasionBonus +
       supportBonus +
+      gearBonus +
     modifierTotal(unit, "evasionBonus"),
   );
 }
@@ -917,10 +1003,35 @@ function effectiveAttackPercent(
   attacker: BattleCombatant,
   friends: readonly BattleCombatant[],
   target: BattleCombatant,
+  targetFriends: readonly BattleCombatant[],
   scaling: string,
+  element: string | undefined,
+  basicAttack: boolean,
 ): number {
   const adjacent = adjacentUnits(attacker, friends);
   const formation = adjacent >= 2 ? 3 : 0;
+  const distance = manhattanDistance(attacker.position, target.position);
+  const angle = attackAngle(attacker.position, target);
+  const ironcladBonus =
+    basicAttack &&
+    hasEquipmentPassive(attacker, "ironclad-edge") &&
+    adjacentUnits(attacker, targetFriends) >= 2
+      ? 10
+      : 0;
+  const reachBonus =
+    hasEquipmentPassive(attacker, "reach-advantage") && distance >= 2 ? 10 : 0;
+  const flankBonus =
+    hasEquipmentPassive(attacker, "flank-bonus") &&
+    (angle === "flank" || angle === "rear")
+      ? 10
+      : 0;
+  const conductiveBonus =
+    scaling === "magic" &&
+    element === "lightning" &&
+    hasEquipmentPassive(attacker, "conductive") &&
+    statusOf(target, "wet")
+      ? 10
+      : 0;
   const mark =
     isPlayerUnit(attacker) && target.markedTurns > 0
       ? target.markedDamagePercent
@@ -928,7 +1039,12 @@ function effectiveAttackPercent(
   return (
     (scaling === "attack" ? modifierTotal(attacker, "attackPercent") : 0) +
     modifierTotal(attacker, "damagePercent") +
+    (isPlayerUnit(attacker) ? attacker.moraleDamageBonus ?? 0 : 0) +
     formation +
+    ironcladBonus +
+    reachBonus +
+    flankBonus +
+    conductiveBonus +
     mark
   );
 }
@@ -944,8 +1060,11 @@ function calculateForecast(
   element?: string,
   accuracyBonus = 0,
   critBonus = 0,
+  basicAttack = false,
+  battleTurn = 1,
 ): AttackForecast & { angle: AttackAngle } {
   const angle = attackAngle(attacker.position, target);
+  const distance = manhattanDistance(attacker.position, target.position);
   const angleAccuracy = angle === "flank" ? 5 : 0;
   const angleCrit = angle === "rear" ? 10 : 0;
   const angleDamagePercent =
@@ -955,6 +1074,8 @@ function calculateForecast(
   const defendPercent =
     terrain.defenseBonus +
     (target.guarded ? 30 : 0) +
+    (target.guarded && hasEquipmentPassive(target, "brace") ? 15 : 0) +
+    (isPlayerUnit(target) ? target.moraleDefenseBonus ?? 0 : 0) +
     modifierTotal(target, "defensePercent");
   const magicPercent =
     (target.guarded ? 15 : 0) +
@@ -967,10 +1088,25 @@ function calculateForecast(
     target,
     map,
     targetFriends,
+    attacker,
   );
+  const cursedAuraPenalty = targetFriends.some((unit) =>
+    hasEquipmentPassive(unit, "dread-aura") &&
+    manhattanDistance(unit.position, attacker.position) <= 1,
+  ) ? 5 : 0;
+  const hawkeyeBonus =
+    distance >= 2 && hasEquipmentPassive(attacker, "hawkeye") ? 8 : 0;
+  const tempoBonus =
+    hasEquipmentPassive(attacker, "blade-tempo") &&
+    isPlayerUnit(attacker) &&
+    attacker.equipmentCritBonusTurn === battleTurn
+      ? 5
+      : 0;
   const accuracy =
     attacker.accuracy +
     accuracyBonus +
+    hawkeyeBonus -
+    cursedAuraPenalty +
     angleAccuracy * angleFactor +
     modifierTotal(attacker, "accuracyBonus");
   const hitChance = Math.max(20, Math.min(100, accuracy - targetEvasion));
@@ -980,6 +1116,7 @@ function calculateForecast(
       75,
       attacker.critRate +
         critBonus +
+        tempoBonus +
         angleCrit * angleFactor +
         modifierTotal(attacker, "critBonus"),
     ),
@@ -995,18 +1132,28 @@ function calculateForecast(
     attacker,
     attackerFriends,
     target,
+    targetFriends,
     scaling,
+    element,
+    basicAttack,
   );
+  const bulwarkMitigation =
+    scaling === "attack" &&
+    hasEquipmentPassive(target, "bulwark-armor") &&
+    adjacentUnits(target, attackerFriends) >= 2
+      ? 0.95
+      : 1;
   const rawDamage =
     ((power / 100) *
       offense *
       (1 + damageBonus / 100) *
       angleDamage *
       affinity *
-      100) /
+      100 *
+      bulwarkMitigation) /
     (100 + targetDefense);
   return {
-    distance: manhattanDistance(attacker.position, target.position),
+    distance,
     hitChance,
     critChance,
     damage: Math.max(1, Math.floor(rawDamage)),
@@ -1042,7 +1189,7 @@ function applyStatus<T extends BattleCombatant>(
   const statusDefinition = data.statuses[type];
   const effectiveChance = Math.max(
     5,
-    Math.min(95, chance - target.statusResistance),
+    Math.min(95, chance - target.statusResistance - equipmentStatusResistance(target)),
   );
   if (randomValue(random) * 100 >= effectiveChance) {
     return { target, applied: false };
@@ -1176,6 +1323,7 @@ function applyHitToTarget(
     element?: string;
     accuracyBonus?: number;
     critBonus?: number;
+    basicAttack?: boolean;
     status?: { type: string; chance: number; duration: number };
     debuff?: { stat: string; amount: number; duration: number };
   },
@@ -1197,6 +1345,8 @@ function applyHitToTarget(
     options.element,
     options.accuracyBonus,
     options.critBonus,
+    options.basicAttack,
+    state.turn,
   );
   const hit = randomValue(random) * 100 < forecast.hitChance;
   const critical = hit && randomValue(random) * 100 < forecast.critChance;
@@ -1233,11 +1383,33 @@ function applyHitToTarget(
     next = storeCombatant(next, damagedTarget);
   }
   if (options.status && isAlive(damagedTarget)) {
+    const gearStatusBonus =
+      (options.element === "fire" &&
+        options.status.type === "burn" &&
+        hasEquipmentPassive(attacker, "kindling")
+        ? 10
+        : 0) +
+      (options.element === "water" &&
+        options.status.type === "wet" &&
+        hasEquipmentPassive(attacker, "tidal-flow")
+        ? 10
+        : 0) +
+      (options.element === "ice" &&
+        options.status.type === "chill" &&
+        hasEquipmentPassive(attacker, "frostbite")
+        ? 10
+        : 0);
+    const gearStatusDuration =
+      options.element === "verdant" &&
+      options.status.type === "regen" &&
+      hasEquipmentPassive(attacker, "overgrowth")
+        ? 1
+        : 0;
     const applied = applyStatus(
       damagedTarget,
       options.status.type,
-      options.status.chance,
-      options.status.duration,
+      options.status.chance + gearStatusBonus,
+      options.status.duration + gearStatusDuration,
       random,
     );
     if (applied.applied) {
@@ -1251,6 +1423,36 @@ function applyHitToTarget(
     }
   }
   return { state: next, forecast, hit, critical, damage };
+}
+
+function applyEquipmentHitEffects(
+  state: SliceBattleState,
+  attackerId: string,
+  targetId: string,
+  hit: boolean,
+  targetWasAlive: boolean,
+  basicAttack: boolean,
+): SliceBattleState {
+  if (!hit) return state;
+  const attacker = getPlayer(state, attackerId);
+  const target = getEnemy(state, targetId);
+  const staminaRestored =
+    (basicAttack && hasEquipmentPassive(attacker, "flowing-ki") ? 4 : 0) +
+    (targetWasAlive && !isAlive(target) && hasEquipmentPassive(attacker, "momentum-edge")
+      ? 8
+      : 0);
+  const nextAttacker = {
+    ...attacker,
+    stm: Math.min(attacker.maxStm, attacker.stm + staminaRestored),
+    equipmentCritBonusTurn: hasEquipmentPassive(attacker, "blade-tempo")
+      ? state.turn + 1
+      : attacker.equipmentCritBonusTurn,
+  };
+  let next = storeCombatant(state, nextAttacker);
+  if (staminaRestored > 0) {
+    next = addLog(next, `${attacker.name} restores ${staminaRestored} STM from equipment.`);
+  }
+  return next;
 }
 
 function addStatusDirect<T extends BattleCombatant>(
@@ -1736,11 +1938,11 @@ function startEnemyActivation(
   random: RandomSource,
 ): SliceBattleState {
   const unit = getEnemy(state, unitId);
-  const shock = statusOf(unit, "shock");
-  const losesAction = shock !== undefined &&
-    randomValue(random) * 100 < (data.statuses.shock.actionBlockChance ?? 0);
+  const shocked = statusBlocksMainAction(unit, "shock", random);
+  const feared = statusBlocksMainAction(unit, "fear", random);
+  const losesAction = shocked || feared;
   if (unit.activationCount > 0) {
-    const next = {
+    let next = {
       ...state,
       enemies: state.enemies.map((enemy) =>
         enemy.id === unitId
@@ -1756,11 +1958,11 @@ function startEnemyActivation(
           : enemy,
       ),
     };
-    return losesAction
-      ? addLog(next, `${unit.name} is Shocked and will lose its main action.`)
-      : next;
+    if (shocked) next = addLog(next, `${unit.name} is Shocked and will lose its main action.`);
+    if (feared) next = addLog(next, `${unit.name} is Feared and will lose its main action.`);
+    return next;
   }
-  const next = {
+  let next = {
     ...state,
     enemies: state.enemies.map((enemy) =>
       enemy.id === unitId
@@ -1776,9 +1978,9 @@ function startEnemyActivation(
         : enemy,
     ),
   };
-  return losesAction
-    ? addLog(next, `${unit.name} is Shocked and will lose its main action.`)
-    : next;
+  if (shocked) next = addLog(next, `${unit.name} is Shocked and will lose its main action.`);
+  if (feared) next = addLog(next, `${unit.name} is Feared and will lose its main action.`);
+  return next;
 }
 
 function resetPlayerPhase(
@@ -3080,9 +3282,17 @@ export function basicAttack(
     target,
     map,
     random,
-    { power: 100, scaling: "attack" },
+    { power: 100, scaling: "attack", basicAttack: true },
   );
   next = firstHit.state;
+  next = applyEquipmentHitEffects(
+    next,
+    attackerId,
+    targetId,
+    firstHit.hit,
+    true,
+    true,
+  );
   let totalDamage = firstHit.damage;
   let message = firstHit.hit
     ? `${attacker.name} hits ${target.name} for ${firstHit.damage}${firstHit.critical ? " critical" : ""} damage.`
@@ -3106,9 +3316,17 @@ export function basicAttack(
       livingTarget,
       map,
       random,
-      { power: 100, scaling: "attack" },
+      { power: 100, scaling: "attack", basicAttack: true },
     );
     next = followUp.state;
+    next = applyEquipmentHitEffects(
+      next,
+      attackerId,
+      targetId,
+      followUp.hit,
+      true,
+      true,
+    );
     totalDamage += followUp.damage;
     message += followUp.hit
       ? ` Follow-up deals ${followUp.damage}${followUp.critical ? " critical" : ""} damage.`
@@ -3232,6 +3450,7 @@ export function usePlayerSkill(
       ? areaTargets(next, unit, target.position, skill)
       : [getEnemy(next, target.id)];
     for (const enemy of targets) {
+      const targetWasAlive = isAlive(enemy);
       const result = applyHitToTarget(
         next,
         unit,
@@ -3248,6 +3467,14 @@ export function usePlayerSkill(
         },
       );
       next = result.state;
+      next = applyEquipmentHitEffects(
+        next,
+        unitId,
+        enemy.id,
+        result.hit,
+        targetWasAlive,
+        false,
+      );
       firstForecast ??= result.forecast;
       totalDamage += result.damage;
     }
@@ -3258,7 +3485,8 @@ export function usePlayerSkill(
     const healingPercent = statusOf(target, "poison")
       ? (skill.healPercent ?? 0) * 0.7
       : skill.healPercent ?? 0;
-    const healed = Math.ceil((target.maxHp * healingPercent) / 100);
+    const healingBonus = hasEquipmentPassive(unit, "grace-of-light") ? 1.1 : 1;
+    const healed = Math.ceil((target.maxHp * healingPercent * healingBonus) / 100);
     next = storeCombatant(next, {
       ...target,
       hp: Math.min(target.maxHp, target.hp + healed),
@@ -3330,6 +3558,7 @@ export function usePlayerItem(
   itemId: string,
   targetId: string,
   random: RandomSource = nativeRandom,
+  statusesToCleanse?: StatusType[],
 ): ActionReport {
   if (state.phase !== "player") {
     throw new Error("Items can only be used during the Player Phase.");
@@ -3346,6 +3575,7 @@ export function usePlayerItem(
   if (distance < item.range.min || distance > item.range.max) {
     throw new Error(`${target.name} is outside ${item.name}'s range.`);
   }
+  let cleansedStatuses: StatusType[] = [];
   if (item.target === "fallen") {
     if (!isFallen(target)) {
       throw new Error(`${item.name} can only target an ally in Death Countdown.`);
@@ -3362,14 +3592,51 @@ export function usePlayerItem(
     if (!isAlive(target)) {
       throw new Error(`${item.name} can only target a living ally.`);
     }
-    const healPercent = statusOf(target, "poison")
-      ? (item.healPercent ?? 0) * 0.7
-      : item.healPercent ?? 0;
-    const healing = Math.ceil((target.maxHp * healPercent) / 100);
-    next = storeCombatant(next, {
-      ...target,
-      hp: Math.min(target.maxHp, target.hp + healing),
-    });
+    if (item.cleanseStatuses) {
+      const availableStatuses = getPlayerItemCleansableStatuses(next, itemId, targetId);
+      if (item.maxStatusesToCleanse !== undefined) {
+        const selectedStatuses = statusesToCleanse ?? [];
+        if (
+          selectedStatuses.length < 1 ||
+          selectedStatuses.length > item.maxStatusesToCleanse ||
+          new Set(selectedStatuses).size !== selectedStatuses.length ||
+          selectedStatuses.some((type) => !availableStatuses.includes(type))
+        ) {
+          throw new Error(`Choose 1 to ${item.maxStatusesToCleanse} active statuses for ${item.name}.`);
+        }
+        cleansedStatuses = selectedStatuses;
+      } else {
+        cleansedStatuses = availableStatuses;
+      }
+      if (cleansedStatuses.length === 0) {
+        throw new Error(`${target.name} has no status that ${item.name} can remove.`);
+      }
+      const statusImmunity = { ...target.statusImmunity };
+      for (const type of cleansedStatuses) {
+        if (data.statuses[type].hardDisable) {
+          statusImmunity[type] = Math.max(
+            statusImmunity[type] ?? 0,
+            HARD_DISABLE_IMMUNITY_TURNS,
+          );
+        }
+      }
+      next = storeCombatant(next, {
+        ...target,
+        statuses: target.statuses.filter((status) => !cleansedStatuses.includes(status.type)),
+        statusImmunity,
+      });
+    } else {
+      const healPercent = statusOf(target, "poison")
+        ? (item.healPercent ?? 0) * 0.7
+        : item.healPercent ?? 0;
+      const healing = Math.ceil((target.maxHp * healPercent) / 100);
+      const mpRestoration = Math.ceil((target.maxMp * (item.restoreMpPercent ?? 0)) / 100);
+      next = storeCombatant(next, {
+        ...target,
+        hp: Math.min(target.maxHp, target.hp + healing),
+        mp: Math.min(target.maxMp, target.mp + mpRestoration),
+      });
+    }
   }
   next = {
     ...next,
@@ -3380,7 +3647,9 @@ export function usePlayerItem(
   };
   const message = item.target === "fallen"
     ? `${user.name} uses ${item.name} to revive ${target.name}.`
-    : `${user.name} uses ${item.name} on ${target.name}.`;
+    : cleansedStatuses.length
+      ? `${user.name} uses ${item.name} on ${target.name}, removing ${cleansedStatuses.map((type) => data.statuses[type].name).join(", ")}.`
+      : `${user.name} uses ${item.name} on ${target.name}.`;
   next = finishPlayerAction(next, unitId, random);
   next = addLog(next, message);
   return { state: next, message };

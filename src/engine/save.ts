@@ -1,5 +1,25 @@
 import type { SliceBattleState } from "./slice-battle";
-import { isGuildRegion, type GuildState } from "./guild";
+import {
+  isGuildRegion,
+  GUILD_REGIONS,
+  CODEX_TAGS,
+  getGuildRank,
+  getGuildSettlementStanding,
+  LIMITED_CONSUMABLE_SHOP_STOCK,
+  LIMITED_MATERIAL_SHOP_STOCK,
+  type GuildRegion,
+  type GuildState,
+} from "./guild";
+import {
+  createGuildQuestBoard,
+  getGuildQuestById,
+  getGuildQuestBoardSize,
+  type GuildQuestOffer,
+} from "./guild-quests";
+import {
+  isRecruitCampaignNodeId,
+  isRecruitId,
+} from "./recruits";
 
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 2;
@@ -10,7 +30,241 @@ const BATTLE_SCHEMA_VERSION = 1;
 function isGuildDispatchType(
   value: string,
 ): value is GuildState["dispatches"][number]["type"] {
-  return ["mining", "hunting", "foraging", "fishing", "training", "trade"].includes(value);
+  return [
+    "mining", "hunting", "foraging", "fishing", "training", "trade", "performance",
+    "gambling", "diplomacy", "recon", "research", "appraisal",
+  ].includes(value);
+}
+
+function parseSettlementFavors(value: unknown): Record<GuildRegion, number> {
+  const regions = Object.keys(GUILD_REGIONS).filter(isGuildRegion);
+  if (value === undefined) {
+    return Object.fromEntries(regions.map((region) => [region, 0])) as Record<GuildRegion, number>;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains invalid settlement Favors.");
+  }
+  const record = value as Record<string, unknown>;
+  const unknownRegion = Object.keys(record).find((region) => !isGuildRegion(region));
+  if (unknownRegion) {
+    throw new Error(`The guild save contains settlement Favors for unsupported region "${unknownRegion}".`);
+  }
+  return Object.fromEntries(regions.map((region) => {
+    const favors = record[region] === undefined ? 0 : record[region];
+    if (typeof favors !== "number" || !Number.isInteger(favors) || favors < 0) {
+      throw new Error(`The guild save contains invalid settlement Favors for "${region}".`);
+    }
+    return [region, favors];
+  })) as Record<GuildRegion, number>;
+}
+
+function parseRegionCounters(value: unknown, label: string): Record<GuildRegion, number> {
+  const regions = Object.keys(GUILD_REGIONS).filter(isGuildRegion);
+  if (value === undefined) {
+    return Object.fromEntries(regions.map((region) => [region, 0])) as Record<GuildRegion, number>;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`The guild save contains invalid ${label}.`);
+  }
+  const record = value as Record<string, unknown>;
+  const unknownRegion = Object.keys(record).find((region) => !isGuildRegion(region));
+  if (unknownRegion) {
+    throw new Error(`The guild save contains ${label} for unsupported region "${unknownRegion}".`);
+  }
+  return Object.fromEntries(regions.map((region) => {
+    const count = record[region] === undefined ? 0 : record[region];
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+      throw new Error(`The guild save contains invalid ${label} for "${region}".`);
+    }
+    return [region, count];
+  })) as Record<GuildRegion, number>;
+}
+
+function parseRegionFlags(value: unknown, label: string): Record<GuildRegion, boolean> {
+  const regions = Object.keys(GUILD_REGIONS).filter(isGuildRegion);
+  if (value === undefined) {
+    return Object.fromEntries(regions.map((region) => [region, false])) as Record<GuildRegion, boolean>;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`The guild save contains invalid ${label}.`);
+  }
+  const record = value as Record<string, unknown>;
+  const unknownRegion = Object.keys(record).find((region) => !isGuildRegion(region));
+  if (unknownRegion) {
+    throw new Error(`The guild save contains ${label} for unsupported region "${unknownRegion}".`);
+  }
+  return Object.fromEntries(regions.map((region) => {
+    const used = record[region] === undefined ? false : record[region];
+    if (typeof used !== "boolean") {
+      throw new Error(`The guild save contains invalid ${label} for "${region}".`);
+    }
+    return [region, used];
+  })) as Record<GuildRegion, boolean>;
+}
+
+function parseCodexTags(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (
+    !Array.isArray(value) ||
+    !value.every((tag) => typeof tag === "string" && (CODEX_TAGS as readonly string[]).includes(tag))
+  ) {
+    throw new Error("The guild save contains invalid Codex entries.");
+  }
+  return [...new Set(value)];
+}
+
+function parseGuildQuestBoard(
+  value: unknown,
+  region: GuildRegion,
+  rank: number,
+  rotation: number,
+  unlockRank: number,
+): GuildQuestOffer[] {
+  if (value === undefined) return createGuildQuestBoard(region, rank, rotation, unlockRank);
+  if (!Array.isArray(value)) {
+    throw new Error("The guild save contains an invalid Dispatch Quest board.");
+  }
+  const parsed = value.map((offer) => {
+    if (
+      typeof offer !== "object" ||
+      offer === null ||
+      typeof offer.instanceId !== "string" ||
+      typeof offer.definitionId !== "string" ||
+      !getGuildQuestById(offer.definitionId) ||
+      !Number.isInteger(offer.expiresIn) ||
+      offer.expiresIn < 0 ||
+      offer.expiresIn > 6 ||
+      (offer.acceptedDispatchId !== undefined && typeof offer.acceptedDispatchId !== "string")
+    ) {
+      throw new Error("The guild save contains an invalid Dispatch Quest entry.");
+    }
+    return {
+      instanceId: offer.instanceId,
+      definitionId: offer.definitionId,
+      expiresIn: offer.expiresIn,
+      ...(offer.acceptedDispatchId
+        ? { acceptedDispatchId: offer.acceptedDispatchId }
+        : {}),
+    };
+  });
+  if (parsed.length > getGuildQuestBoardSize(rank)) {
+    throw new Error("The guild save contains too many Dispatch Quest offers.");
+  }
+  if (new Set(parsed.map((offer) => offer.instanceId)).size !== parsed.length) {
+    throw new Error("The guild save contains duplicate Dispatch Quest offers.");
+  }
+  return parsed;
+}
+
+function parseGuildIds(value: unknown, field: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((id) => typeof id === "string")) {
+    throw new Error(`The guild save contains an invalid ${field} list.`);
+  }
+  return value;
+}
+
+function parseRecruitedUnitIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every(isRecruitId)) {
+    throw new Error("The guild save contains invalid recruited unit IDs.");
+  }
+  if (new Set(value).size !== value.length) {
+    throw new Error("The guild save contains duplicate recruited unit IDs.");
+  }
+  return value;
+}
+
+function parseClearedCampaignNodeIds(value: unknown): GuildState["clearedCampaignNodeIds"] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every(isRecruitCampaignNodeId)) {
+    throw new Error("The guild save contains invalid cleared campaign node IDs.");
+  }
+  if (new Set(value).size !== value.length) {
+    throw new Error("The guild save contains duplicate cleared campaign node IDs.");
+  }
+  return value;
+}
+
+function migrateGuildEquipmentId(id: string): string {
+  return id === "healing_staff" ? "prayer_book" : id;
+}
+
+function migrateGuildEquipmentIds(ids: string[]): string[] {
+  return [...new Set(ids.map(migrateGuildEquipmentId))];
+}
+
+function parseGuildRegions(value: unknown): GuildRegion[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error("The guild save contains an invalid cleared regions list.");
+  }
+  return value.map((region) => {
+    if (!isGuildRegion(region)) {
+      throw new Error(`The guild save contains an unsupported cleared region "${String(region)}".`);
+    }
+    return region;
+  });
+}
+
+function parseLimitedShopStock(value: unknown): Record<string, number> {
+  if (value === undefined) {
+    return Object.fromEntries(
+      LIMITED_MATERIAL_SHOP_STOCK.map((item) => [item.id, item.stockPerVisit]),
+    );
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains invalid limited shop stock.");
+  }
+  const record = value as Record<string, unknown>;
+  const unknownMaterial = Object.keys(record).find((id) =>
+    !LIMITED_MATERIAL_SHOP_STOCK.some((item) => item.id === id),
+  );
+  if (unknownMaterial) {
+    throw new Error(`The guild save contains unsupported limited shop stock for "${unknownMaterial}".`);
+  }
+  return Object.fromEntries(LIMITED_MATERIAL_SHOP_STOCK.map((item) => {
+    const count = record[item.id] ?? item.stockPerVisit;
+    if (
+      typeof count !== "number" ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > item.stockPerVisit
+    ) {
+      throw new Error(`The guild save contains invalid limited shop stock for "${item.id}".`);
+    }
+    return [item.id, count];
+  }));
+}
+
+function parseLimitedConsumableStock(value: unknown): Record<string, number> {
+  if (value === undefined) {
+    return Object.fromEntries(
+      LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => [item.id, item.stockPerVisit]),
+    );
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains invalid limited consumable stock.");
+  }
+  const record = value as Record<string, unknown>;
+  const unknownItem = Object.keys(record).find((id) =>
+    !LIMITED_CONSUMABLE_SHOP_STOCK.some((item) => item.id === id),
+  );
+  if (unknownItem) {
+    throw new Error(`The guild save contains unsupported limited consumable stock for "${unknownItem}".`);
+  }
+  return Object.fromEntries(LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => {
+    const count = record[item.id] ?? item.stockPerVisit;
+    if (
+      typeof count !== "number" ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > item.stockPerVisit
+    ) {
+      throw new Error(`The guild save contains invalid limited consumable stock for "${item.id}".`);
+    }
+    return [item.id, count];
+  }));
 }
 
 function saveKeyForChapter(chapterId: string): string {
@@ -266,12 +520,82 @@ export function parseGuildState(value: unknown): GuildState {
   ) {
     throw new Error("The guild save is invalid or uses an unsupported version.");
   }
+  const savedDispatches = record.dispatches;
+  if (!Array.isArray(savedDispatches)) {
+    throw new Error("The guild save contains an invalid dispatch list.");
+  }
+  const completedBattles = record.completedBattles ?? 0;
+  if (!Number.isInteger(completedBattles) || completedBattles < 0) {
+    throw new Error("The guild save contains an invalid completed battle count.");
+  }
+  const lastWoundedRecoveryBattle = record.lastWoundedRecoveryBattle ?? 0;
+  if (
+    !Number.isInteger(lastWoundedRecoveryBattle) ||
+    lastWoundedRecoveryBattle < 0 ||
+    lastWoundedRecoveryBattle > completedBattles
+  ) {
+    throw new Error("The guild save contains an invalid Wounded recovery marker.");
+  }
+  const morale = record.morale ?? 50;
+  if (!Number.isInteger(morale) || morale < 0 || morale > 100) {
+    throw new Error("The guild save contains invalid camp morale.");
+  }
+  const questBoardRegion = record.questBoardRegion ?? "whispering-forest";
+  if (!isGuildRegion(questBoardRegion)) {
+    throw new Error(`The guild save contains an unsupported Quest Board region "${String(questBoardRegion)}".`);
+  }
+  const rank = getGuildRank(record.reputation).rank;
+  const settlementFavors = parseSettlementFavors(record.settlementFavors);
+  const questUnlockRank = Math.min(
+    5,
+    rank + Number(getGuildSettlementStanding(settlementFavors[questBoardRegion]) >= 3),
+  );
+  const questRotation = record.questRotation ??
+    (record.questBoard === undefined ? getGuildQuestBoardSize(rank) : 0);
+  if (!Number.isInteger(questRotation) || questRotation < 0) {
+    throw new Error("The guild save contains an invalid Quest Board rotation.");
+  }
+  const questBoard = parseGuildQuestBoard(
+    record.questBoard,
+    questBoardRegion,
+    rank,
+    questRotation,
+    questUnlockRank,
+  );
+  if (questBoard.some((offer) =>
+    offer.acceptedDispatchId &&
+    !savedDispatches.some((dispatch) => dispatch.id === offer.acceptedDispatchId),
+  )) {
+    throw new Error("The guild save contains an unlinked accepted Dispatch Quest.");
+  }
   return {
     ...record,
     appliedBattleIds: Array.isArray(record.appliedBattleIds) ? record.appliedBattleIds : [],
-    ownedEquipment: Array.isArray(record.ownedEquipment) ? record.ownedEquipment : [],
+    ownedEquipment: Array.isArray(record.ownedEquipment)
+      ? migrateGuildEquipmentIds(record.ownedEquipment)
+      : [],
     dispatchLog: Array.isArray(record.dispatchLog) ? record.dispatchLog : [],
-    completedBattles: typeof record.completedBattles === "number" ? record.completedBattles : 0,
+    settlementFavors,
+    settlementBonusStockUsed: parseRegionFlags(
+      record.settlementBonusStockUsed,
+      "settlement bonus stock usage",
+    ),
+    settlementDealUsed: parseRegionFlags(record.settlementDealUsed, "settlement deal usage"),
+    morale,
+    reconBattles: parseRegionCounters(record.reconBattles, "Recon progress"),
+    codexTags: parseCodexTags(record.codexTags),
+    questBoard,
+    questBoardRegion,
+    questRotation,
+    clearedCampaignNodeIds: parseClearedCampaignNodeIds(record.clearedCampaignNodeIds),
+    recruitedUnitIds: parseRecruitedUnitIds(record.recruitedUnitIds),
+    limitedShopStock: parseLimitedShopStock(record.limitedShopStock),
+    limitedConsumableStock: parseLimitedConsumableStock(record.limitedConsumableStock),
+    clearedRegions: parseGuildRegions(record.clearedRegions),
+    defeatedMiniBossIds: parseGuildIds(record.defeatedMiniBossIds, "mini-boss"),
+    defeatedBossIds: parseGuildIds(record.defeatedBossIds, "boss"),
+    completedBattles,
+    lastWoundedRecoveryBattle,
     roster: record.roster.map((unit) => {
       if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {
         throw new Error("The guild roster contains a malformed unit.");
@@ -280,7 +604,10 @@ export function parseGuildState(value: unknown): GuildState {
         ...unit,
         experience: typeof unit.experience === "number" ? unit.experience : 0,
         masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
-        equipment: Array.isArray(unit.equipment) ? unit.equipment : [],
+        charisma: typeof unit.charisma === "number" ? unit.charisma : 0,
+        equipment: Array.isArray(unit.equipment)
+          ? migrateGuildEquipmentIds(unit.equipment)
+          : [],
       };
     }),
     dispatches: record.dispatches.map((dispatch) => {
@@ -293,10 +620,34 @@ export function parseGuildState(value: unknown): GuildState {
       if (!isGuildRegion(region)) {
         throw new Error(`The guild save contains an unsupported dispatch region "${String(region)}".`);
       }
+      const targetTags = dispatch.targetTags === undefined ? [] : dispatch.targetTags;
+      if (
+        !Array.isArray(targetTags) ||
+        !targetTags.every((tag) =>
+          typeof tag === "string" && (CODEX_TAGS as readonly string[]).includes(tag),
+        ) ||
+        (type === "research" && targetTags.length === 0) ||
+        (type !== "research" && targetTags.length > 0)
+      ) {
+        throw new Error("The guild save contains invalid dispatch research targets.");
+      }
+      if (
+        dispatch.questId !== undefined &&
+        (
+          typeof dispatch.questId !== "string" ||
+          !questBoard.some((offer) =>
+            offer.instanceId === dispatch.questId &&
+            offer.acceptedDispatchId === dispatch.id,
+          )
+        )
+      ) {
+        throw new Error("The guild save contains an invalid Dispatch Quest assignment.");
+      }
       return {
         ...dispatch,
         type,
         region,
+        ...(type === "research" ? { targetTags } : {}),
         duration: typeof dispatch.duration === "number"
           ? dispatch.duration
           : dispatch.battlesRemaining,

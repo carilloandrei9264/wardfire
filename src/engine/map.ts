@@ -1,3 +1,5 @@
+import { isGuildRegion, type GuildRegion } from "./regions";
+
 export type TerrainCode = "." | "F" | "R" | "f" | "#" | "P";
 export type PlayerRace = "human" | "elf" | "dwarf" | "beastkin";
 export type EnemyTag =
@@ -35,6 +37,14 @@ export interface PlayerUnit {
   equipmentAttackBonus?: number;
   equipmentDefenseBonus?: number;
   equipmentMagicBonus?: number;
+  equipmentFaithPowerBonus?: number;
+  equipmentMagicResistanceBonus?: number;
+  equipmentAccuracyBonus?: number;
+  equipmentCritRateBonus?: number;
+  equipmentEvasionBonus?: number;
+  equipmentPassiveIds?: string[];
+  moraleDamageBonus?: number;
+  moraleDefenseBonus?: number;
 }
 
 export interface EnemyUnit {
@@ -57,6 +67,7 @@ export interface EnemyWave {
 
 export interface ChapterMap {
   id: string;
+  region?: GuildRegion;
   title: string;
   level: number;
   width: number;
@@ -133,6 +144,7 @@ function isPlayerUnit(value: unknown): value is PlayerUnit {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
+    (value.region === undefined || isGuildRegion(value.region)) &&
     typeof value.name === "string" &&
     typeof value.race === "string" &&
     PLAYER_RACES.has(value.race) &&
@@ -140,6 +152,9 @@ function isPlayerUnit(value: unknown): value is PlayerUnit {
     typeof value.className === "string" &&
     typeof value.level === "number" &&
     Number.isInteger(value.level) &&
+    (value.equipmentPassiveIds === undefined ||
+      (Array.isArray(value.equipmentPassiveIds) &&
+        value.equipmentPassiveIds.every((passiveId) => typeof passiveId === "string"))) &&
     isPosition(value.position)
   );
 }

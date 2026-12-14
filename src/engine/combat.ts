@@ -10,6 +10,7 @@ import type {
 
 type AttributeTier = "H" | "M" | "L";
 type AttributeName = "str" | "dex" | "spd" | "con" | "int" | "fth";
+type ClassAttributes = Record<AttributeName, string> & { cha?: string };
 type ResourcePool = "physical" | "caster";
 
 interface NumericRange {
@@ -18,7 +19,7 @@ interface NumericRange {
 }
 
 interface ClassProfile {
-  attributes: Record<AttributeName, string>;
+  attributes: ClassAttributes;
   hpModifier: number;
   defenseModifier: number;
   movement: number;
@@ -95,6 +96,7 @@ export interface PlayerCombatStats {
   critRate: number;
   evasion: number;
   speed: number;
+  charisma: number;
   movement: number;
   resourcePool: ResourcePool;
   maxStm: number;
@@ -202,13 +204,18 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
     unit.level,
     raceProfile.attributes.fth,
   );
+  const cha = getAttributeValue(
+    classProfile.attributes.cha ?? "L",
+    unit.level,
+    0,
+  );
   const maxHp = Math.round(
     (30 + 4 * con + 6 * unit.level) * classProfile.hpModifier,
   );
   const defense = Math.round(
     (5 + 1.2 * con) * classProfile.defenseModifier,
   ) + (unit.equipmentDefenseBonus ?? 0);
-  const magicRes = 4 + 0.8 * (int + fth);
+  const magicRes = 4 + 0.8 * (int + fth) + (unit.equipmentMagicResistanceBonus ?? 0);
   const movement = Math.max(3, classProfile.movement + raceProfile.movement);
   if (classProfile.pool !== "physical" && classProfile.pool !== "caster") {
     throw new Error(`Unknown resource pool "${classProfile.pool}".`);
@@ -240,14 +247,15 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
     maxHp,
     attack: attack + (unit.equipmentAttackBonus ?? 0),
     magic: 2 * int + (unit.equipmentMagicBonus ?? 0),
-    faithPower: 2 * fth,
+    faithPower: 2 * fth + (unit.equipmentFaithPowerBonus ?? 0),
     defense,
     magicRes,
     statusResistance: magicRes * 0.4,
-    accuracy: 80 + 0.4 * dex,
-    critRate: Math.min(75, 2 + 0.2 * dex),
-    evasion: 0.4 * spd,
+    accuracy: 80 + 0.4 * dex + (unit.equipmentAccuracyBonus ?? 0),
+    critRate: Math.min(75, 2 + 0.2 * dex + (unit.equipmentCritRateBonus ?? 0)),
+    evasion: 0.4 * spd + (unit.equipmentEvasionBonus ?? 0),
     speed: spd,
+    charisma: cha,
     movement,
     resourcePool: classProfile.pool,
     maxStm: resources.maxStm,

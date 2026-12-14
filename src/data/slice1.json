@@ -458,6 +458,7 @@
     "stun": { "name": "Stun", "duration": 1, "hardDisable": true },
     "shock": { "name": "Shock", "duration": 2, "actionBlockChance": 30, "chargeInterruptChance": 30 },
     "chill": { "name": "Chill", "duration": 2 },
+    "fear": { "name": "Fear", "duration": 2, "actionBlockChance": 50 },
     "silence": { "name": "Silence", "duration": 2, "interruptsCharge": true },
     "sleep": { "name": "Sleep", "duration": 1, "hardDisable": true, "interruptsCharge": true },
     "paralysis": { "name": "Paralysis", "duration": 1, "hardDisable": true, "interruptsCharge": true },
@@ -470,6 +471,31 @@
       "target": "ally",
       "range": { "min": 0, "max": 1 },
       "healPercent": 35
+    },
+    "hi_potion": {
+      "name": "Hi-Potion",
+      "target": "ally",
+      "range": { "min": 0, "max": 1 },
+      "healPercent": 60
+    },
+    "hi_ether": {
+      "name": "Hi-Ether",
+      "target": "ally",
+      "range": { "min": 0, "max": 1 },
+      "restoreMpPercent": 35
+    },
+    "calming_incense": {
+      "name": "Calming Incense",
+      "target": "ally",
+      "range": { "min": 0, "max": 1 },
+      "cleanseStatuses": ["fear"]
+    },
+    "remedy": {
+      "name": "Remedy",
+      "target": "ally",
+      "range": { "min": 0, "max": 1 },
+      "cleanseStatuses": ["burn", "poison", "bleed", "stun", "shock", "chill", "fear", "silence", "sleep", "paralysis", "freeze"],
+      "maxStatusesToCleanse": 3
     },
     "phoenix_down": {
       "name": "Phoenix Down",

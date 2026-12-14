@@ -845,6 +845,24 @@ button {
   line-height: 1.5;
 }
 
+.remedy-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 10px;
+}
+
+.remedy-statuses label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .confirm-button {
   width: 100%;
   margin-top: 2px;
@@ -1533,6 +1551,12 @@ button {
   gap: 8px;
   margin-bottom: 6px;
   font-size: 12px;
+}
+
+.guild-equipment-passive {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .guild-dispatch-unit {

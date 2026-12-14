@@ -25,6 +25,7 @@ describe("Chapter 1 combat profiles", () => {
       critRate: 3,
       evasion: 0.8,
       speed: 2,
+      charisma: 5,
       movement: 3,
       basicAttack: {
         weaponName: "Iron Greatsword",
@@ -42,9 +43,24 @@ describe("Chapter 1 combat profiles", () => {
     }
 
     const base = derivePlayerCombatStats(bran);
-    const equipped = derivePlayerCombatStats({ ...bran, equipmentAttackBonus: 4, equipmentDefenseBonus: 2 });
+    const equipped = derivePlayerCombatStats({
+      ...bran,
+      equipmentAttackBonus: 4,
+      equipmentDefenseBonus: 2,
+      equipmentMagicResistanceBonus: 8,
+      equipmentFaithPowerBonus: 4,
+      equipmentAccuracyBonus: 4,
+      equipmentCritRateBonus: 3,
+      equipmentEvasionBonus: 3,
+    });
     expect(equipped.attack).toBe(base.attack + 4);
     expect(equipped.defense).toBe(base.defense + 2);
+    expect(equipped.magicRes).toBe(base.magicRes + 8);
+    expect(equipped.faithPower).toBe(base.faithPower + 4);
+    expect(equipped.statusResistance).toBe((base.magicRes + 8) * 0.4);
+    expect(equipped.accuracy).toBe(base.accuracy + 4);
+    expect(equipped.critRate).toBe(base.critRate + 3);
+    expect(equipped.evasion).toBe(base.evasion + 3);
     expect(equipped.basicAttack?.offense).toBe((base.basicAttack?.offense ?? 0) + 4);
   });
 
