@@ -17,6 +17,15 @@ const tileUrls = import.meta.glob<string>(
   },
 );
 
+const enemySpriteUrls = import.meta.glob<string>(
+  "/assets/arts/enemy-art/sprites/*.png",
+  {
+    eager: true,
+    import: "default",
+    query: "?url",
+  },
+);
+
 const TILE_SIZE = 16;
 
 export interface MapAssets {
@@ -28,6 +37,7 @@ export interface MapAssets {
     selected: HTMLImageElement;
   };
   playerSprites: Record<PlayerRace, HTMLImageElement>;
+  enemySprites: Record<string, HTMLImageElement>;
 }
 
 function loadImage(
@@ -59,8 +69,32 @@ function assetName(path: string): string {
   return fileName.endsWith(".png") ? fileName.slice(0, -4) : fileName;
 }
 
+function loadFlexibleImage(
+  url: string,
+  description: string,
+): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      if (
+        image.naturalWidth < 16 ||
+        image.naturalHeight < 16 ||
+        image.naturalWidth > 24 ||
+        image.naturalHeight > 24
+      ) {
+        reject(new Error(`${description} must be 16, 20, or 24 pixels; received ${image.naturalWidth} × ${image.naturalHeight}.`));
+        return;
+      }
+      resolve(image);
+    };
+    image.onerror = () => reject(new Error(`Unable to load ${description} from "${url}".`));
+    image.src = url;
+  });
+}
+
 export async function loadMapAssets(): Promise<MapAssets> {
   const tileEntries = Object.entries(tileUrls);
+  const enemyEntries = Object.entries(enemySpriteUrls);
   const [
     tileImages,
     deploymentOverlay,
@@ -71,6 +105,7 @@ export async function loadMapAssets(): Promise<MapAssets> {
     elf,
     dwarf,
     beastkin,
+    enemyImages,
   ] = await Promise.all([
     Promise.all(
       tileEntries.map(([path, url]) =>
@@ -85,6 +120,11 @@ export async function loadMapAssets(): Promise<MapAssets> {
     loadImage(elfSpriteUrl, "elf sprite"),
     loadImage(dwarfSpriteUrl, "dwarf sprite"),
     loadImage(beastkinSpriteUrl, "beastkin sprite"),
+    Promise.all(
+      enemyEntries.map(([path, url]) =>
+        loadFlexibleImage(url, `enemy sprite "${assetName(path)}"`),
+      ),
+    ),
   ]);
 
   const tiles = new Map<string, HTMLImageElement>();
@@ -96,6 +136,15 @@ export async function loadMapAssets(): Promise<MapAssets> {
     tiles.set(assetName(path), image);
   });
 
+  const enemySprites = new Map<string, HTMLImageElement>();
+  enemyEntries.forEach(([path], index) => {
+    const image = enemyImages[index];
+    if (!image) {
+      throw new Error(`Enemy sprite "${assetName(path)}" did not load.`);
+    }
+    enemySprites.set(assetName(path), image);
+  });
+
   return {
     tiles,
     overlays: {
@@ -105,5 +154,6 @@ export async function loadMapAssets(): Promise<MapAssets> {
       selected: selectedOverlay,
     },
     playerSprites: { human, elf, dwarf, beastkin },
+    enemySprites: Object.fromEntries(enemySprites),
   };
 }

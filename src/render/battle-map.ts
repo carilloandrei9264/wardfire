@@ -656,21 +656,83 @@ export class BattleMapView {
       const top = offsetY + enemy.position.y * tileSize;
       const inset = tileSize * 0.16;
       const size = tileSize - inset * 2;
+      const sprite = enemy.typeId
+        ? this.assets?.enemySprites[enemy.typeId]
+        : undefined;
 
       this.context.fillStyle = ENEMY_COLORS[enemy.tag];
-      this.context.fillRect(left + inset, top + inset, size, size);
-      this.context.strokeStyle = "#38251b";
-      this.context.lineWidth = Math.max(2, this.camera.zoom);
-      this.context.strokeRect(left + inset, top + inset, size, size);
-      this.context.fillStyle = "#fff8e9";
-      this.context.font = `700 ${Math.max(9, tileSize * 0.4)}px system-ui, sans-serif`;
-      this.context.textAlign = "center";
-      this.context.textBaseline = "middle";
-      this.context.fillText(
-        enemy.glyph,
+      this.context.beginPath();
+      this.context.ellipse(
         left + tileSize / 2,
-        top + tileSize / 2,
+        top + tileSize * 0.84,
+        tileSize * (enemy.rank === "boss" ? 0.42 : enemy.rank === "mini-boss" ? 0.38 : 0.34),
+        tileSize * 0.12,
+        0,
+        0,
+        Math.PI * 2,
       );
+      this.context.fill();
+
+      if (sprite) {
+        const spriteScale = enemy.rank === "boss"
+          ? 0.96
+          : enemy.rank === "mini-boss"
+            ? 0.86
+            : 0.68;
+        const spriteSize = tileSize * spriteScale;
+        this.context.drawImage(
+          sprite,
+          left + (tileSize - spriteSize) / 2,
+          top + (tileSize - spriteSize) * 0.72,
+          spriteSize,
+          spriteSize,
+        );
+      } else {
+        this.context.fillStyle = ENEMY_COLORS[enemy.tag];
+        this.context.fillRect(left + inset, top + inset, size, size);
+        this.context.strokeStyle = "#38251b";
+        this.context.lineWidth = Math.max(2, this.camera.zoom);
+        this.context.strokeRect(left + inset, top + inset, size, size);
+        this.context.fillStyle = "#fff8e9";
+        this.context.font = `700 ${Math.max(9, tileSize * 0.4)}px system-ui, sans-serif`;
+        this.context.textAlign = "center";
+        this.context.textBaseline = "middle";
+        this.context.fillText(
+          enemy.glyph,
+          left + tileSize / 2,
+          top + tileSize / 2,
+        );
+      }
+      if (enemy.rank === "elite" || enemy.rank === "mini-boss" || enemy.rank === "boss") {
+        const ringColor = enemy.rank === "elite" ? "#df826e" : "#d8b85b";
+        this.context.strokeStyle = ringColor;
+        this.context.lineWidth = enemy.rank === "elite" ? Math.max(2, this.camera.zoom) : Math.max(3, this.camera.zoom * 1.5);
+        this.context.beginPath();
+        this.context.ellipse(
+          left + tileSize / 2,
+          top + tileSize * 0.84,
+          tileSize * 0.38,
+          tileSize * 0.12,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        this.context.stroke();
+        if (enemy.rank === "elite") {
+          this.context.lineWidth = Math.max(1, this.camera.zoom * 0.5);
+          this.context.beginPath();
+          this.context.ellipse(
+            left + tileSize / 2,
+            top + tileSize * 0.84,
+            tileSize * 0.31,
+            tileSize * 0.09,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          this.context.stroke();
+        }
+      }
       this.drawHealthBar(
         left + tileSize * 0.18,
         top + tileSize * 0.9,

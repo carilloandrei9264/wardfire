@@ -4,7 +4,7 @@
 **Focus:** The pixel character sprites (one per race), the class emblems (one per class), and how they appear on the map and on character cards.  
 **Status:** The decision below is **[LOCKED]**. Sizes, colors, and layouts are **[PROPOSED]** placeholder art, made so it can be replaced later without code changes.  
 **Replaces:** the earlier dot-icon concept with 68 race-and-class icons.  
-**Related:** `Vertical_Slice_Plan.md` §2, `Class_System.md`, `NPC_System.md`.
+**Related:** `Vertical_Slice_Plan.md` §2, `Class_System.md`, `NPC_System.md`, `Enemy_Art.md`.
 
 ---
 

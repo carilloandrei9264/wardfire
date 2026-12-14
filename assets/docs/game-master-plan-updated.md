@@ -51,7 +51,7 @@ Every unit has a **combat class** that promotes into one of several paths, plus 
 | Perspective | Grid-based, turn-based tactics | **\[LOCKED\]** |
 | Backend | None. Saves are local to the device. | **\[LOCKED\]** |
 | Platform | **Web, desktop first** (landscape; phones in landscape are secondary). TypeScript, Canvas 2D for the grid, HTML/CSS for menus. See `Vertical_Slice_Plan.md` | **\[LOCKED\]** |
-| Placeholder art | **4 pixel race sprites reused for every class; class shown by an emblem** on the character card (17 emblems). Enemies are placeholder squares until enemy sprites exist (`Character_Art.md`) | **\[LOCKED\]** (sprites and emblems) |
+| Placeholder art | **4 pixel race sprites reused for every class; class shown by an emblem** on the character card (17 emblems). The enemy placeholder sprite set is documented in `Enemy_Art.md` (`Character_Art.md`) | **\[LOCKED\]** (sprites and emblems) |
 | Rules portability | Keep the rules engine pure and data-driven so it can be ported later. | **\[PROPOSED\]** |
 
 ---

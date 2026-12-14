@@ -29,7 +29,7 @@
 
 ## 2. Placeholder Art Direction
 
-The first versions use **simple pixel sprites** for players (4 race sprites) and **colored squares** for enemies until enemy sprites exist. This keeps art cost low while making every system readable.
+The first versions use **simple pixel sprites** for players (4 race sprites) and the reusable enemy sprite set documented in `Enemy_Art.md`. This keeps art cost low while making every system readable.
 
 ### 2.1 Player units: 4 sprites and 17 emblems **[LOCKED]**
 
@@ -51,7 +51,7 @@ The 17 class emblems (colors, symbols, sizes, and the gold promotion ring) are l
 
 ### 2.3 Enemy tokens
 
-Enemies are **squares**. Fill color follows the enemy's **first tag**; the center glyph follows its **role**.
+Enemies use the reusable placeholder forms and rank sizes in `Enemy_Art.md`. Fill color follows the enemy's **first tag**; the center glyph follows its **role** when glyph art is unavailable.
 
 | Tag family | Fill color | | Role | Glyph |
 |---|---|---|---|---|
