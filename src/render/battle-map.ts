@@ -8,6 +8,7 @@ import type {
 import type { SliceEnemy, SlicePlayer } from "../engine/slice-battle";
 import {
   getCameraOffset,
+  getFitZoom,
   SOURCE_TILE_SIZE,
   stepZoom,
   zoomAtPoint,
@@ -82,7 +83,8 @@ export class BattleMapView {
   private readonly canvas: HTMLCanvasElement;
   private map: ChapterMap;
   private readonly onTileClick: (position: GridPosition) => void;
-  private readonly onTileInspect: (position: GridPosition) => void;
+  private readonly onTileContextMenu: (position: GridPosition) => void;
+  private readonly onTileHover: (position: GridPosition | null) => void;
   private readonly onZoomChange: (zoom: ZoomLevel) => void;
   private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private assets: MapAssets | null = null;
@@ -112,7 +114,8 @@ export class BattleMapView {
     canvas: HTMLCanvasElement,
     map: ChapterMap,
     onTileClick: (position: GridPosition) => void,
-    onTileInspect: (position: GridPosition) => void,
+    onTileContextMenu: (position: GridPosition) => void,
+    onTileHover: (position: GridPosition | null) => void,
     onZoomChange: (zoom: ZoomLevel) => void,
   ) {
     const context = canvas.getContext("2d");
@@ -124,7 +127,8 @@ export class BattleMapView {
     this.context = context;
     this.map = map;
     this.onTileClick = onTileClick;
-    this.onTileInspect = onTileInspect;
+    this.onTileContextMenu = onTileContextMenu;
+    this.onTileHover = onTileHover;
     this.onZoomChange = onZoomChange;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement ?? canvas);
@@ -144,6 +148,7 @@ export class BattleMapView {
 
   setMap(map: ChapterMap): void {
     this.map = map;
+    this.onTileHover(null);
     this.userAdjustedCamera = false;
     this.fitCameraToViewport();
     this.draw();
@@ -181,9 +186,15 @@ export class BattleMapView {
     });
 
     this.canvas.addEventListener("pointermove", (event) => {
-      if (!this.drag || this.drag.pointerId !== event.pointerId) {
+      if (!this.drag) {
+        const bounds = this.canvas.getBoundingClientRect();
+        this.onTileHover(this.getPositionAtPoint({
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top,
+        }));
         return;
       }
+      if (this.drag.pointerId !== event.pointerId) return;
       if (
         !this.drag.moved &&
         Math.hypot(
@@ -226,6 +237,9 @@ export class BattleMapView {
         this.drag = null;
       }
     });
+    this.canvas.addEventListener("pointerleave", () => {
+      if (!this.drag) this.onTileHover(null);
+    });
 
     this.canvas.addEventListener("contextmenu", (event) => {
       event.preventDefault();
@@ -235,7 +249,7 @@ export class BattleMapView {
         y: event.clientY - bounds.top,
       });
       if (position) {
-        this.onTileInspect(position);
+        this.onTileContextMenu(position);
       }
     });
 
@@ -295,14 +309,12 @@ export class BattleMapView {
   }
 
   private fitCameraToViewport(): void {
-    const levels: readonly ZoomLevel[] = [1, 2, 3, 4, 5];
-    const widthFit = this.viewportWidth / (this.map.width * SOURCE_TILE_SIZE);
-    const heightFit = this.viewportHeight / (this.map.height * SOURCE_TILE_SIZE);
-    const zoomIndex = Math.max(
-      0,
-      Math.min(levels.length - 1, Math.round(Math.min(widthFit, heightFit)) - 1),
+    const zoom = getFitZoom(
+      this.viewportWidth,
+      this.viewportHeight,
+      this.map.width,
+      this.map.height,
     );
-    const zoom = levels[zoomIndex] ?? 3;
     const mapPixelWidth = this.map.width * SOURCE_TILE_SIZE * zoom;
     const mapPixelHeight = this.map.height * SOURCE_TILE_SIZE * zoom;
     this.camera = {
@@ -611,6 +623,7 @@ export class BattleMapView {
         tileSize * 0.84,
         tileSize * 0.84,
       );
+      this.drawFacingIndicator(unit.facing, left + tileSize / 2, top + tileSize * 0.82, tileSize);
       this.drawHealthBar(
         left + tileSize * 0.18,
         top + tileSize * 0.9,
@@ -734,6 +747,7 @@ export class BattleMapView {
           this.context.stroke();
         }
       }
+      this.drawFacingIndicator(enemy.facing, left + tileSize / 2, top + tileSize * 0.82, tileSize);
       this.drawHealthBar(
         left + tileSize * 0.18,
         top + tileSize * 0.9,
@@ -742,6 +756,36 @@ export class BattleMapView {
         "#df826e",
       );
     }
+  }
+
+  private drawFacingIndicator(
+    facing: SlicePlayer["facing"],
+    centerX: number,
+    centerY: number,
+    tileSize: number,
+  ): void {
+    const rotations: Record<SlicePlayer["facing"], number> = {
+      north: 0,
+      east: Math.PI / 2,
+      south: Math.PI,
+      west: -Math.PI / 2,
+    };
+    const size = Math.max(3, tileSize * 0.075);
+    this.context.save();
+    this.context.translate(centerX, centerY);
+    this.context.rotate(rotations[facing]);
+    this.context.fillStyle = "#f4f3d9";
+    this.context.strokeStyle = "rgba(12, 21, 17, 0.9)";
+    this.context.lineWidth = Math.max(1, this.camera.zoom * 0.6);
+    this.context.beginPath();
+    this.context.moveTo(0, -size);
+    this.context.lineTo(size * 0.72, size * 0.65);
+    this.context.lineTo(0, size * 0.25);
+    this.context.lineTo(-size * 0.72, size * 0.65);
+    this.context.closePath();
+    this.context.fill();
+    this.context.stroke();
+    this.context.restore();
   }
 
   private drawHealthBar(

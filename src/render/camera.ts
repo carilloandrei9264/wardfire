@@ -1,4 +1,17 @@
-export type ZoomLevel = 1 | 2 | 3 | 4 | 5;
+export type ZoomLevel = 0.5 | 0.75 | 1 | 1.25 | 1.5 | 2 | 2.5 | 3 | 4 | 5;
+
+const ZOOM_LEVELS: readonly ZoomLevel[] = [
+  0.5,
+  0.75,
+  1,
+  1.25,
+  1.5,
+  2,
+  2.5,
+  3,
+  4,
+  5,
+];
 
 export interface CameraState {
   zoom: ZoomLevel;
@@ -12,6 +25,24 @@ export interface ScreenPoint {
 }
 
 export const SOURCE_TILE_SIZE = 16;
+
+export function getFitZoom(
+  viewportWidth: number,
+  viewportHeight: number,
+  mapWidth: number,
+  mapHeight: number,
+): ZoomLevel {
+  const maximumFit = Math.min(
+    viewportWidth / (mapWidth * SOURCE_TILE_SIZE),
+    viewportHeight / (mapHeight * SOURCE_TILE_SIZE),
+  );
+  let fitZoom: ZoomLevel = ZOOM_LEVELS[0] ?? 0.5;
+  for (const zoom of ZOOM_LEVELS) {
+    if (zoom > maximumFit) break;
+    fitZoom = zoom;
+  }
+  return fitZoom;
+}
 
 export function getCameraOffset(
   viewportWidth: number,
@@ -77,7 +108,6 @@ export function zoomAtPoint(
 }
 
 export function stepZoom(current: ZoomLevel, direction: -1 | 1): ZoomLevel {
-  const levels: readonly ZoomLevel[] = [1, 2, 3, 4, 5];
-  const index = levels.indexOf(current);
-  return levels[Math.max(0, Math.min(levels.length - 1, index + direction))] ?? current;
+  const index = ZOOM_LEVELS.indexOf(current);
+  return ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, index + direction))] ?? current;
 }

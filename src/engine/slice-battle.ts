@@ -48,6 +48,9 @@ interface NumericRange {
   max: number;
 }
 
+export type AttackAngle = "front" | "flank" | "rear";
+export type TacticalAttackForecast = AttackForecast & { angle: AttackAngle };
+
 export function getPlayerItemTargets(
   state: SliceBattleState,
   unitId: string,
@@ -111,7 +114,7 @@ export function previewPlayerAttack(
   map: ChapterMap,
   unitId: string,
   targetId: string,
-): AttackForecast {
+): TacticalAttackForecast {
   const attacker = getPlayer(state, unitId);
   const target = getEnemy(state, targetId);
   if (!attacker.basicAttack || !isAlive(target)) {
@@ -146,7 +149,7 @@ export function previewPlayerSkill(
   unitId: string,
   skillId: string,
   targetId: string,
-): AttackForecast | undefined {
+): TacticalAttackForecast | undefined {
   const attacker = getPlayer(state, unitId);
   const skill = data.playerSkills[skillId];
   if (!skill || skill.kind !== "damage") {
@@ -331,6 +334,7 @@ interface BattleUnitState {
   activationCount: number;
   mainActionBlocked: boolean;
   guarded: boolean;
+  counterStance: boolean;
   doubleRegenPending: boolean;
   fallCountdown: number | null;
   defeated: boolean;
@@ -449,6 +453,7 @@ function initialUnitState(): Pick<
   | "activationCount"
   | "mainActionBlocked"
   | "guarded"
+  | "counterStance"
   | "doubleRegenPending"
   | "fallCountdown"
   | "defeated"
@@ -476,6 +481,7 @@ function initialUnitState(): Pick<
     activationCount: 0,
     mainActionBlocked: false,
     guarded: false,
+    counterStance: false,
     doubleRegenPending: false,
     fallCountdown: null,
     defeated: false,
@@ -893,8 +899,6 @@ function mapTerrainAt(map: ChapterMap, position: GridPosition): string {
 }
 
 type BattleCombatant = SlicePlayer | SliceEnemy;
-type AttackAngle = "front" | "flank" | "rear";
-
 function isPlayerUnit(unit: BattleCombatant): unit is SlicePlayer {
   return "stm" in unit;
 }
@@ -995,6 +999,11 @@ export function getEffectiveSpeed(unit: SlicePlayer | SliceEnemy): number {
   return unit.speed * (1 + modifierTotal(unit, "speedPercent") / 100);
 }
 
+export function getWaitCounterChance(player: SlicePlayer, enemy: SliceEnemy): number {
+  const speedDifference = getEffectiveSpeed(player) - getEffectiveSpeed(enemy);
+  return Math.max(10, Math.min(75, Math.round(35 + speedDifference * 2)));
+}
+
 function getDamageAffinity(
   tag: string,
   element: string | undefined,
@@ -1075,14 +1084,17 @@ function calculateForecast(
   critBonus = 0,
   basicAttack = false,
   battleTurn = 1,
-): AttackForecast & { angle: AttackAngle } {
+): TacticalAttackForecast {
   const angle = attackAngle(attacker.position, target);
   const distance = manhattanDistance(attacker.position, target.position);
   const angleAccuracy = angle === "flank" ? 5 : 0;
   const angleCrit = angle === "rear" ? 10 : 0;
   const angleDamagePercent =
     angle === "rear" ? 25 : angle === "flank" ? 10 : 0;
-  const angleFactor = target.guarded ? 0.5 : 1;
+  const bossTarget = !isPlayerUnit(target) &&
+    (target.rank === "mini-boss" || target.rank === "boss");
+  const angleDamageFactor = (target.guarded ? 0.5 : 1) * (bossTarget ? 0.5 : 1);
+  const angleAccuracyFactor = bossTarget ? 0 : target.guarded ? 0.5 : 1;
   const terrain = terrainBonuses(map, target.position);
   const defendPercent =
     terrain.defenseBonus +
@@ -1120,7 +1132,7 @@ function calculateForecast(
     accuracyBonus +
     hawkeyeBonus -
     cursedAuraPenalty +
-    angleAccuracy * angleFactor +
+    angleAccuracy * angleAccuracyFactor +
     modifierTotal(attacker, "accuracyBonus");
   const hitChance = Math.max(20, Math.min(100, accuracy - targetEvasion));
   const critChance = Math.max(
@@ -1130,12 +1142,12 @@ function calculateForecast(
       attacker.critRate +
         critBonus +
         tempoBonus +
-        angleCrit * angleFactor +
+        angleCrit * angleAccuracyFactor +
         modifierTotal(attacker, "critBonus"),
     ),
   );
   const offense = effectiveOffense(attacker, scaling);
-  const angleDamage = 1 + (angleDamagePercent * angleFactor) / 100;
+  const angleDamage = 1 + (angleDamagePercent * angleDamageFactor) / 100;
   const affinity = getDamageAffinity(
     "tag" in target ? target.tag : "",
     element,
@@ -1435,6 +1447,13 @@ function applyHitToTarget(
       }
     }
   }
+  if (
+    isPlayerUnit(target) &&
+    target.counterStance &&
+    next.phase === "enemy"
+  ) {
+    next = resolveWaitCounter(next, target.id, attacker.id, map, random);
+  }
   return { state: next, forecast, hit, critical, damage };
 }
 
@@ -1466,6 +1485,62 @@ function applyEquipmentHitEffects(
     next = addLog(next, `${attacker.name} restores ${staminaRestored} STM from equipment.`);
   }
   return next;
+}
+
+function resolveWaitCounter(
+  state: SliceBattleState,
+  playerId: string,
+  enemyId: string,
+  map: ChapterMap,
+  random: RandomSource,
+): SliceBattleState {
+  const player = getPlayer(state, playerId);
+  const enemy = getEnemy(state, enemyId);
+  if (
+    !isAlive(player) ||
+    !isAlive(enemy) ||
+    !player.basicAttack ||
+    player.stm < BASIC_ATTACK_STM_COST
+  ) {
+    return state;
+  }
+  const distance = manhattanDistance(player.position, enemy.position);
+  if (
+    distance < player.basicAttack.range.min ||
+    distance > player.basicAttack.range.max ||
+    randomValue(random) * 100 >= getWaitCounterChance(player, enemy)
+  ) {
+    return state;
+  }
+
+  const counteringPlayer = {
+    ...player,
+    stm: player.stm - BASIC_ATTACK_STM_COST,
+    facing: facingToward(player.position, enemy.position),
+  };
+  let next = storeCombatant(state, counteringPlayer);
+  const counter = applyHitToTarget(
+    next,
+    counteringPlayer,
+    enemy,
+    map,
+    random,
+    { power: 100, scaling: "attack", basicAttack: true },
+  );
+  next = applyEquipmentHitEffects(
+    counter.state,
+    playerId,
+    enemyId,
+    counter.hit,
+    true,
+    true,
+  );
+  return addLog(
+    next,
+    counter.hit
+      ? `${player.name} counters ${enemy.name} for ${counter.damage} damage.`
+      : `${player.name} counters ${enemy.name}, but misses.`,
+  );
 }
 
 function addStatusDirect<T extends BattleCombatant>(
@@ -2014,6 +2089,7 @@ function resetPlayerPhase(
       turnEnded: false,
       turnStarted: false,
       mainActionBlocked: false,
+      counterStance: false,
       cooldownUsedThisTurn: [],
       movementUndo: null,
     })),
@@ -3067,6 +3143,15 @@ export function getPlayerAttackTargets(
   unitId: string,
 ): SliceEnemy[] {
   const attacker = getPlayer(state, unitId);
+  return getPlayerAttackTargetsAtPosition(state, unitId, attacker.position);
+}
+
+export function getPlayerAttackTargetsAtPosition(
+  state: SliceBattleState,
+  unitId: string,
+  position: GridPosition,
+): SliceEnemy[] {
+  const attacker = getPlayer(state, unitId);
   if (
     state.phase !== "player" ||
     !isAlive(attacker) ||
@@ -3081,7 +3166,7 @@ export function getPlayerAttackTargets(
     if (!isAlive(enemy) || !isEnemyVisible(state, enemy)) {
       return false;
     }
-    const distance = manhattanDistance(attacker.position, enemy.position);
+    const distance = manhattanDistance(position, enemy.position);
     return (
       distance >= attacker.basicAttack!.range.min &&
       distance <= attacker.basicAttack!.range.max
@@ -3719,6 +3804,7 @@ export function guardPlayer(
   next = storeCombatant(next, {
     ...unit,
     guarded: true,
+    counterStance: false,
     doubleRegenPending: true,
   });
   next = finishPlayerAction(next, unitId, random);
@@ -3741,9 +3827,13 @@ export function waitPlayer(
   if (unit.turnEnded || !isAlive(unit)) {
     throw new Error(`${unit.name} cannot Wait this turn.`);
   }
-  next = storeCombatant(next, { ...unit, doubleRegenPending: true });
+  next = storeCombatant(next, {
+    ...unit,
+    counterStance: true,
+    doubleRegenPending: true,
+  });
   next = finishPlayerAction(next, unitId, random);
-  const message = `${unit.name} waits and ends their turn.`;
+  const message = `${unit.name} waits and prepares to counter if an enemy strikes within weapon range.`;
   next = addLog(next, message);
   return { state: next, message };
 }

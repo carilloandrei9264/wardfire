@@ -91,7 +91,7 @@ A map is a grid of one-character codes (plus unit placements in data). This lege
 | `m` | Magma | | `c` | Consecrated Ground |
 | `#` | Wall / Cliff | | `P` | Deployment tile (plain plus the deployment overlay) |
 
-`previews/Map_Mockup_Chapter1.png` shows the real **Chapter 1** map (12 × 9) drawn with these tiles, the deployment overlay, a movement range, the four race sprites, and six enemy placeholders.
+`previews/Map_Mockup_Chapter1.png` is the original **Chapter 1** concept map (12 × 9), drawn with these tiles, the deployment overlay, a movement range, the four race sprites, and six enemy placeholders. The runtime Chapter 1 pilot has since been expanded to 24 × 12 while retaining the existing terrain set.
 
 ---
 
@@ -106,10 +106,11 @@ The game is a **web game, desktop first**, so maps are **landscape** (width at l
 | 16 × 11 | 512 × 352 | 768 × 528 |
 | 18 × 12 | 576 × 384 | 864 × 576 |
 | 20 × 14 (largest boss maps) | 640 × 448 | 960 × 672 |
+| 24 × 12 (Chapter 1 pilot) | 768 × 384 | 1152 × 576 |
 
 - **Desktop (primary):** 3× is the default. A typical browser window has room for an 18 × 12 map at 3× (864 × 576) with the side panels from `Vertical_Slice_Plan.md` §6. Maps that are larger than the window pan with the mouse or arrow keys and zoom between 1× and 3×.
 - **Phones and tablets (secondary):** supported in **landscape**. 2× fits a 12 × 9 map on a small phone; larger maps pan and zoom with touch.
-- **Size limits:** landscape only, at least **9 tiles** on the short side and at most **20 tiles** on the long side.
+- **Size limits:** planned maps are landscape, at least **9 tiles** on the short side and at most **20 tiles** on the long side. Chapter 1's 24 × 12 layout is a pilot exception for validating wider battlefields.
 - The units on the map stay **16 × 16 sprites at the same scale as the tiles**, so one tile holds one unit.
 
 ---

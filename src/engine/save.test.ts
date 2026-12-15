@@ -94,6 +94,8 @@ describe("battle save records", () => {
     const state = createSliceBattleState(chapterOne);
     const legacyState = {
       ...state,
+      players: state.players.map(({ counterStance: _counterStance, ...player }) => player),
+      enemies: state.enemies.map(({ counterStance: _counterStance, ...enemy }) => enemy),
       turnLimit: undefined,
       battleId: undefined,
       usesGuildInventory: undefined,
@@ -108,6 +110,7 @@ describe("battle save records", () => {
     expect(saved.state.turnLimit).toBeNull();
     expect(saved.state.battleId).toBe("battle-ch01-789");
     expect(saved.state.usesGuildInventory).toBe(false);
+    expect(saved.state.players.every((player) => !player.counterStance)).toBe(true);
   });
 
   it("rejects malformed or unsupported save records", () => {

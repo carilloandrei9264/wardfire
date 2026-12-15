@@ -58,7 +58,7 @@ Every chapter follows the same loop:
 
 ### Map rules
 
-- **Size:** standard 12×9 to 18×12; boss maps 18×13 to 20×14. Maps are landscape (width × height), at least 9 tiles on the short side (`Terrain_Art.md` §6).
+- **Size:** standard 12×9 to 18×12; boss maps 18×13 to 20×14. Maps are landscape (width × height), at least 9 tiles on the short side (`Terrain_Art.md` §6). Chapter 1 currently has a one-off 24×12 runtime pilot to validate larger battlefields; other maps keep their planned dimensions.
 - **Deployment zone:** a block of at least **squad size + 4** tiles on the player's edge. Boss maps give a zone of 16 tiles. A **Tactician** adds 2 tiles.
 - **Turn limits:** Seize maps allow 15 turns. Survive maps use their listed turn count. Rout and Defeat Boss maps have no limit.
 - **Fog of war:** used on marked maps (about 1 in 4 battles). Units see 5 tiles. Recon lifts it.
@@ -124,7 +124,7 @@ The columns: **Lv** is the enemy level of regular units; elites are +1 and mini-
 
 | Ch | Title | Lv | Objective | Map | Terrain | Enemies | Joins / rewards | Notes |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **A Quiet Road** | 1 | Rout | 12×9 | Plain, Forest | Forest Wolf, Wild Boar, Green Slime | Bran joins | Teaches: move, attack, Guard, forest cover |
+| 1 | **A Quiet Road** | 1 | Rout | 24×12 pilot | Plain, Forest, Rough, Fort, Wall | Forest Wolf, Wild Boar, Green Slime | Bran joins | Teaches: move, attack, Guard, forest cover |
 | 2 | **Wolves at Hollow Brook** | 2 | Rout | 13×10 | Plain, Forest | Forest Wolf, Forest Bandit, Harpy | Lirael joins | Teaches: ranged attacks, facing, flank, follow-ups |
 | 3 | **The Blighted Grove** | 3 | Seize | 14×10 | Forest, Rough | Mossling, Spore Shroom, Giant Spider; elite: Treant Sapling | Mira joins | Teaches: healing, statuses (Poison), first elite |
 | 4 | **Poachers’ Camp** | 3 | Rout | 14×10 | Plain, Forest, Fort | Forest Bandit, Bandit Archer; elite: Forest Ogre | Unlocks side mission: The Poacher’s Trail | Teaches: skills and cooldowns, Fort tiles, DEF debuffs |

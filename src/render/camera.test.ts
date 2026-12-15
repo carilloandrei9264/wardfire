@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getCameraOffset,
+  getFitZoom,
   stepZoom,
   zoomAtPoint,
   type CameraState,
@@ -41,10 +42,17 @@ describe("map camera", () => {
     expect((point.y - after.y) / 48).toBeCloseTo(worldPoint.y);
   });
 
-  it("keeps zoom within the 1x to 5x range", () => {
-    expect(stepZoom(1, -1)).toBe(1);
+  it("keeps zoom within the 0.5x to 5x range", () => {
+    expect(stepZoom(0.5, -1)).toBe(0.5);
     expect(stepZoom(4, 1)).toBe(5);
     expect(stepZoom(5, 1)).toBe(5);
-    expect(stepZoom(2, -1)).toBe(1);
+    expect(stepZoom(1, -1)).toBe(0.75);
+  });
+
+  it("chooses the largest zoom that fits the complete map", () => {
+    expect(getFitZoom(830, 236, 13, 10)).toBe(1.25);
+    expect(getFitZoom(568, 500, 12, 9)).toBe(2.5);
+    expect(getFitZoom(300, 160, 20, 14)).toBe(0.5);
+    expect(stepZoom(2, 1)).toBe(2.5);
   });
 });

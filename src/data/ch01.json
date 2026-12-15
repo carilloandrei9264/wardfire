@@ -3,20 +3,23 @@
   "region": "whispering-forest",
   "title": "A Quiet Road",
   "level": 1,
-  "width": 12,
-  "height": 9,
+  "width": 24,
+  "height": 12,
   "objective": "Rout all enemies",
   "deploymentTiles": 8,
   "grid": [
-    "..FF....FF..",
-    ".FFF......FF",
-    "..F......R..",
-    ".....RR.....",
-    "##..R....F..",
-    "....FF.....#",
-    "PP..FF..f...",
-    "PPP.....F...",
-    "PPP........."
+    "..FF....FF......FF..F...",
+    ".FFF......FF...F....R...",
+    "..F......R...F...R......",
+    ".....RR.......RR....F...",
+    "##..R....F....#....F....",
+    "....FF.....#....FF..##..",
+    "PP..FF..f.......F.......",
+    "PPP.....F.......R...F...",
+    "PPP..............FF.....",
+    "....F...R......F....F...",
+    "...RR....F....RR....F...",
+    "F....##.........FF..f..."
   ],
   "playerUnits": [
     {
@@ -73,7 +76,7 @@
       "glyph": "K",
       "tag": "BEAST",
       "ai": "pack",
-      "position": { "x": 9, "y": 2 }
+      "position": { "x": 19, "y": 2 }
     },
     {
       "id": "wolf-3",
@@ -82,7 +85,7 @@
       "glyph": "K",
       "tag": "BEAST",
       "ai": "pack",
-      "position": { "x": 7, "y": 3 }
+      "position": { "x": 17, "y": 3 }
     },
     {
       "id": "boar-1",
@@ -91,7 +94,7 @@
       "glyph": "B",
       "tag": "BEAST",
       "ai": "aggressive",
-      "position": { "x": 9, "y": 3 }
+      "position": { "x": 21, "y": 3 }
     },
     {
       "id": "slime-1",
@@ -100,7 +103,7 @@
       "glyph": "w",
       "tag": "SLIME",
       "ai": "aggressive",
-      "position": { "x": 10, "y": 4 }
+      "position": { "x": 20, "y": 4 }
     },
     {
       "id": "slime-2",
@@ -109,7 +112,7 @@
       "glyph": "w",
       "tag": "SLIME",
       "ai": "aggressive",
-      "position": { "x": 10, "y": 5 }
+      "position": { "x": 22, "y": 5 }
     }
   ]
 }

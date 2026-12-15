@@ -8,31 +8,34 @@ import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
 
 describe("Chapter 1 map data", () => {
-  it("accepts the documented 12 by 9 map and its placements", () => {
+  it("accepts the expanded 24 by 12 map and its placements", () => {
     const map = parseChapterMap(chapterOneData);
 
-    expect([map.width, map.height]).toEqual([12, 9]);
+    expect([map.width, map.height]).toEqual([24, 12]);
     expect(map.playerUnits).toHaveLength(4);
     expect(map.enemies).toHaveLength(6);
     expect(map.grid.join("").split("P")).toHaveLength(9);
     expect(map.grid).toEqual([
-      "..FF....FF..",
-      ".FFF......FF",
-      "..F......R..",
-      ".....RR.....",
-      "##..R....F..",
-      "....FF.....#",
-      "PP..FF..f...",
-      "PPP.....F...",
-      "PPP.........",
+      "..FF....FF......FF..F...",
+      ".FFF......FF...F....R...",
+      "..F......R...F...R......",
+      ".....RR.......RR....F...",
+      "##..R....F....#....F....",
+      "....FF.....#....FF..##..",
+      "PP..FF..f.......F.......",
+      "PPP.....F.......R...F...",
+      "PPP..............FF.....",
+      "....F...R......F....F...",
+      "...RR....F....RR....F...",
+      "F....##.........FF..f...",
     ]);
     expect(map.enemies.map(({ position }) => [position.x, position.y])).toEqual([
       [8, 1],
-      [9, 2],
-      [7, 3],
-      [9, 3],
-      [10, 4],
-      [10, 5],
+      [19, 2],
+      [17, 3],
+      [21, 3],
+      [20, 4],
+      [22, 5],
     ]);
   });
 

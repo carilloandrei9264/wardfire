@@ -2,7 +2,9 @@
 
 Wardfire is a solo, turn-based tactical RPG. The browser prototype includes a full 32-chapter campaign catalog, both route branches, 19 side missions, standalone Chapter battles, a Guild Hall, promotions, boss fights, and a clearly labeled M3 Mechanics Lab. It supports player and enemy turns, movement, weapon attacks, skills, items, objectives, fog, delayed Charge spells, Spirit Pacts, rewards, and per-battle IndexedDB autosaves.
 
-Blue movement and red attack tiles pulse on the map. Use **Enemy Threat** to preview enemy danger zones, **Undo Move** before a unit acts, and **Inspect Map** or an info button to open brief unit or terrain details. The current phase and latest battle event remain visible during play.
+The compact battle heading and squad selector leave more room for the map; the redundant top navigation is removed from battle, with the terrain context menu and post-battle flow providing those routes. Chapter 1 now pilots a wider 24×12 battlefield; other battle maps are unchanged. Blue movement and red attack tiles pulse together when a unit is selected. After moving, choose **Attack**, **Skills**, **Defend**, **Item**, or **Wait**; switching to another unit undoes a pending move until an action is chosen. Wait prepares a Speed-based counter when a nearby enemy lands a hit, at a cost of 5 STM. The map opens at a fit-to-view zoom; use **Fit map** to reframe it after zooming or panning, and **Enemy Threat** to preview enemy danger zones.
+
+Hover over map tiles for live unit and terrain summaries. Press **R** to inspect a tile; right-click a unit for its stats, mastery, inventory, and status sheets, or right-click open terrain for field options. **MAIN MENU** opens the title and camp screens, game modes, tutorial, settings, and current-chapter save controls. The save screen uses the existing per-chapter autosave. Directional facing is shown beneath standing units, and a prominent phase banner stays over the map.
 
 ## Run and verify
 

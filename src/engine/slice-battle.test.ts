@@ -20,6 +20,8 @@ import {
   getEnemyTurnOrder,
   getEnemyThreatTiles,
   getPendingChargeTiles,
+  getPlayerAttackTargets,
+  getPlayerAttackTargetsAtPosition,
   getReachablePlayerTiles,
   getPlayerSkills,
   getPlayerItemCleansableStatuses,
@@ -77,6 +79,52 @@ function updateEnemy(
 }
 
 describe("Battle system rules", () => {
+  it("halves flank and rear damage bonuses against mini-bosses and bosses", () => {
+    const makeMap = (rank?: "boss") => ({
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 6, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3"
+          ? { ...enemy, position: { x: 7, y: 3 }, ...(rank ? { rank } : {}) }
+          : enemy,
+      ),
+    });
+    const angleForecasts = (rank?: "boss") => {
+      const map = makeMap(rank);
+      const initial = createSliceBattleState(map);
+      const facingEast = updateEnemy(initial, "wolf-3", { facing: "east" });
+      const rear = previewPlayerAttack(facingEast, map, "bran", "wolf-3");
+      const attackerFacingTarget = updatePlayer(facingEast, "bran", {
+        position: { x: 8, y: 3 },
+      });
+      const front = previewPlayerAttack(attackerFacingTarget, map, "bran", "wolf-3");
+      const flankState = updatePlayer(facingEast, "bran", {
+        position: { x: 7, y: 2 },
+      });
+      const flank = previewPlayerAttack(flankState, map, "bran", "wolf-3");
+      return { rear, front, flank };
+    };
+
+    const normal = angleForecasts();
+    expect(normal.rear.damage).toBeGreaterThan(normal.front.damage);
+    expect(normal.rear.critChance).toBeGreaterThan(normal.front.critChance);
+    expect(normal.flank.damage).toBeGreaterThan(normal.front.damage);
+    expect(normal.flank.hitChance).toBeGreaterThan(normal.front.hitChance);
+
+    const boss = angleForecasts("boss");
+    expect(boss.rear.damage).toBeGreaterThan(boss.front.damage);
+    expect(boss.rear.critChance).toBe(boss.front.critChance);
+    expect(boss.rear.hitChance).toBe(boss.front.hitChance);
+    expect(boss.rear.damage - boss.front.damage)
+      .toBeLessThan(normal.rear.damage - normal.front.damage);
+    expect(boss.flank.damage).toBeGreaterThan(boss.front.damage);
+    expect(boss.flank.hitChance).toBe(boss.front.hitChance);
+    expect(boss.flank.damage - boss.front.damage)
+      .toBeLessThan(normal.flank.damage - normal.front.damage);
+  });
+
   it("applies equipped rare-weapon passives to positioning, range, and stamina", () => {
     const meleeMap = {
       ...chapterOne,
@@ -812,6 +860,28 @@ describe("M3 chapter objectives and battle mechanics", () => {
     )).toEqual([]);
   });
 
+  it("previews attack targets reachable from legal movement positions", () => {
+    const map = {
+      ...chapterOne,
+      fog: false,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 4, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3"
+          ? { ...enemy, position: { x: 7, y: 3 } }
+          : enemy,
+      ),
+    };
+    const state = createSliceBattleState(map);
+
+    expect(getPlayerAttackTargets(state, "bran").map((enemy) => enemy.id))
+      .not.toContain("wolf-3");
+    expect(getPlayerAttackTargetsAtPosition(state, "bran", { x: 6, y: 3 })
+      .map((enemy) => enemy.id))
+      .toContain("wolf-3");
+  });
+
   it("allows undoing movement before the unit takes its main action", () => {
     const state = createSliceBattleState(chapterOne);
     const bran = state.players.find((player) => player.id === "bran");
@@ -834,6 +904,21 @@ describe("M3 chapter objectives and battle mechanics", () => {
     expect(() => undoPlayerMovement(finished, "bran")).toThrow(
       /can no longer be undone/,
     );
+  });
+
+  it("allows units to traverse the expanded Chapter 1 field", () => {
+    const state = updatePlayer(createSliceBattleState(chapterOne), "bran", {
+      position: { x: 11, y: 6 },
+      turnStarted: true,
+      activationCount: 1,
+    });
+
+    const reachable = getReachablePlayerTiles(state, chapterOne, "bran");
+    expect(
+      reachable.some(
+        ({ position }) => position.x === 14 && position.y === 6,
+      ),
+    ).toBe(true);
   });
 
   it("charges STM for basic attacks and follow-ups", () => {
@@ -1083,6 +1168,7 @@ describe("M3 chapter objectives and battle mechanics", () => {
     expect(guardState.players.find((unit) => unit.id === "bran")).toMatchObject({
       stm: 90,
       guarded: true,
+      counterStance: false,
       doubleRegenPending: true,
     });
 
@@ -1090,5 +1176,52 @@ describe("M3 chapter objectives and battle mechanics", () => {
     const nextActivation = activatePlayerUnit(nextRound, chapterOne, "bran");
     expect(nextActivation.state.players.find((unit) => unit.id === "bran"))
       .toMatchObject({ stm: 120, mp: 14 });
+  });
+
+  it("allows a nearby Wait stance to counter an enemy attack", () => {
+    const positions: Record<string, { x: number; y: number }> = {
+      bran: { x: 0, y: 6 },
+      lirael: { x: 0, y: 0 },
+      mira: { x: 1, y: 0 },
+      tobias: { x: 2, y: 0 },
+    };
+    const map = {
+      ...chapterOne,
+      fog: false,
+      playerUnits: chapterOne.playerUnits.map((unit) => {
+        const position = positions[unit.id];
+        return position ? { ...unit, position } : unit;
+      }),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3"
+          ? { ...enemy, position: { x: 1, y: 6 } }
+          : enemy,
+      ),
+    };
+    const initial = createSliceBattleState(map);
+    const waited = waitPlayer(initial, map, "bran", hitRolls).state;
+    const enemyPhase = prepareEnemyPhase(waited, map, hitRolls);
+    const enemyHp = enemyPhase.enemies.find((enemy) => enemy.id === "wolf-3")?.hp;
+    const result = resolveEnemyTurn(enemyPhase, map, "wolf-3", hitRolls).state;
+    const bran = result.players.find((player) => player.id === "bran");
+    const wolf = result.enemies.find((enemy) => enemy.id === "wolf-3");
+
+    expect(bran?.counterStance).toBe(true);
+    expect(result.log.some((entry) => entry.includes("Bran Ironhand counters")))
+      .toBe(true);
+    expect(bran?.stm).toBeLessThan(120);
+    expect(wolf?.hp).toBeLessThan(enemyHp ?? Infinity);
+
+    const missedResult = resolveEnemyTurn(
+      enemyPhase,
+      map,
+      "wolf-3",
+      missRolls,
+    ).state;
+    const missedBran = missedResult.players.find((player) => player.id === "bran");
+    expect(missedBran?.stm).toBe(120);
+    expect(
+      missedResult.log.some((entry) => entry.includes("Bran Ironhand counters")),
+    ).toBe(false);
   });
 });
