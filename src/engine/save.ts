@@ -7,8 +7,11 @@ import {
   getGuildSettlementStanding,
   LIMITED_CONSUMABLE_SHOP_STOCK,
   LIMITED_MATERIAL_SHOP_STOCK,
+  FIELD_CAMP_SUPPORT_SLOTS,
   type GuildRegion,
   type GuildState,
+  type GuildUnit,
+  type CityServiceOffer,
 } from "./guild";
 import {
   createGuildQuestBoard,
@@ -17,9 +20,12 @@ import {
   type GuildQuestOffer,
 } from "./guild-quests";
 import {
-  isRecruitCampaignNodeId,
   isRecruitId,
 } from "./recruits";
+import {
+  BACKGROUND_TRAITS,
+  PERSONALITY_TRAITS,
+} from "./character-catalog";
 import {
   isPromotionElement,
   isPromotionPath,
@@ -27,9 +33,17 @@ import {
   type UnitPromotion,
 } from "./promotions";
 import {
+  FULL_CAMPAIGN_NODES,
+  SIDE_MISSION_NODES,
   isCampaignRouteChoice,
   type CampaignRouteChoices,
 } from "./campaign";
+import {
+  getWorldLocationForRegion,
+  isCityLocationId,
+  isWorldLocationId,
+  type WorldLocationId,
+} from "./world-map";
 
 const DATABASE_NAME = "wardfire-slice1";
 const DATABASE_VERSION = 2;
@@ -187,7 +201,11 @@ function parseRecruitedUnitIds(value: unknown): string[] {
 
 function parseClearedCampaignNodeIds(value: unknown): GuildState["clearedCampaignNodeIds"] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every(isRecruitCampaignNodeId)) {
+  const isKnownNode = (nodeId: unknown): nodeId is string =>
+    typeof nodeId === "string" &&
+    (FULL_CAMPAIGN_NODES.some((node) => node.id === nodeId) ||
+      SIDE_MISSION_NODES.some((node) => node.id === nodeId));
+  if (!Array.isArray(value) || !value.every(isKnownNode)) {
     throw new Error("The guild save contains invalid cleared campaign node IDs.");
   }
   if (new Set(value).size !== value.length) {
@@ -305,6 +323,167 @@ function parseLimitedConsumableStock(value: unknown): Record<string, number> {
     }
     return [item.id, count];
   }));
+}
+
+function parseItemCounts(value: unknown, label: string): Record<string, number> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`The guild save contains invalid ${label}.`);
+  }
+  const record = value as Record<string, unknown>;
+  const result: Record<string, number> = {};
+  for (const [id, count] of Object.entries(record)) {
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+      throw new Error(`The guild save contains an invalid ${label} count for "${id}".`);
+    }
+    result[id] = count;
+  }
+  return result;
+}
+
+function isCarriableSupplyId(id: string): boolean {
+  return id === "potion" || LIMITED_CONSUMABLE_SHOP_STOCK.some((item) => item.id === id);
+}
+
+function parseCarriedSupplies(
+  value: unknown,
+  legacyInventory: Record<string, number>,
+): { inventory: Record<string, number>; carriedSupplies: Record<string, number> } {
+  const inventory = { ...legacyInventory };
+  if (value === undefined) {
+    const carriedSupplies: Record<string, number> = {};
+    for (const id of Object.keys(inventory).filter(isCarriableSupplyId)) {
+      carriedSupplies[id] = inventory[id] ?? 0;
+      delete inventory[id];
+    }
+    return { inventory, carriedSupplies };
+  }
+  const carriedSupplies = parseItemCounts(value, "carried supplies");
+  const unknownSupply = Object.keys(carriedSupplies).find((id) => !isCarriableSupplyId(id));
+  if (unknownSupply) {
+    throw new Error(`The guild save contains unsupported carried supply "${unknownSupply}".`);
+  }
+  return { inventory, carriedSupplies };
+}
+
+function parseCityCandidate(value: unknown): GuildUnit {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains a malformed city recruit candidate.");
+  }
+  const candidate = value as Record<string, unknown>;
+  const isGuildRace = (race: unknown): race is GuildUnit["race"] =>
+    race === "human" || race === "elf" || race === "dwarf" || race === "beastkin";
+  const isPersonalityTrait = (trait: unknown): trait is GuildUnit["personalityTrait"] =>
+    typeof trait === "string" && PERSONALITY_TRAITS.some((known) => known === trait);
+  const isBackgroundTrait = (trait: unknown): trait is GuildUnit["backgroundTrait"] =>
+    typeof trait === "string" && BACKGROUND_TRAITS.some((known) => known === trait);
+  if (
+    typeof candidate.id !== "string" ||
+    typeof candidate.name !== "string" ||
+    typeof candidate.classId !== "string" ||
+    typeof candidate.className !== "string" ||
+    typeof candidate.subclass !== "string" ||
+    !isGuildRace(candidate.race) ||
+    (candidate.personalityTrait !== undefined && !isPersonalityTrait(candidate.personalityTrait)) ||
+    (candidate.backgroundTrait !== undefined && !isBackgroundTrait(candidate.backgroundTrait)) ||
+    typeof candidate.level !== "number" ||
+    !Number.isInteger(candidate.level) ||
+    candidate.level < 1 ||
+    candidate.level > 25 ||
+    (candidate.experience !== undefined &&
+      (typeof candidate.experience !== "number" || candidate.experience < 0)) ||
+    (candidate.masteryPoints !== undefined &&
+      (typeof candidate.masteryPoints !== "number" || candidate.masteryPoints < 0)) ||
+    (candidate.equipment !== undefined &&
+      (!Array.isArray(candidate.equipment) ||
+        !candidate.equipment.every((id) => typeof id === "string")))
+  ) {
+    throw new Error("The guild save contains an invalid city recruit candidate.");
+  }
+  return {
+    id: candidate.id,
+    name: candidate.name,
+    race: candidate.race,
+    classId: candidate.classId,
+    className: candidate.className,
+    level: candidate.level,
+    experience: typeof candidate.experience === "number" ? candidate.experience : 0,
+    masteryPoints: typeof candidate.masteryPoints === "number" ? candidate.masteryPoints : 0,
+    subclass: candidate.subclass,
+    ...(isPersonalityTrait(candidate.personalityTrait)
+      ? { personalityTrait: candidate.personalityTrait }
+      : {}),
+    ...(isBackgroundTrait(candidate.backgroundTrait)
+      ? { backgroundTrait: candidate.backgroundTrait }
+      : {}),
+    state: "idle",
+    equipment: Array.isArray(candidate.equipment) ? candidate.equipment : [],
+  };
+}
+
+function isCityMerchantItemId(
+  value: unknown,
+): value is NonNullable<CityServiceOffer["merchantItemId"]> {
+  return value === "potion" ||
+    LIMITED_CONSUMABLE_SHOP_STOCK.some((item) => item.id === value);
+}
+
+function parseCityServiceOffers(
+  value: unknown,
+  completedBattles: number,
+): GuildState["cityOffers"] {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("The guild save contains invalid city service offers.");
+  }
+  const record = value as Record<string, unknown>;
+  const result: GuildState["cityOffers"] = {};
+  for (const [cityId, rawOffer] of Object.entries(record)) {
+    if (!isCityLocationId(cityId)) {
+      throw new Error(`The guild save contains city service offers for unsupported city "${cityId}".`);
+    }
+    if (typeof rawOffer !== "object" || rawOffer === null || Array.isArray(rawOffer)) {
+      throw new Error(`The guild save contains an invalid service offer for "${cityId}".`);
+    }
+    const offer = rawOffer as Record<string, unknown>;
+    if (
+      typeof offer.battleCycle !== "number" ||
+      !Number.isInteger(offer.battleCycle) ||
+      offer.battleCycle < 0 ||
+      offer.battleCycle > completedBattles ||
+      (offer.event !== undefined && offer.event !== "festival" && offer.event !== "merchant") ||
+      typeof offer.eventClaimed !== "boolean" ||
+      typeof offer.recruitHired !== "boolean"
+    ) {
+      throw new Error(`The guild save contains an invalid service offer for "${cityId}".`);
+    }
+    const merchantItemId = offer.merchantItemId;
+    if (merchantItemId !== undefined && !isCityMerchantItemId(merchantItemId)) {
+      throw new Error(`The guild save contains an invalid merchant offer for "${cityId}".`);
+    }
+    if (offer.event === "merchant" && !isCityMerchantItemId(merchantItemId)) {
+      throw new Error(`The guild save contains a merchant event without an item for "${cityId}".`);
+    }
+    result[cityId] = {
+      battleCycle: offer.battleCycle,
+      ...(offer.event ? { event: offer.event } : {}),
+      eventClaimed: offer.eventClaimed,
+      ...(isCityMerchantItemId(merchantItemId) ? { merchantItemId } : {}),
+      ...(offer.recruitCandidate
+        ? { recruitCandidate: parseCityCandidate(offer.recruitCandidate) }
+        : {}),
+      recruitHired: offer.recruitHired,
+    };
+  }
+  return result;
+}
+
+function getLegacyWorldLocationId(clearedNodeIds: readonly string[]): WorldLocationId {
+  const latestNode = FULL_CAMPAIGN_NODES
+    .filter((node) => clearedNodeIds.includes(node.id))
+    .sort((left, right) => right.chapterNumber - left.chapterNumber)[0];
+  return latestNode
+    ? getWorldLocationForRegion(latestNode.region, "wilderness").id
+    : "hollow-brook";
 }
 
 function saveKeyForChapter(chapterId: string): string {
@@ -503,6 +682,22 @@ export async function deleteBattleSave(chapterId = "ch01"): Promise<void> {
   }).finally(() => database.close());
 }
 
+export async function clearGameSaves(): Promise<void> {
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction([STORE_NAME, GUILD_STORE_NAME], "readwrite");
+    transaction.objectStore(STORE_NAME).clear();
+    transaction.objectStore(GUILD_STORE_NAME).clear();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => {
+      reject(transaction.error ?? new Error("Unable to clear the campaign saves."));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("Clearing the campaign saves was aborted."));
+    };
+  }).finally(() => database.close());
+}
+
 export async function saveGuild(state: GuildState): Promise<void> {
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
@@ -549,7 +744,7 @@ export function parseGuildState(value: unknown): GuildState {
   }
   const record = value as Partial<GuildState>;
   if (
-    record.schemaVersion !== 1 ||
+    (record.schemaVersion !== 1 && record.schemaVersion !== 2 && record.schemaVersion !== 3) ||
     typeof record.gold !== "number" ||
     typeof record.reputation !== "number" ||
     !Array.isArray(record.roster) ||
@@ -610,8 +805,100 @@ export function parseGuildState(value: unknown): GuildState {
   )) {
     throw new Error("The guild save contains an unlinked accepted Dispatch Quest.");
   }
+  const clearedCampaignNodeIds = parseClearedCampaignNodeIds(record.clearedCampaignNodeIds);
+  const squadIds = parseGuildIds(record.squadIds, "squad");
+  const currentLocationId = record.currentLocationId === undefined
+    ? getLegacyWorldLocationId(clearedCampaignNodeIds)
+    : isWorldLocationId(record.currentLocationId)
+      ? record.currentLocationId
+      : (() => {
+          throw new Error(`The guild save contains an unsupported world location "${String(record.currentLocationId)}".`);
+        })();
+  const cityOffers = parseCityServiceOffers(record.cityOffers, completedBattles);
+  const storedInventory = parseItemCounts(record.inventory, "Guild Inventory");
+  const { inventory, carriedSupplies } = parseCarriedSupplies(
+    record.carriedSupplies,
+    storedInventory,
+  );
+  const roster = record.roster.map((unit) => {
+    if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {
+      throw new Error("The guild roster contains a malformed unit.");
+    }
+    if (
+      (unit.personalityTrait !== undefined &&
+        (typeof unit.personalityTrait !== "string" ||
+          !PERSONALITY_TRAITS.some((trait) => trait === unit.personalityTrait))) ||
+      (unit.backgroundTrait !== undefined &&
+        (typeof unit.backgroundTrait !== "string" ||
+          !BACKGROUND_TRAITS.some((trait) => trait === unit.backgroundTrait)))
+    ) {
+      throw new Error(`The guild save contains invalid traits for "${unit.id}".`);
+    }
+    let promotion: UnitPromotion | undefined;
+    if (unit.promotion !== undefined) {
+      if (
+        typeof unit.promotion !== "object" ||
+        unit.promotion === null ||
+        !isPromotionPath(unit.promotion.path) ||
+        typeof unit.promotion.promotedClassName !== "string" ||
+        (unit.promotion.element !== undefined &&
+          !isPromotionElement(unit.promotion.element)) ||
+        typeof unit.classId !== "string"
+      ) {
+        throw new Error(`The guild save contains an invalid promotion for "${unit.id}".`);
+      }
+      promotion = {
+        path: unit.promotion.path,
+        promotedClassName: unit.promotion.promotedClassName,
+        ...(unit.promotion.element ? { element: unit.promotion.element } : {}),
+      };
+      validateUnitPromotion(unit.classId, promotion);
+      if (unit.className !== promotion.promotedClassName) {
+        throw new Error(`The guild save contains a mismatched promoted class for "${unit.id}".`);
+      }
+    }
+    return {
+      ...unit,
+      ...(promotion ? { promotion } : {}),
+      experience: typeof unit.experience === "number" ? unit.experience : 0,
+      masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
+      charisma: typeof unit.charisma === "number" ? unit.charisma : 0,
+      equipment: Array.isArray(unit.equipment)
+        ? migrateGuildEquipmentIds(unit.equipment)
+        : [],
+    };
+  });
+  const campSupportIds = parseGuildIds(record.campSupportIds, "camp support");
+  const guildName = record.guildName === undefined
+    ? "Wayfarers"
+    : typeof record.guildName === "string" && record.guildName.trim().length > 0
+      ? record.guildName.trim()
+      : (() => {
+          throw new Error("The guild save contains an invalid guild name.");
+        })();
+  const leaderId = record.leaderId === undefined
+    ? undefined
+    : typeof record.leaderId === "string" &&
+        roster.some((unit) => unit.id === record.leaderId)
+      ? record.leaderId
+      : (() => {
+          throw new Error("The guild save contains an invalid guild leader.");
+        })();
+  if (
+    campSupportIds.length > FIELD_CAMP_SUPPORT_SLOTS ||
+    new Set(campSupportIds).size !== campSupportIds.length ||
+    campSupportIds.some((id) =>
+      squadIds.includes(id) ||
+      !roster.some((unit) => unit.id === id && unit.state === "idle"),
+    )
+  ) {
+    throw new Error("The guild save contains invalid Field Camp support assignments.");
+  }
   return {
     ...record,
+    schemaVersion: 3,
+    guildName,
+    ...(leaderId ? { leaderId } : {}),
     appliedBattleIds: Array.isArray(record.appliedBattleIds) ? record.appliedBattleIds : [],
     ownedEquipment: Array.isArray(record.ownedEquipment)
       ? migrateGuildEquipmentIds(record.ownedEquipment)
@@ -629,9 +916,15 @@ export function parseGuildState(value: unknown): GuildState {
     questBoard,
     questBoardRegion,
     questRotation,
-    clearedCampaignNodeIds: parseClearedCampaignNodeIds(record.clearedCampaignNodeIds),
+    clearedCampaignNodeIds,
     campaignRouteChoices: parseCampaignRouteChoices(record.campaignRouteChoices),
     recruitedUnitIds: parseRecruitedUnitIds(record.recruitedUnitIds),
+    currentLocationId,
+    cityOffers,
+    campSupportIds,
+    squadIds,
+    inventory,
+    carriedSupplies,
     limitedShopStock: parseLimitedShopStock(record.limitedShopStock),
     limitedConsumableStock: parseLimitedConsumableStock(record.limitedConsumableStock),
     clearedRegions: parseGuildRegions(record.clearedRegions),
@@ -639,44 +932,7 @@ export function parseGuildState(value: unknown): GuildState {
     defeatedBossIds: parseGuildIds(record.defeatedBossIds, "boss"),
     completedBattles,
     lastWoundedRecoveryBattle,
-    roster: record.roster.map((unit) => {
-      if (typeof unit !== "object" || unit === null || typeof unit.id !== "string") {
-        throw new Error("The guild roster contains a malformed unit.");
-      }
-      let promotion: UnitPromotion | undefined;
-      if (unit.promotion !== undefined) {
-        if (
-          typeof unit.promotion !== "object" ||
-          unit.promotion === null ||
-          !isPromotionPath(unit.promotion.path) ||
-          typeof unit.promotion.promotedClassName !== "string" ||
-          (unit.promotion.element !== undefined &&
-            !isPromotionElement(unit.promotion.element)) ||
-          typeof unit.classId !== "string"
-        ) {
-          throw new Error(`The guild save contains an invalid promotion for "${unit.id}".`);
-        }
-        promotion = {
-          path: unit.promotion.path,
-          promotedClassName: unit.promotion.promotedClassName,
-          ...(unit.promotion.element ? { element: unit.promotion.element } : {}),
-        };
-        validateUnitPromotion(unit.classId, promotion);
-        if (unit.className !== promotion.promotedClassName) {
-          throw new Error(`The guild save contains a mismatched promoted class for "${unit.id}".`);
-        }
-      }
-      return {
-        ...unit,
-        ...(promotion ? { promotion } : {}),
-        experience: typeof unit.experience === "number" ? unit.experience : 0,
-        masteryPoints: typeof unit.masteryPoints === "number" ? unit.masteryPoints : 0,
-        charisma: typeof unit.charisma === "number" ? unit.charisma : 0,
-        equipment: Array.isArray(unit.equipment)
-          ? migrateGuildEquipmentIds(unit.equipment)
-          : [],
-      };
-    }),
+    roster,
     dispatches: record.dispatches.map((dispatch) => {
       const savedType = String(dispatch.type);
       const type = savedType === "gathering" ? "mining" : savedType;

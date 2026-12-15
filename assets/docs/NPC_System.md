@@ -1,7 +1,7 @@
 # NPC System: Enemies, Bosses, and Recruits
 
 **Version:** 1.0 (draft)  
-**Focus:** Enemy stats and rules, AI behavior, the full enemy roster with drops, the four region bosses, boss disable resistance, and all recruitable NPCs with their traits.  
+**Focus:** Enemy stats and rules, AI behavior, the full enemy roster with drops, the four region bosses, boss disable resistance, and procedural recruit generation.
 **Status:** Structure is **[PROPOSED]** for approval. All numbers are first-pass defaults.  
 **Depends on:** `Class_System.md`, `Skill_System.md`, `Skill_Values.md`, `Stat_System.md`, `Equipment_and_Consumables.md`, `Materials_System.md`, `Economy_System.md`, `Guild_System.md`.
 
@@ -495,15 +495,14 @@ Unique items (`Equipment_and_Consumables.md`) cannot be crafted or sold. Each ha
 
 ## 10. Recruitable NPCs
 
-### 10.1 Rules **[PROPOSED]**
+### 10.1 Rules
 
-- **24 named recruits**, one for each lifestyle subclass, spread across the four regions. The player's own custom lead is separate.
-- Each recruit has a **fixed race, base class, path (if promoted), and subclass**. Recruits never change class or subclass.
-- Recruits **join at the listed level**. Those who join at Level 15 or higher are **already promoted** with the path shown.
-- **Mastery on joining:** 1.5 points per level above 1 in their main school (a Lv 10 recruit is nearly Rank D). Promoted recruits also have 1 point per level above 15 in their path school.
-- **Gear on joining:** Level 1–7 recruits wear Common gear. Level 8–15 recruits have a Rare weapon and Common armor. Level 16+ recruits have a full Rare set (no Epic).
-- Every recruit has **two traits**: one **Personality** trait (battle) and one **Background** trait (camp life). They are fixed.
-- **22 of 24 recruits join in one playthrough.** The four route-exclusive recruits (Ulrik or Sable, Mordecai or Drogan) depend on the route split (`Campaign_Structure.md` §5). All other recruits are always available. Join chapters are in `Campaign_Structure.md` §8.
+- The player creates **one custom Guild leader** at the start of a new campaign and begins with **four starter companions**.
+- Campaign milestones provide up to **24 recruitment opportunities**. The milestone schedule, level, and route conditions are authored, but each joining unit is generated at runtime; milestone records do not define a recruit's identity.
+- Each generated recruit receives a random name, one of the four races, any of the **17 base classes**, any of the **24 subclasses**, and one personality plus one background trait. Generated members are not locked to a fixed name/class/race combination.
+- Recruits join at the level defined for that milestone. Promotion, mastery, and joining equipment continue to use their normal progression rules.
+- The Adventure Guild can separately offer a random optional recruit; most visits offer none (`Guild_System.md` §2.2). Current prototype rates, refresh timing, fee, and roster cap are documented in that Guild System spec.
+- Trait names and effect targets are authored below, but runtime currently stores and displays the traits only; their effects remain future work.
 
 ### 10.2 Traits
 
@@ -534,7 +533,9 @@ Unique items (`Equipment_and_Consumables.md`) cannot be crafted or sold. Each ha
 | **Bargain Hunter** | −5% shop buy price (counts toward the −25% cap) |
 | **Well-Read** | Training and Research dispatches this unit joins have a 25% chance of one extra reward |
 
-### 10.3 Recruit roster
+### 10.3 Authored character references (not runtime recruit identities)
+
+The following named entries are narrative/art references only. They are **not fixed characters added to the player's roster**. Runtime campaign joins use the milestone and level gates above, then generate a fresh name, race, class, subclass, and trait pair. Names in the current code's legacy recruitment keys identify milestone slots for save compatibility, not unit identities.
 
 | # | Name | Race | Class | Subclass | Join Lv | Region | How they join | Traits | Hook |
 |---|---|---|---|---|---|---|---|---|---|

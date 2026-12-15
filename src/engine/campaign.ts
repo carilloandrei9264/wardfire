@@ -279,11 +279,11 @@ export function getFullCampaignProgress(clearedNodeIds: readonly string[]): {
 }
 
 function campaignDimensions(chapterNumber: number): { width: number; height: number } {
-  if (chapterNumber >= 30) return { width: 16, height: 12 };
-  if (chapterNumber >= 24) return { width: 18, height: 13 };
-  if (chapterNumber >= 17) return { width: 16, height: 11 };
-  if (chapterNumber >= 9) return { width: 16, height: 11 };
-  return { width: 14, height: 10 };
+  if (chapterNumber >= 30) return { width: 22, height: 15 };
+  if (chapterNumber >= 24) return { width: 20, height: 14 };
+  if (chapterNumber >= 17) return { width: 18, height: 13 };
+  if (chapterNumber >= 9) return { width: 18, height: 12 };
+  return { width: 16, height: 11 };
 }
 
 export function createCampaignChapterMap(node: CampaignNode): ChapterMap {
@@ -310,7 +310,9 @@ export function createCampaignChapterMap(node: CampaignNode): ChapterMap {
           node.objective.toLowerCase().startsWith("defeat") ? "defeat-boss" : "rout"
   );
   const bossId = `${node.id}-boss`;
-  const enemyCount = objectiveType === "rout" ? 6 : 4;
+  const enemyCount = objectiveType === "rout"
+    ? Math.min(10, Math.max(6, Math.floor(width / 2)))
+    : objectiveType === "defeat-boss" ? 6 : 5;
   const enemies: EnemyUnit[] = Array.from({ length: enemyCount }, (_, index) => {
     const boss = objectiveType === "defeat-boss" && index === enemyCount - 1;
     return {

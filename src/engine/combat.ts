@@ -11,7 +11,7 @@ import type {
 type AttributeTier = "H" | "M" | "L";
 type AttributeName = "str" | "dex" | "spd" | "con" | "int" | "fth";
 type ClassAttributes = Record<AttributeName, string> & { cha?: string };
-type ResourcePool = "physical" | "caster";
+type ResourcePool = "physical" | "caster" | "support";
 
 interface NumericRange {
   min: number;
@@ -77,6 +77,10 @@ interface CombatData {
 
 const combatConfig: CombatData = combatData;
 const resourceConfig = sliceOneData.resources;
+
+function isResourcePool(value: string): value is ResourcePool {
+  return value === "physical" || value === "caster" || value === "support";
+}
 
 export interface PlayerAttackProfile {
   weaponName: string;
@@ -217,7 +221,7 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
   ) + (unit.equipmentDefenseBonus ?? 0);
   const magicRes = 4 + 0.8 * (int + fth) + (unit.equipmentMagicResistanceBonus ?? 0);
   const movement = Math.max(3, classProfile.movement + raceProfile.movement);
-  if (classProfile.pool !== "physical" && classProfile.pool !== "caster") {
+  if (!isResourcePool(classProfile.pool)) {
     throw new Error(`Unknown resource pool "${classProfile.pool}".`);
   }
   const resources = resourceConfig[classProfile.pool];
@@ -229,16 +233,27 @@ export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
     if (!weapon) {
       throw new Error(`No weapon data exists for "${classProfile.weapon}".`);
     }
+    let weaponOffense: number;
     if (weapon.stat === "power") {
-      attack = 2 * str;
+      attack = weaponOffense = 2 * str;
     } else if (weapon.stat === "finesse") {
-      attack = str + dex;
+      attack = weaponOffense = str + dex;
+    } else if (weapon.stat === "magic") {
+      weaponOffense = 2 * int;
+    } else if (weapon.stat === "faith") {
+      weaponOffense = 2 * fth;
+    } else if (weapon.stat === "charisma") {
+      weaponOffense = 2 * cha;
     } else {
       throw new Error(`Unknown basic-attack stat "${weapon.stat}".`);
     }
     basicAttack = {
       weaponName: weapon.name,
-      offense: attack + weapon.weaponPower + (unit.equipmentAttackBonus ?? 0),
+      offense: weaponOffense +
+        weapon.weaponPower +
+        (weapon.stat === "magic" ? unit.equipmentMagicBonus ?? 0 : 0) +
+        (weapon.stat === "faith" ? unit.equipmentFaithPowerBonus ?? 0 : 0) +
+        (weapon.stat === "charisma" ? 0 : unit.equipmentAttackBonus ?? 0),
       range: weapon.range,
     };
   }

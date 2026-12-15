@@ -10,6 +10,7 @@ import chapterEightData from "../data/ch08.json";
 import mechanicsLabData from "../data/m3-mechanics-lab.json";
 import { parseChapterMap } from "./map";
 import { getPromotionSkillKit } from "./promotions";
+import { PLAYER_CLASSES } from "./character-catalog";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -51,6 +52,31 @@ const chapterEight = parseChapterMap(chapterEightData);
 const mechanicsLab = parseChapterMap(mechanicsLabData);
 const missRolls: RandomSource = { next: () => 0.99 };
 const hitRolls: RandomSource = { next: () => 0 };
+
+describe("base class loadouts", () => {
+  it("gives all 17 documented base classes an available opening skill", () => {
+    for (const playerClass of PLAYER_CLASSES) {
+      const baseUnit = chapterOne.playerUnits[0];
+      if (!baseUnit) throw new Error("Chapter 1 has no starter unit.");
+      const map = {
+        ...chapterOne,
+        playerUnits: [{
+          ...baseUnit,
+          id: `test-${playerClass.id}`,
+          name: `${playerClass.name} Test`,
+          race: "human" as const,
+          classId: playerClass.id,
+          className: playerClass.name,
+          level: 1,
+        }],
+      };
+      const state = createSliceBattleState(map);
+      const skills = getPlayerSkills(state, `test-${playerClass.id}`);
+      expect(skills.length, playerClass.name).toBeGreaterThan(0);
+      expect(skills.some((skill) => skill.available), playerClass.name).toBe(true);
+    }
+  });
+});
 
 function updatePlayer(
   state: SliceBattleState,

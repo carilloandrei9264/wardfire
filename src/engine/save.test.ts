@@ -3,7 +3,7 @@ import chapterOneData from "../data/ch01.json";
 import chapterThreeData from "../data/ch03.json";
 import { createSliceBattleState } from "./slice-battle";
 import { parseChapterMap } from "./map";
-import { parseSavedBattle } from "./save";
+import { parseGuildState, parseSavedBattle } from "./save";
 import { completeGuildBattle, createGuildState, type GuildUnit } from "./guild";
 
 const chapterOne = parseChapterMap(chapterOneData);
@@ -23,7 +23,47 @@ describe("battle save records", () => {
     expect(state.players.find((player) => player.id === "bran")?.experience).toBe(25);
   });
 
-  it("carries guild supplies, gold, and XP into the battle after camp", () => {
+  it("round-trips the custom guild identity and validates generated recruit traits", () => {
+    const starterRoster: GuildUnit[] = chapterOne.playerUnits.map((unit) => ({
+      id: unit.id,
+      name: unit.name,
+      race: unit.race,
+      classId: unit.classId,
+      className: unit.className,
+      level: unit.level,
+      experience: 0,
+      masteryPoints: 0,
+      subclass: "Caretaker",
+      state: "idle",
+      equipment: [],
+    }));
+    const leader: GuildUnit = {
+      ...starterRoster[0]!,
+      id: "guild-leader",
+      name: "Aster",
+      personalityTrait: "Steadfast",
+      backgroundTrait: "Lucky",
+    };
+    const guild = createGuildState([...starterRoster, leader], {
+      guildName: "Dawnward",
+      leaderId: leader.id,
+    });
+    const parsed = parseGuildState(guild);
+    expect(parsed.guildName).toBe("Dawnward");
+    expect(parsed.leaderId).toBe(leader.id);
+    expect(parsed.roster.find((unit) => unit.id === leader.id)).toMatchObject({
+      personalityTrait: "Steadfast",
+      backgroundTrait: "Lucky",
+    });
+    expect(() => parseGuildState({
+      ...guild,
+      roster: guild.roster.map((unit) =>
+        unit.id === leader.id ? { ...unit, personalityTrait: "Unlisted" } : unit,
+      ),
+    })).toThrow("invalid traits");
+  });
+
+  it("carries packed supplies, gold, and XP into battle while preserving Guild storage", () => {
     const roster: GuildUnit[] = chapterOne.playerUnits.map((unit, index) => ({
       id: unit.id,
       name: unit.name,
@@ -39,7 +79,7 @@ describe("battle save records", () => {
     }));
     const guildBefore = createGuildState(roster);
     const firstBattle = createSliceBattleState(chapterOne, {
-      inventory: guildBefore.inventory,
+      inventory: guildBefore.carriedSupplies,
       gold: guildBefore.gold,
       experienceByUnit: Object.fromEntries(
         guildBefore.roster.map((unit) => [unit.id, unit.experience]),
@@ -49,11 +89,11 @@ describe("battle save records", () => {
     const guildAfter = completeGuildBattle(guildBefore, firstBattle.battleId, {
       victory: true,
       gold: 125,
-      inventory: battleInventory,
+      carriedSupplies: battleInventory,
       playerProgress: [{ id: "bran", level: 4, experience: 15 }],
     });
     const nextBattle = createSliceBattleState(chapterOne, {
-      inventory: guildAfter.inventory,
+      inventory: guildAfter.carriedSupplies,
       gold: guildAfter.gold,
       experienceByUnit: Object.fromEntries(
         guildAfter.roster.map((unit) => [unit.id, unit.experience]),
@@ -62,6 +102,7 @@ describe("battle save records", () => {
 
     expect(nextBattle.usesGuildInventory).toBe(true);
     expect(nextBattle.inventory.potion).toBe(2);
+    expect(guildAfter.inventory.potion).toBe(guildBefore.inventory.potion);
     expect(nextBattle.gold).toBe(375);
     expect(nextBattle.players.find((player) => player.id === "bran")?.experience).toBe(15);
   });

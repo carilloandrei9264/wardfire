@@ -12,7 +12,7 @@ import { parseChapterMap } from "./map";
 const chapterOne = parseChapterMap(chapterOneData);
 
 describe("Chapter 1 player phase", () => {
-  it("allows all four recruits to move but limits M1 attacks to weapon users", () => {
+  it("allows all four recruits to move and use their class basic attacks", () => {
     const state = createBattleState(chapterOne);
 
     for (const unit of state.playerUnits) {
@@ -20,8 +20,7 @@ describe("Chapter 1 player phase", () => {
     }
     expect(
       state.playerUnits
-        .filter((unit) => unit.classId === "priest" || unit.classId === "fire_mage")
-        .every((unit) => unit.basicAttack === null),
+        .every((unit) => unit.basicAttack !== null),
     ).toBe(true);
   });
 

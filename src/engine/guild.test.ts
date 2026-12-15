@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   acceptGuildQuest,
   awardRecruitsForClearedNode,
+  buyCityMerchantOffer,
   chooseGuildCampaignRoute,
+  claimCityFestival,
   completeGuildBattle,
   buyGuildEquipment,
   buyGuildItem,
@@ -13,6 +15,7 @@ import {
   craftGuildEquipment,
   craftGuildPotion,
   createGuildState,
+  FIELD_CAMP_SUPPORT_SLOTS,
   EQUIPMENT,
   EQUIPMENT_PASSIVE_DESCRIPTIONS,
   EQUIPMENT_RECIPES,
@@ -31,9 +34,16 @@ import {
   sellGuildMaterial,
   sellGuildCurios,
   hasGuildSettlementBonusStock,
+  hireCityRecruitCandidate,
+  prepareCityServices,
+  removeGuildMember,
   setGuildQuestRegion,
+  setGuildCampSupportMember,
   setSquadMember,
   startGuildDispatch,
+  transferGuildSupply,
+  travelGuildToLocation,
+  GUILD_RECRUITMENT_FEE,
   type GuildUnit,
 } from "./guild";
 import { parseGuildState } from "./save";
@@ -64,6 +74,179 @@ const roster: GuildUnit[] = [
 ];
 
 describe("Guild Hall", () => {
+  it("keeps Guild storage separate from carried battle supplies", () => {
+    const state = createGuildState(roster);
+    const purchased = buyGuildItem({ ...state, gold: 500 }, "potion");
+    const packed = transferGuildSupply(purchased, "potion", 1, "to-party");
+    const stored = transferGuildSupply(packed, "potion", 1, "to-storage");
+
+    expect(purchased.inventory.potion).toBe(1);
+    expect(purchased.carriedSupplies.potion).toBe(3);
+    expect(packed.inventory.potion).toBe(0);
+    expect(packed.carriedSupplies.potion).toBe(4);
+    expect(stored.inventory.potion).toBe(1);
+    expect(stored.carriedSupplies.potion).toBe(3);
+    expect(transferGuildSupply(purchased, "potion", 2, "to-party")).toBe(purchased);
+  });
+
+  it("keeps the custom leader in the five-member opening squad and scales capacity by rank", () => {
+    const leader: GuildUnit = {
+      ...roster[0]!,
+      id: "guild-leader",
+      name: "Aster",
+    };
+    const state = createGuildState([...roster, leader], {
+      guildName: "Dawnward",
+      leaderId: leader.id,
+    });
+
+    expect(state).toMatchObject({
+      guildName: "Dawnward",
+      leaderId: "guild-leader",
+      squadIds: ["guild-leader", "bran", "lirael", "mira", "tobias"],
+    });
+    expect(setSquadMember(state, leader.id)).toBe(state);
+    expect(removeGuildMember(state, leader.id)).toBe(state);
+    expect([
+      getGuildRank(0).squadSize,
+      getGuildRank(300).squadSize,
+      getGuildRank(800).squadSize,
+      getGuildRank(1400).squadSize,
+      getGuildRank(2100).squadSize,
+    ]).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it("prepares city offers, rewards a festival once, and hires an available recruit", () => {
+    const state = createGuildState(roster);
+    const prepared = prepareCityServices(
+      { ...state, gold: 500 },
+      "hollow-brook",
+      sequenceRandom(0.1, 0.1, 0, 0, 0, 0),
+    );
+    const offer = prepared.cityOffers["hollow-brook"];
+    expect(offer?.event).toBe("festival");
+    expect(offer?.recruitCandidate).toBeDefined();
+    expect(offer?.recruitCandidate).toMatchObject({
+      personalityTrait: expect.any(String),
+      backgroundTrait: expect.any(String),
+    });
+
+    const claimed = claimCityFestival(prepared, "hollow-brook");
+    expect(claimed.morale).toBe(prepared.morale + 5);
+    expect(claimCityFestival(claimed, "hollow-brook")).toBe(claimed);
+
+    const hired = hireCityRecruitCandidate(claimed, "hollow-brook");
+    expect(hired.roster).toHaveLength(prepared.roster.length + 1);
+    expect(hired.gold).toBe(claimed.gold - GUILD_RECRUITMENT_FEE);
+    expect(hired.cityOffers["hollow-brook"]?.recruitHired).toBe(true);
+    expect(hireCityRecruitCandidate(hired, "hollow-brook")).toBe(hired);
+  });
+
+  it("generates city recruits from the full race, class, subclass, and trait pools", () => {
+    const prepared = prepareCityServices(
+      createGuildState(roster),
+      "hollow-brook",
+      sequenceRandom(0.9, 0, 0.99, 0.99, 0, 0, 0.99, 0.99, 0.99),
+    );
+    const candidate = prepared.cityOffers["hollow-brook"]?.recruitCandidate;
+
+    expect(candidate).toMatchObject({
+      classId: "shaman",
+      className: "Shaman",
+      race: "beastkin",
+      subclass: "Caretaker",
+      personalityTrait: "Quick Study",
+      backgroundTrait: "Well-Read",
+    });
+  });
+
+  it("sells traveling merchant offers into Guild storage", () => {
+    const state = { ...createGuildState(roster), gold: 500 };
+    const prepared = prepareCityServices(
+      state,
+      "hollow-brook",
+      sequenceRandom(0.1, 0.9, 0, 0.9),
+    );
+    expect(prepared.cityOffers["hollow-brook"]?.event).toBe("merchant");
+    const purchased = buyCityMerchantOffer(prepared, "hollow-brook");
+    expect(purchased.inventory.potion).toBe(1);
+    expect(purchased.carriedSupplies.potion).toBe(state.carriedSupplies.potion);
+    expect(purchased.cityOffers["hollow-brook"]?.eventClaimed).toBe(true);
+    expect(buyCityMerchantOffer(purchased, "hollow-brook")).toBe(purchased);
+  });
+
+  it("refreshes city event and recruit offers after a completed battle", () => {
+    const prepared = prepareCityServices(
+      createGuildState(roster),
+      "hollow-brook",
+      sequenceRandom(0.1, 0.1, 0.9),
+    );
+    const completed = completeGuildBattle(prepared, "city-refresh-battle", {
+      victory: true,
+    });
+    const refreshed = prepareCityServices(
+      completed,
+      "hollow-brook",
+      sequenceRandom(0.9, 0.9),
+    );
+
+    expect(refreshed.completedBattles).toBe(1);
+    expect(refreshed.cityOffers["hollow-brook"]).toMatchObject({
+      battleCycle: 1,
+      eventClaimed: false,
+      recruitHired: false,
+    });
+    expect(refreshed.cityOffers["hollow-brook"]?.event).toBeUndefined();
+    expect(refreshed.cityOffers["hollow-brook"]?.recruitCandidate).toBeUndefined();
+  });
+
+  it("limits camp support and moves between only unlocked connected locations", () => {
+    const supportRoster = [
+      ...roster,
+      { ...roster[0]!, id: "support-a", name: "Support A" },
+      { ...roster[1]!, id: "support-b", name: "Support B" },
+      { ...roster[2]!, id: "support-c", name: "Support C" },
+    ];
+    const state = createGuildState(supportRoster);
+    const firstSupport = setGuildCampSupportMember(state, "support-a");
+    const secondSupport = setGuildCampSupportMember(firstSupport, "support-b");
+    expect(FIELD_CAMP_SUPPORT_SLOTS).toBe(2);
+    expect(secondSupport.campSupportIds).toEqual(["support-a", "support-b"]);
+    expect(setGuildCampSupportMember(secondSupport, "support-c")).toBe(secondSupport);
+    expect(setSquadMember(firstSupport, "support-a")).toBe(firstSupport);
+
+    const forest = travelGuildToLocation(state, "whispering-forest");
+    expect(forest.currentLocationId).toBe("whispering-forest");
+    expect(travelGuildToLocation(forest, "tidewatch-harbor")).toBe(forest);
+    const afterChapterEight = {
+      ...forest,
+      clearedCampaignNodeIds: [...forest.clearedCampaignNodeIds, "ch08" as const],
+    };
+    expect(travelGuildToLocation(afterChapterEight, "tidewatch-harbor").currentLocationId)
+      .toBe("tidewatch-harbor");
+  });
+
+  it("removes members from squad and support without removing the final squad member", () => {
+    const state = {
+      ...createGuildState([
+        ...roster,
+        { ...roster[0]!, id: "support", name: "Support" },
+      ]),
+      campSupportIds: ["support"],
+    };
+    const removed = removeGuildMember(state, "bran");
+    expect(removed.roster.some((unit) => unit.id === "bran")).toBe(false);
+    expect(removed.squadIds).not.toContain("bran");
+    const removedSupport = removeGuildMember(removed, "support");
+    expect(removedSupport.campSupportIds).toEqual([]);
+    const onlyMember = {
+      ...removedSupport,
+      roster: [removedSupport.roster[0]!],
+      squadIds: [removedSupport.roster[0]!.id],
+    };
+    expect(removeGuildMember(onlyMember, onlyMember.roster[0]!.id)).toBe(onlyMember);
+  });
+
   it("starts with a rank-one guild and enforces squad size", () => {
     const state = createGuildState(roster);
     expect(getGuildRank(state.reputation).rank).toBe(1);
@@ -398,7 +581,7 @@ describe("Guild Hall", () => {
   it("crafts a potion from materials and gold", () => {
     const state = createGuildState(roster);
     const crafted = craftGuildPotion(state);
-    expect(crafted.inventory.potion).toBe(4);
+    expect(crafted.inventory.potion).toBe(1);
     expect(crafted.materials.field_herb).toBe(1);
     expect(crafted.gold).toBe(245);
   });
@@ -413,7 +596,7 @@ describe("Guild Hall", () => {
     expect(firstPurchase.gold).toBe(1050);
     expect(firstPurchase.limitedConsumableStock.phoenix_down).toBe(1);
     expect(secondPurchase.gold).toBe(600);
-    expect(secondPurchase.inventory.phoenix_down).toBe(3);
+    expect(secondPurchase.inventory.phoenix_down).toBe(2);
     expect(secondPurchase.limitedConsumableStock.phoenix_down).toBe(0);
     expect(buyGuildItem(secondPurchase, "phoenix_down", "sunken-dungeon"))
       .toBe(secondPurchase);
@@ -656,22 +839,41 @@ describe("Guild Hall", () => {
     expect(awardRecruitsForClearedNode(chapterThreeClear, "ch03")).toBe(chapterThreeClear);
 
     const chapterEightClear = awardRecruitsForClearedNode(chapterThreeClear, "ch08");
-    expect(chapterEightClear.roster.find((unit) => unit.id === "sylva")).toMatchObject({
-      classId: "verdant_mage",
+    expect(chapterEightClear.roster.find((unit) => unit.id === "guild-recruit-sylva")).toMatchObject({
       level: 6,
       state: "idle",
+      personalityTrait: expect.any(String),
+      backgroundTrait: expect.any(String),
     });
+    expect(chapterEightClear.roster.find((unit) => unit.id === "guild-recruit-sylva")?.name)
+      .not.toBe("Sylva Greenmantle");
 
-    const hiddenRouteClear = awardRecruitsForClearedNode(chapterThreeClear, "ch20-hidden-trail");
-    expect(hiddenRouteClear.roster.find((unit) => unit.id === "sable")).toMatchObject({
-      classId: "thief",
-      subclass: "Appraiser",
+    const hiddenRouteClear = awardRecruitsForClearedNode(chapterThreeClear, "ch20-hidden-trail", () => 0);
+    expect(hiddenRouteClear.roster.find((unit) => unit.id === "guild-recruit-sable")).toMatchObject({
+      classId: "warrior",
+      subclass: "Blacksmith",
       state: "idle",
     });
     expect(awardRecruitsForClearedNode(hiddenRouteClear, "ch20-main-pass").recruitedUnitIds)
       .not.toContain("ulrik");
     expect(awardRecruitsForClearedNode(hiddenRouteClear, "ch28-forgotten-stair").recruitedUnitIds)
       .toContain("mordecai");
+  });
+
+  it("records every completed campaign encounter for sequential map unlocks", () => {
+    const state = createGuildState(roster);
+    const chapterFour = completeGuildBattle(state, "chapter-four-clear", {
+      victory: true,
+      clearedCampaignNodeId: "ch04",
+    });
+    const chapterFive = completeGuildBattle(chapterFour, "chapter-five-clear", {
+      victory: true,
+      clearedCampaignNodeId: "ch05",
+    });
+
+    expect(chapterFour.clearedCampaignNodeIds).toContain("ch04");
+    expect(chapterFour.roster).toEqual(state.roster);
+    expect(chapterFive.clearedCampaignNodeIds).toContain("ch05");
   });
 
   it("unlocks longer mining dispatches at Guild Rank 2 and 3", () => {
@@ -1238,6 +1440,40 @@ describe("Guild Hall", () => {
     expect(legacy.lastWoundedRecoveryBattle).toBe(0);
     expect(legacy.roster[0]?.experience).toBe(0);
     expect(legacy.roster[0]?.masteryPoints).toBe(0);
+  });
+
+  it("migrates legacy shared consumables into carried supplies", () => {
+    const state = createGuildState(roster);
+    const legacy = parseGuildState({
+      ...state,
+      schemaVersion: 1,
+      currentLocationId: undefined,
+      cityOffers: undefined,
+      campSupportIds: undefined,
+      carriedSupplies: undefined,
+      inventory: {
+        ...state.inventory,
+        potion: 5,
+        phoenix_down: 2,
+        rare_blueprint: 1,
+      },
+      clearedCampaignNodeIds: ["ch08"],
+    });
+
+    expect(legacy.schemaVersion).toBe(3);
+    expect(legacy.currentLocationId).toBe("whispering-forest");
+    expect(legacy.carriedSupplies).toMatchObject({ potion: 5, phoenix_down: 2 });
+    expect(legacy.inventory).toEqual({ rare_blueprint: 1 });
+  });
+
+  it("accepts non-recruit chapter clears in saved campaign progress", () => {
+    const state = createGuildState(roster);
+    const parsed = parseGuildState({
+      ...state,
+      clearedCampaignNodeIds: ["ch04", "side-poachers-trail"],
+    });
+
+    expect(parsed.clearedCampaignNodeIds).toEqual(["ch04", "side-poachers-trail"]);
   });
 
   it("migrates previously owned Healing Staff gear to the Priest Prayer Book", () => {

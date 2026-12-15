@@ -18,7 +18,9 @@ import {
   buyGuildEquipment,
   buyGuildMaterial,
   buyGuildSettlementDeal,
+  buyCityMerchantOffer,
   acceptGuildQuest,
+  claimCityFestival,
   CODEX_TAGS,
   canEquipGuildEquipment,
   CONSUMABLE_RECIPES,
@@ -26,6 +28,7 @@ import {
   craftGuildEquipment,
   craftGuildPotion,
   createGuildState,
+  FIELD_CAMP_SUPPORT_SLOTS,
   equipGuildItem,
   completeGuildBattle,
   chooseGuildCampaignRoute,
@@ -40,7 +43,9 @@ import {
   getGuildSettlementStanding,
   getGuildShopDiscountPercent,
   getGuildShopPrice,
+  GUILD_RECRUITMENT_FEE,
   hasGuildSettlementBonusStock,
+  hireCityRecruitCandidate,
   openGuildCurios,
   promoteGuildUnit,
   LIMITED_MATERIAL_SHOP_STOCK,
@@ -50,12 +55,25 @@ import {
   recoverWoundedGuildUnit,
   sellGuildMaterial,
   sellGuildCurios,
+  removeGuildMember,
   setSquadMember,
+  setGuildCampSupportMember,
+  prepareCityServices,
+  transferGuildSupply,
   setGuildQuestRegion,
   startGuildDispatch,
+  travelGuildToLocation,
+  type GuildRegion,
   type GuildBattleRewards,
   type GuildUnit,
 } from "./engine/guild";
+import {
+  BACKGROUND_TRAITS,
+  GUILD_SUBCLASSES,
+  PERSONALITY_TRAITS,
+  PLAYER_CLASSES,
+  PLAYER_RACES,
+} from "./engine/character-catalog";
 import {
   getPromotionOptions,
   isPromotionElement,
@@ -73,6 +91,15 @@ import {
   isCampaignNodeUnlocked,
   ROUTE_SPLITS,
 } from "./engine/campaign";
+import {
+  canTravelToWorldLocation,
+  getWorldLocation,
+  isCityLocationId,
+  isWorldLocationUnlocked,
+  getWorldLocationForRegion,
+  WORLD_LOCATIONS,
+  type WorldLocationId,
+} from "./engine/world-map";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -111,6 +138,7 @@ import {
   type TargetOption,
 } from "./engine/slice-battle";
 import {
+  clearGameSaves,
   deleteBattleSave,
   loadBattle,
   loadGuild,
@@ -378,7 +406,13 @@ export function mountApp(root: HTMLElement): void {
     equipment: [],
   }));
   let guildState = createGuildState(initialRoster);
+  let hasExistingCampaign = false;
   let guildSaveQueue = Promise.resolve();
+  let selectedWorldLocationId: WorldLocationId = guildState.currentLocationId;
+  let worldMapView: "map" | "city" | "adventure" | "camp" | "event" = "map";
+  let guildDialogMode: "hall" | "adventure-shop" = "hall";
+  let guildHallSection: "roster" | "inventory" | "crafting" | "dispatch" = "roster";
+  let activeGuildRegion: GuildRegion = chapterOne.region ?? "whispering-forest";
 
   function guildBattleMap(map: ChapterMap): ChapterMap {
     if (map.id === "m3-mechanics-lab") return map;
@@ -427,7 +461,7 @@ export function mountApp(root: HTMLElement): void {
       const freePositions: { x: number; y: number; terrain: TerrainCode }[] = [];
       for (let y = 0; y < map.height; y += 1) {
         for (let x = 0; x < map.width; x += 1) {
-          const terrain = map.grid[y * map.width + x];
+          const terrain = map.grid[y]?.[x];
           if (
             isTerrainCode(terrain) &&
             terrain !== "#" &&
@@ -480,7 +514,7 @@ export function mountApp(root: HTMLElement): void {
     const battleMap = guildBattleMap(map);
     if (reconRegion) battleMap.fog = false;
     return createSliceBattleState(battleMap, {
-      inventory: guildState.inventory,
+      inventory: guildState.carriedSupplies,
       gold: guildState.gold,
       morale: guildState.morale,
       reconRegion,
@@ -491,7 +525,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   let state = createGuildBattleState(activeMap);
-  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "options" | "tutorial" | "settings";
+  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "options" | "tutorial" | "settings" | "character-create";
   let reducedInterfaceMotion = false;
   let selectedUnitId: string | null = null;
   let selectedTargetId: string | null = null;
@@ -563,9 +597,17 @@ export function mountApp(root: HTMLElement): void {
 
   function openGuildHall(): void {
     if (outcomeDialog.open) outcomeDialog.close();
+    if (!isCityLocationId(guildState.currentLocationId)) {
+      message = "The Guild Hall is available in cities. Travel to one from the world map.";
+      openWorldMap();
+      return;
+    }
+    activeGuildRegion = getWorldLocation(guildState.currentLocationId).region;
+    guildDialogMode = "hall";
+    guildHallSection = "roster";
     const updatedGuild = setGuildQuestRegion(
       guildState,
-      activeMap.region ?? "whispering-forest",
+      activeGuildRegion,
     );
     if (updatedGuild !== guildState) {
       guildState = updatedGuild;
@@ -575,10 +617,37 @@ export function mountApp(root: HTMLElement): void {
     if (!guildDialog.open) guildDialog.showModal();
   }
 
+  function openCityMarket(): void {
+    if (!isCityLocationId(guildState.currentLocationId)) return;
+    activeGuildRegion = getWorldLocation(guildState.currentLocationId).region;
+    guildDialogMode = "adventure-shop";
+    renderGuildHall();
+    if (!guildDialog.open) guildDialog.showModal();
+  }
+
   function renderWorldMap(): void {
     const progress = getFullCampaignProgress(guildState.clearedCampaignNodeIds);
-    const nodeRows = FULL_CAMPAIGN_NODES.map((node) => {
-      const cleared = guildState.clearedCampaignNodeIds.some((nodeId) => nodeId === node.id);
+    const currentLocation = getWorldLocation(guildState.currentLocationId);
+    const selectedLocation = getWorldLocation(selectedWorldLocationId);
+    const isCurrentLocation = selectedLocation.id === currentLocation.id;
+    const offer = isCityLocationId(currentLocation.id)
+      ? guildState.cityOffers[currentLocation.id]
+      : undefined;
+    const locationNodes = WORLD_LOCATIONS.map((location) => {
+      const current = location.id === currentLocation.id;
+      const selected = location.id === selectedLocation.id;
+      const unlocked = isWorldLocationUnlocked(location.id, guildState.clearedCampaignNodeIds);
+      const reachable = current || canTravelToWorldLocation(
+        currentLocation.id,
+        location.id,
+        guildState.clearedCampaignNodeIds,
+      );
+      return `<button type="button" class="world-map-node world-map-node--${location.type}${current ? " is-current" : ""}${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}" style="--map-column:${location.column};--map-row:${location.row}" data-world-location="${location.id}" aria-pressed="${selected}" ${!unlocked ? "disabled" : ""}>
+        <span>${location.type === "city" ? "CITY" : "WILD"}</span><strong>${escapeHtml(location.name)}</strong>
+        ${current ? "<small>Current location</small>" : !reachable ? "<small>Not yet reachable</small>" : ""}
+      </button>`;
+    }).join("");
+    const nodeIsUnlocked = (node: (typeof FULL_CAMPAIGN_NODES)[number]): boolean => {
       let unlocked = false;
       if (node.chapterNumber <= 8) {
         unlocked = isCampaignNodeUnlocked(node.id, guildState.clearedCampaignNodeIds);
@@ -613,20 +682,23 @@ export function mountApp(root: HTMLElement): void {
         );
         unlocked = !previous || guildState.clearedCampaignNodeIds.some((id) => id === previous.id);
       }
-      return `
-        <article class="world-node ${cleared ? "world-node--cleared" : unlocked ? "world-node--current" : "world-node--locked"}">
-          <span class="world-node__number">${node.chapterNumber}</span>
-          <div>
-            <p class="eyebrow">${cleared ? "CLEARED" : unlocked ? "AVAILABLE" : "LOCKED"}</p>
-            <h3>${escapeHtml(node.title)}</h3>
-            <p>Lv ${node.level} · ${escapeHtml(node.objective)}</p>
-          </div>
-          <button type="button" data-action="open-campaign-node" data-node-id="${node.id}" ${!unlocked ? "disabled" : ""}>
-            ${cleared ? "Replay" : "Open"}
-          </button>
-        </article>`;
-    }).join("");
-    const sideRows = SIDE_MISSION_NODES.map((side) => {
+      return unlocked;
+    };
+    const nodeRows = selectedLocation.type === "wilderness"
+      ? FULL_CAMPAIGN_NODES.filter((node) => node.region === selectedLocation.region).map((node) => {
+        const cleared = guildState.clearedCampaignNodeIds.some((id) => id === node.id);
+        const unlocked = nodeIsUnlocked(node);
+        return `
+          <article class="world-node ${cleared ? "world-node--cleared" : unlocked ? "world-node--current" : "world-node--locked"}">
+            <span class="world-node__number">${node.chapterNumber}</span>
+            <div><p class="eyebrow">${cleared ? "CLEARED" : unlocked ? "AVAILABLE" : "LOCKED"}</p>
+              <h3>${escapeHtml(node.title)}</h3><p>Lv ${node.level} · ${escapeHtml(node.objective)}</p></div>
+            <button type="button" data-action="open-campaign-node" data-node-id="${node.id}" ${!unlocked || !isCurrentLocation ? "disabled" : ""}>${cleared ? "Replay" : "Open"}</button>
+          </article>`;
+      }).join("")
+      : "";
+    const sideRows = selectedLocation.type === "wilderness"
+      ? SIDE_MISSION_NODES.filter((side) => side.region === selectedLocation.region).map((side) => {
       const unlocked = guildState.clearedCampaignNodeIds.some((id) => id === side.unlocksAfter);
       const cleared = guildState.clearedCampaignNodeIds.some((id) => id === side.id);
       return `
@@ -637,12 +709,14 @@ export function mountApp(root: HTMLElement): void {
             <h3>${escapeHtml(side.title)}</h3>
             <p>Lv ${side.level} · ${escapeHtml(side.reward)}</p>
           </div>
-          <button type="button" data-action="open-side-mission" data-side-id="${side.id}" ${!unlocked ? "disabled" : ""}>
+          <button type="button" data-action="open-side-mission" data-side-id="${side.id}" ${!unlocked || !isCurrentLocation ? "disabled" : ""}>
             ${cleared ? "Replay" : "Open"}
           </button>
         </article>`;
-    }).join("");
-    const routeRows = ROUTE_SPLITS.map((split) => {
+    }).join("")
+      : "";
+    const routeRows = selectedLocation.type === "wilderness"
+      ? ROUTE_SPLITS.filter((split) => split.id === selectedLocation.region).map((split) => {
       const selected = guildState.campaignRouteChoices?.[split.id];
       return `<section class="world-route">
         <p class="eyebrow">LATER CAMPAIGN · ${escapeHtml(split.title)}</p>
@@ -656,19 +730,93 @@ export function mountApp(root: HTMLElement): void {
           </div>`,
         ).join("")}
       </section>`;
-    }).join("");
+    }).join("")
+      : "";
+    const servicesPanel = !isCurrentLocation
+      ? `<p class="world-location-note">Travel here to access this location.</p>
+          <button type="button" data-world-action="travel" ${canTravelToWorldLocation(currentLocation.id, selectedLocation.id, guildState.clearedCampaignNodeIds) ? "" : "disabled"}>Travel to ${escapeHtml(selectedLocation.name)}</button>`
+      : selectedLocation.type === "city"
+        ? `<p>Safe city · full guild access and local services.</p>
+            <div class="world-location-actions">
+              <button type="button" data-world-action="adventure">Adventure Guild</button>
+              <button type="button" data-world-action="guild-hall">Guild Hall</button>
+              ${offer?.event ? `<button type="button" data-world-action="event">Special Event</button>` : ""}
+            </div>`
+        : `<p>Wilderness · only the traveling squad and assigned support can be managed.</p>
+            <div class="world-location-actions">
+              <button type="button" data-world-action="camp">Field Camp</button>
+            </div>
+            <p>Available encounters are listed below.</p>`;
+    const adventureSideRows = selectedLocation.type === "city"
+      ? SIDE_MISSION_NODES.filter((side) => side.region === selectedLocation.region).map((side) => {
+        const unlocked = guildState.clearedCampaignNodeIds.some((id) => id === side.unlocksAfter);
+        const cleared = guildState.clearedCampaignNodeIds.some((id) => id === side.id);
+        return `<article class="world-node ${cleared ? "world-node--cleared" : unlocked ? "world-node--current" : "world-node--locked"}">
+          <span class="world-node__number">S</span><div><p class="eyebrow">${cleared ? "CLEARED" : unlocked ? "CONTRACT" : "LOCKED"}</p>
+            <h3>${escapeHtml(side.title)}</h3><p>Lv ${side.level} · ${escapeHtml(side.reward)}</p></div>
+          <button type="button" data-action="open-side-mission" data-side-id="${side.id}" ${!unlocked || !isCurrentLocation ? "disabled" : ""}>${cleared ? "Replay" : "Open"}</button>
+        </article>`;
+      }).join("")
+      : "";
+    const adventurePanel = worldMapView === "adventure" && isCurrentLocation && isCityLocationId(currentLocation.id)
+      ? `<section class="world-service-panel">
+          <p class="eyebrow">ADVENTURE GUILD</p><h3>Missions &amp; recruitment</h3>
+          <p>Browse local side missions and ask about new recruits.</p>
+          <div class="world-node-list">${adventureSideRows || "<p>No local contracts are posted.</p>"}</div>
+          ${offer?.recruitCandidate && !offer.recruitHired
+            ? `<article class="city-candidate"><p class="eyebrow">AVAILABLE RECRUIT</p><h4>${escapeHtml(offer.recruitCandidate.name)}</h4><p>Lv ${offer.recruitCandidate.level} · ${escapeHtml(offer.recruitCandidate.className)} · ${escapeHtml(offer.recruitCandidate.race)}</p><p>${escapeHtml(offer.recruitCandidate.subclass)} · ${escapeHtml([offer.recruitCandidate.personalityTrait, offer.recruitCandidate.backgroundTrait].filter((trait) => trait !== undefined).join(" · "))}</p><p>Joining fee: ${GUILD_RECRUITMENT_FEE} gold</p><button type="button" data-world-action="hire-recruit" ${guildState.gold < GUILD_RECRUITMENT_FEE ? "disabled" : ""}>Recruit</button></article>`
+            : "<p>No recruit is currently available. Check again after your next completed battle.</p>"}
+          <button type="button" data-world-action="guild-shop">Guild Shop</button>
+          <button type="button" data-world-action="back">Back to location</button>
+        </section>`
+      : "";
+    const eventPanel = worldMapView === "event" && isCurrentLocation && isCityLocationId(currentLocation.id)
+      ? offer?.event === "festival"
+        ? `<section class="world-service-panel"><p class="eyebrow">TOWN FESTIVAL</p><h3>A welcome respite</h3><p>Claim the festival's welcome to restore 5 morale.</p><button type="button" data-world-action="claim-festival" ${offer.eventClaimed ? "disabled" : ""}>${offer.eventClaimed ? "Festival claimed" : "Claim festival welcome"}</button><button type="button" data-world-action="back">Back to location</button></section>`
+        : offer?.event === "merchant" && offer.merchantItemId
+          ? `<section class="world-service-panel"><p class="eyebrow">TRAVELING MERCHANT</p><h3>A rare arrival</h3><p>Special offer: ${escapeHtml(offer.merchantItemId.replaceAll("_", " "))} · discounted 20% · added to Guild storage.</p><button type="button" data-world-action="buy-merchant" ${offer.eventClaimed || guildState.gold < getGuildShopPrice(guildState, currentLocation.region, offer.merchantItemId === "potion" ? 45 : LIMITED_CONSUMABLE_SHOP_STOCK.find((item) => item.id === offer.merchantItemId)?.price ?? 0, 20) ? "disabled" : ""}>${offer.eventClaimed ? "Offer claimed" : "Buy offer"}</button><button type="button" data-world-action="back">Back to location</button></section>`
+          : `<section class="world-service-panel"><p>No special event is available this visit.</p><button type="button" data-world-action="back">Back to location</button></section>`
+      : "";
+    const campPanel = worldMapView === "camp" && isCurrentLocation && selectedLocation.type === "wilderness"
+      ? `<section class="world-service-panel">
+          <p class="eyebrow">FIELD CAMP · ${escapeHtml(selectedLocation.name.toUpperCase())}</p>
+          <h3>Traveling company</h3>
+          <p>The field camp includes only your deployed squad and assigned support.</p>
+          <ul class="camp-party-list">${guildState.roster.filter((unit) =>
+            guildState.squadIds.includes(unit.id) || guildState.campSupportIds.includes(unit.id),
+          ).map((unit) => `<li><b>${escapeHtml(unit.name)}</b><span>${guildState.squadIds.includes(unit.id) ? "Squad" : "Support"} · ${escapeHtml(unit.className)}</span></li>`).join("") || "<li>No guild members are assigned to travel.</li>"}</ul>
+          <p>Carried supplies: ${Object.entries(guildState.carriedSupplies).filter(([, count]) => count > 0).map(([id, count]) => `${escapeHtml(id.replaceAll("_", " "))} × ${count}`).join(" · ") || "none"}</p>
+          <button type="button" data-world-action="back">Back to location</button>
+        </section>`
+      : "";
     worldMapContent.innerHTML = `
-      <p class="eyebrow">WARDfire CAMPAIGN</p>
-      <h2 id="world-map-title">Full Campaign World Map</h2>
+      <p class="eyebrow">FIXED CAMPAIGN ROUTE</p>
+      <h2 id="world-map-title">World Map</h2>
       <p>Campaign progress: ${progress.cleared}/${progress.total} · ${progress.percent}%</p>
-      <div class="world-node-list">${nodeRows}</div>
-      <p class="eyebrow" style="margin-top:18px">SIDE MISSIONS</p>
-      <div class="world-node-list">${sideRows}</div>
-      ${routeRows}`;
+      <div class="world-map-layout">
+        <div class="world-map-board" aria-label="World locations">${locationNodes}</div>
+        <section class="world-location-detail">
+          <p class="eyebrow">${selectedLocation.type === "city" ? "CITY" : "WILDERNESS"}</p>
+          <h3>${escapeHtml(selectedLocation.name)}</h3><p>${escapeHtml(selectedLocation.description)}</p>
+          ${servicesPanel}
+          ${adventurePanel}${eventPanel}${campPanel}
+          ${selectedLocation.type === "wilderness" && isCurrentLocation
+            ? `<p class="eyebrow">CHAPTERS</p><div class="world-node-list">${nodeRows || "<p>No encounters are assigned here yet.</p>"}</div>
+                <p class="eyebrow">SIDE MISSIONS</p><div class="world-node-list">${sideRows || "<p>No local contracts are posted.</p>"}</div>${routeRows}`
+            : ""}
+        </section>
+      </div>
+      <p class="world-current-location">Current location: <b>${escapeHtml(currentLocation.name)}</b></p>`;
   }
 
   function openWorldMap(): void {
     if (outcomeDialog.open) outcomeDialog.close();
+    selectedWorldLocationId = guildState.currentLocationId;
+    worldMapView = "map";
+    if (isCityLocationId(guildState.currentLocationId)) {
+      guildState = prepareCityServices(guildState, guildState.currentLocationId);
+      persistGuild();
+    }
     renderWorldMap();
     if (!worldMapDialog.open) worldMapDialog.showModal();
   }
@@ -683,13 +831,14 @@ export function mountApp(root: HTMLElement): void {
         <p class="eyebrow">A TACTICAL FANTASY PROTOTYPE</p>
         <h1 id="game-menu-title">WARDFIRE</h1>
         <p class="game-menu-lede">A quiet road. A long campaign. One careful move at a time.</p>
-        <button class="game-menu-primary" type="button" data-menu-action="home">Enter the field</button>
-        <p class="game-menu-footnote">Prototype build · Your battle autosaves as you play.</p>`
+        <button class="game-menu-primary" type="button" data-menu-action="new-campaign">Create your guild</button>
+        <button class="game-menu-back" type="button" data-menu-action="home">Return to menu</button>
+        <p class="game-menu-footnote">Create your leader, then choose the four companions who begin the journey.</p>`
       : page === "home"
         ? `
           <p class="eyebrow">CAMPFIRE · MAIN MENU</p>
           <h2 id="game-menu-title">Welcome back, commander.</h2>
-          <p class="game-menu-lede">Your company is ready at ${escapeHtml(activeMap.title)}.</p>
+          <p class="game-menu-lede">${escapeHtml(guildState.guildName)} is ready at ${escapeHtml(activeMap.title)}.</p>
           <div class="game-menu-grid">
             <button class="game-menu-card game-menu-card--primary" type="button" data-menu-action="continue">
               <span>01 · RESUME</span><strong>Return to the field</strong><small>Continue the current battle and its autosave.</small>
@@ -697,17 +846,20 @@ export function mountApp(root: HTMLElement): void {
             <button class="game-menu-card" type="button" data-menu-action="modes">
               <span>02 · PLAY</span><strong>Choose a game mode</strong><small>Campaign, skirmish, and future events.</small>
             </button>
+            <button class="game-menu-card" type="button" data-menu-action="new-campaign">
+              <span>03 · NEW JOURNEY</span><strong>Start a new campaign</strong><small>Create a new leader and guild. This replaces the current single save.</small>
+            </button>
             <button class="game-menu-card" type="button" data-menu-action="saves">
-              <span>03 · RECORDS</span><strong>Save &amp; load</strong><small>Manage the current chapter autosave.</small>
+              <span>04 · RECORDS</span><strong>Save &amp; load</strong><small>Manage the current chapter autosave.</small>
             </button>
             <button class="game-menu-card" type="button" data-menu-action="guild">
-              <span>04 · COMPANY</span><strong>Guild hall</strong><small>Review your roster, supplies, and dispatches.</small>
+              <span>05 · COMPANY</span><strong>Guild hall</strong><small>Review your roster, supplies, and dispatches.</small>
             </button>
             <button class="game-menu-card" type="button" data-menu-action="tutorial">
-              <span>05 · FIELD GUIDE</span><strong>Tutorial</strong><small>Quick controls and battle basics.</small>
+              <span>06 · FIELD GUIDE</span><strong>Tutorial</strong><small>Quick controls and battle basics.</small>
             </button>
             <button class="game-menu-card" type="button" data-menu-action="settings">
-              <span>06 · PREFERENCES</span><strong>Settings</strong><small>Adjust interface motion.</small>
+              <span>07 · PREFERENCES</span><strong>Settings</strong><small>Adjust interface motion.</small>
             </button>
           </div>`
         : page === "modes"
@@ -776,7 +928,36 @@ export function mountApp(root: HTMLElement): void {
                       <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
                     </ul>
                     <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>`
-                  : `
+                  : page === "character-create"
+                    ? `
+                      <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
+                      <h2 id="game-menu-title">Found your guild</h2>
+                      <p class="game-menu-lede">Your leader travels with four established companions. Pick a race, one of the 17 documented classes, and a guild profession.</p>
+                      <form class="character-creation-form" data-character-creation>
+                        <label>Leader name
+                          <input name="leader-name" type="text" maxlength="24" autocomplete="off" required placeholder="Name your character">
+                        </label>
+                        <label>Guild name
+                          <input name="guild-name" type="text" maxlength="32" autocomplete="off" required placeholder="Name your guild">
+                        </label>
+                        <label>Race
+                          <select name="race" required>${PLAYER_RACES.map((race) => `<option value="${race.id}">${race.name}</option>`).join("")}</select>
+                        </label>
+                        <label>Class
+                          <select name="class" required>${PLAYER_CLASSES.map((playerClass) => `<option value="${playerClass.id}">${playerClass.name}</option>`).join("")}</select>
+                        </label>
+                        <label>Subclass
+                          <select name="subclass" required>${GUILD_SUBCLASSES.map((subclass) => `<option value="${escapeHtml(subclass)}">${escapeHtml(subclass)}</option>`).join("")}</select>
+                        </label>
+                        ${hasExistingCampaign ? `<label class="character-creation-overwrite"><input name="confirm-overwrite" type="checkbox" required><span>This replaces the existing campaign and its autosaves.</span></label>` : ""}
+                        <p class="character-creation-note">New recruits receive a random name, race, class, subclass, and two traits. Trait effects are planned but not yet active.</p>
+                        <p class="character-creation-error" data-creation-error role="alert"></p>
+                        <div class="game-menu-actions">
+                          <button class="game-menu-primary" type="submit">Begin Chapter 1</button>
+                          ${hasExistingCampaign ? `<button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>` : ""}
+                        </div>
+                      </form>`
+                    : `
                     <p class="eyebrow">PREFERENCES</p>
                     <h2 id="game-menu-title">Settings</h2>
                     <label class="game-menu-setting">
@@ -787,7 +968,7 @@ export function mountApp(root: HTMLElement): void {
                     <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>`;
     gameMenuContent.innerHTML = `
       <section class="game-menu-page game-menu-page--${page}">
-        ${page !== "title" ? `<button class="game-menu-home-link" type="button" data-menu-action="home">WARDFIRE <span>· MAIN MENU</span></button>` : ""}
+        ${page !== "title" && page !== "character-create" ? `<button class="game-menu-home-link" type="button" data-menu-action="home">WARDFIRE <span>· MAIN MENU</span></button>` : ""}
         ${content}
       </section>`;
   }
@@ -799,6 +980,84 @@ export function mountApp(root: HTMLElement): void {
       gameMenuContent.querySelector<HTMLButtonElement>("button")?.focus();
     }
   }
+
+  async function beginNewCampaign(form: HTMLFormElement): Promise<void> {
+    const formData = new FormData(form);
+    const leaderName = String(formData.get("leader-name") ?? "").trim();
+    const guildName = String(formData.get("guild-name") ?? "").trim();
+    const race = PLAYER_RACES.find((option) => option.id === formData.get("race"));
+    const playerClass = PLAYER_CLASSES.find((option) => option.id === formData.get("class"));
+    const subclass = GUILD_SUBCLASSES.find((option) => option === formData.get("subclass"));
+    const error = gameMenuContent.querySelector<HTMLElement>("[data-creation-error]");
+    if (!leaderName || !guildName || !race || !playerClass || !subclass) {
+      if (error) error.textContent = "Enter both names and choose a valid race, class, and subclass.";
+      return;
+    }
+
+    try {
+      await Promise.all([saveQueue, guildSaveQueue]);
+      await clearGameSaves();
+      const leaderId = "guild-leader";
+      const leaderProfile = derivePlayerCombatStats({
+        id: leaderId,
+        name: leaderName,
+        race: race.id,
+        classId: playerClass.id,
+        className: playerClass.name,
+        level: 1,
+        position: { x: 0, y: 0 },
+      });
+      const leader: GuildUnit = {
+        id: leaderId,
+        name: leaderName,
+        race: race.id,
+        classId: playerClass.id,
+        className: playerClass.name,
+        level: 1,
+        experience: 0,
+        masteryPoints: 0,
+        charisma: leaderProfile.charisma,
+        subclass,
+        personalityTrait: PERSONALITY_TRAITS[Math.floor(Math.random() * PERSONALITY_TRAITS.length)]!,
+        backgroundTrait: BACKGROUND_TRAITS[Math.floor(Math.random() * BACKGROUND_TRAITS.length)]!,
+        state: "idle",
+        equipment: [],
+      };
+      guildState = createGuildState([...initialRoster, leader], {
+        guildName,
+        leaderId,
+      });
+      activeMap = chapterOne;
+      state = createGuildBattleState(chapterOne);
+      selectedUnitId = null;
+      selectedTargetId = null;
+      selectedSkillId = null;
+      selectedItemId = null;
+      mode = "inspect";
+      retreated = false;
+      view.setMap(activeMap);
+      chapterSelect.value = chapterOne.id;
+      selectedWorldLocationId = guildState.currentLocationId;
+      await saveBattleAndGuild(state, guildState);
+      hasExistingCampaign = true;
+      gameMenuDialog.close();
+      message = `${guildName} begins its first Chapter 1 battle.`;
+      saveStatus.textContent = `Campaign created · ${guildName}`;
+      render();
+      canvas.focus({ preventScroll: true });
+    } catch (caught: unknown) {
+      const detail = caught instanceof Error ? caught.message : String(caught);
+      if (error) error.textContent = `Could not create the campaign: ${detail}`;
+      console.error("Wardfire could not create the campaign.", caught);
+    }
+  }
+
+  gameMenuContent.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches("[data-character-creation]")) return;
+    event.preventDefault();
+    void beginNewCampaign(form);
+  });
 
   async function saveAndReturnHome(): Promise<void> {
     try {
@@ -840,7 +1099,7 @@ export function mountApp(root: HTMLElement): void {
 
   function renderGuildHall(): void {
     const rank = getGuildRank(guildState.reputation);
-    const currentGuildRegion = activeMap.region ?? "whispering-forest";
+    const currentGuildRegion = activeGuildRegion;
     const rareConsumablesAvailable = isGuildRareConsumableShopOpen(currentGuildRegion);
     const settlementStanding = getGuildSettlementStanding(
       guildState.settlementFavors[currentGuildRegion],
@@ -861,11 +1120,14 @@ export function mountApp(root: HTMLElement): void {
     const recoveryAvailable = guildState.completedBattles > guildState.lastWoundedRecoveryBattle;
     const rosterRows = guildState.roster.map((unit) => {
       const selected = guildState.squadIds.includes(unit.id);
+      const supportSelected = guildState.campSupportIds.includes(unit.id);
       const stateLabel = unit.state === "on-dispatch"
         ? "On dispatch"
         : unit.state === "wounded"
           ? "Wounded"
-          : selected ? "Deployed" : "Idle";
+          : selected ? "Deployed"
+            : supportSelected ? "Camp support"
+              : "Idle";
       const accessoryCount = unit.equipment.filter((id) =>
         EQUIPMENT.find((item) => item.id === id)?.slot === "accessory",
       ).length;
@@ -884,6 +1146,13 @@ export function mountApp(root: HTMLElement): void {
         }).join("");
       const recoveryControl = unit.state === "wounded"
         ? `<button type="button" data-guild-action="recover-wounded" data-unit-id="${escapeHtml(unit.id)}"${!hasCaregiver || !recoveryAvailable ? " disabled" : ""}>${!hasCaregiver ? "Requires Maid / Butler" : recoveryAvailable ? "Recover" : "Used this camp"}</button>`
+        : "";
+      const supportControl = unit.state === "idle" && !selected
+        ? `<button type="button" data-guild-action="camp-support" data-unit-id="${escapeHtml(unit.id)}"${!supportSelected && guildState.campSupportIds.length >= FIELD_CAMP_SUPPORT_SLOTS ? " disabled" : ""}>${supportSelected ? "Remove camp support" : "Assign camp support"}</button>`
+        : "";
+      const removeControl = unit.state !== "on-dispatch" && guildState.roster.length > 1
+        && unit.id !== guildState.leaderId
+        ? `<button type="button" data-guild-action="remove-member" data-unit-id="${escapeHtml(unit.id)}"${selected && guildState.squadIds.length <= 1 ? " disabled" : ""}>Remove member</button>`
         : "";
       const promotionOptions = getPromotionOptions(unit.classId);
       const promotionControl = unit.promotion
@@ -906,14 +1175,17 @@ export function mountApp(root: HTMLElement): void {
       return `
         <article class="guild-roster-card">
           <div>
-            <p class="eyebrow">${escapeHtml(unit.className)} · ${escapeHtml(unit.subclass)}</p>
+            <p class="eyebrow">${unit.id === guildState.leaderId ? "GUILD LEADER · " : ""}${escapeHtml(unit.className)} · ${escapeHtml(unit.subclass)}</p>
             <h3>${escapeHtml(unit.name)}</h3>
             <p>Lv ${unit.level} · ${stateLabel}</p>
+            ${unit.personalityTrait || unit.backgroundTrait ? `<p>Traits: ${[unit.personalityTrait, unit.backgroundTrait].filter((trait) => trait !== undefined).map(escapeHtml).join(" · ")}</p>` : ""}
             <p>Mastery points: ${unit.masteryPoints}</p>
             <p class="guild-equipment">${unit.equipment.length ? unit.equipment.map((id) => escapeHtml(EQUIPMENT.find((item) => item.id === id)?.name ?? id)).join(", ") : "No equipment"}</p>
           </div>
           <div class="guild-card-actions">
-            <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${selected ? "Remove from squad" : "Add to squad"}</button>
+            <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.id === guildState.leaderId || unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${unit.id === guildState.leaderId ? "Guild leader" : selected ? "Remove from squad" : "Add to squad"}</button>
+            ${supportControl}
+            ${removeControl}
             ${recoveryControl}
             ${promotionControl}
             ${equipmentRows}
@@ -1022,7 +1294,11 @@ export function mountApp(root: HTMLElement): void {
           <button type="button" data-guild-action="craft-consumable" data-item-id="${recipe.itemId}" ${!hasCrafter || !hasMaterials || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
         </div>`;
     }).join("");
-    const idleUnits = guildState.roster.filter((unit) => unit.state === "idle" && !guildState.squadIds.includes(unit.id));
+    const idleUnits = guildState.roster.filter((unit) =>
+      unit.state === "idle" &&
+      !guildState.squadIds.includes(unit.id) &&
+      !guildState.campSupportIds.includes(unit.id),
+    );
     const hasIdleDiplomat = idleUnits.some((unit) => unit.subclass.toLowerCase() === "diplomat");
     const hasIdleAppraiser = idleUnits.some((unit) => unit.subclass.toLowerCase() === "appraiser");
     const maxDispatchDuration = rank.rank >= 3 ? 4 : rank.rank === 2 ? 3 : 2;
@@ -1062,96 +1338,100 @@ export function mountApp(root: HTMLElement): void {
         <button type="button" data-guild-action="dispatch" disabled>Send</button>
         <span data-dispatch-selection-status role="status">${guildState.dispatches.length >= rank.dispatchSlots ? "All dispatch slots are in use." : "Select 1–3 units to enable dispatch."}</span>
       </div>`;
+    const shopMarkup = `
+      <p class="eyebrow">GUILD SHOP · ${escapeHtml(GUILD_REGIONS[currentGuildRegion].name.toUpperCase())}</p>
+      <div class="guild-shop-row"><span>Potion · ${getGuildShopPrice(guildState, currentGuildRegion, 45)} gold${settlementDiscount ? ` · ${settlementDiscount}% settlement discount` : ""}</span><button type="button" data-guild-action="buy-potion" ${guildState.gold < getGuildShopPrice(guildState, currentGuildRegion, 45) ? "disabled" : ""}>Buy</button></div>
+      ${LIMITED_CONSUMABLE_SHOP_STOCK.map(({ id, name, price }) => {
+        const stock = guildState.limitedConsumableStock[id] ?? 0;
+        const canUseBonusStock = stock === 0 && hasBonusStock && rareConsumablesAvailable;
+        const priceAfterDiscount = getGuildShopPrice(guildState, currentGuildRegion, price);
+        return `<div class="guild-shop-row"><span>${escapeHtml(name)} · ${priceAfterDiscount} gold · ${rareConsumablesAvailable ? `${stock} left${canUseBonusStock ? " + 1 settlement slot" : ""}` : "available from Sunken Dungeon onward"}</span><button type="button" data-guild-action="buy-consumable" data-item-id="${id}" ${!rareConsumablesAvailable || (stock < 1 && !canUseBonusStock) || guildState.gold < priceAfterDiscount ? "disabled" : ""}>${!rareConsumablesAvailable ? "Unavailable" : stock < 1 ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button></div>`;
+      }).join("")}
+      <details class="guild-shop-group"><summary>Materials</summary>
+        ${MATERIAL_SHOP_STOCK.map((item) => {
+          const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+          return `<div class="guild-shop-row"><span>${escapeHtml(item.name)} · ${price} gold</span><button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${guildState.gold < price ? "disabled" : ""}>Buy</button></div>`;
+        }).join("")}
+        <p class="eyebrow guild-spacer">LIMITED STOCK</p>
+        ${LIMITED_MATERIAL_SHOP_STOCK.map((item) => {
+          const remaining = guildState.limitedShopStock[item.id];
+          const soldOut = remaining === 0;
+          const canUseBonusStock = soldOut && hasBonusStock;
+          const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+          return `<div class="guild-shop-row"><span>${escapeHtml(item.name)} · ${price} gold · ${remaining} left${canUseBonusStock ? " + 1 settlement slot" : ""}</span><button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${soldOut && !canUseBonusStock || guildState.gold < price ? "disabled" : ""}>${soldOut ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button></div>`;
+        }).join("")}
+      </details>
+      <details class="guild-shop-group"><summary>Equipment</summary>
+        ${EQUIPMENT.map((item) => {
+          const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
+          return `<div class="guild-shop-row"><span>${escapeHtml(item.name)}${item.rarity ? ` · ${item.rarity}` : ""} · ${item.shopAvailable === false ? "Craft only" : `${price} gold`}${item.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[item.passiveId])}</small>` : ""}</span><button type="button" data-guild-action="buy-equipment" data-equipment-id="${item.id}" ${item.shopAvailable === false || guildState.ownedEquipment.includes(item.id) || guildState.gold < price ? "disabled" : ""}>${guildState.ownedEquipment.includes(item.id) ? "Owned" : item.shopAvailable === false ? "Craft only" : "Buy"}</button></div>`;
+        }).join("")}
+      </details>
+      <p class="eyebrow guild-spacer">SETTLEMENT DEAL</p>
+      ${settlementDeal
+        ? `<div class="guild-shop-row"><span>${escapeHtml(settlementDeal.name)} · ${settlementDeal.price} gold · one per visit</span><button type="button" data-guild-action="buy-settlement-deal" ${guildState.gold < settlementDeal.price ? "disabled" : ""}>Buy deal</button></div>`
+        : settlementStanding < 2
+          ? "<p>Reach Standing 2 (3 Favors) to unlock a discounted rare item and +1 limited-stock slot per visit.</p>"
+          : "<p>Settlement deal already claimed this visit.</p>"}`;
+    const storageSupplyRows = [
+      { id: "potion", name: "Potion" },
+      ...LIMITED_CONSUMABLE_SHOP_STOCK,
+    ].map(({ id, name }) => {
+      const inStorage = guildState.inventory[id] ?? 0;
+      const carried = guildState.carriedSupplies[id] ?? 0;
+      return `<div class="guild-shop-row"><span>${escapeHtml(name)} · Storage ${inStorage} · Carried ${carried}</span><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-party" ${inStorage < 1 ? "disabled" : ""}>Pack 1</button><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-storage" ${carried < 1 ? "disabled" : ""}>Store 1</button></div>`;
+    }).join("");
+    const inventoryMarkup = `
+      <p class="eyebrow">GUILD STORAGE · CITY ACCESS ONLY</p>
+      <p>Guild storage stays at the hall. Pack consumables into carried supplies before leaving; only carried supplies enter battle.</p>
+      ${storageSupplyRows}
+      <p>Other inventory: ${Object.entries(guildState.inventory).filter(([id, count]) => count > 0 && !["potion", ...LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => item.id)].includes(id)).map(([id, count]) => `${escapeHtml(id.replaceAll("_", " "))} × ${count}`).join(" · ") || "empty"}</p>
+      <ul class="guild-materials">${materials || "<li>Materials storage is empty.</li>"}</ul>
+      ${(guildState.inventory.curio ?? 0) > 0 ? `<div class="guild-shop-row"><span>Curios · ${guildState.inventory.curio} · sell for 100 gold or open</span><button type="button" data-guild-action="sell-curio">Sell 1</button><button type="button" data-guild-action="open-curio">Open 1</button></div>` : ""}
+      ${guildState.codexTags.length ? `<p>Codex: ${guildState.codexTags.map(escapeHtml).join(", ")}</p>` : ""}`;
+    const craftingMarkup = `
+      <p class="eyebrow">GUILD WORKSHOP</p>
+      <div class="guild-shop-row"><span>Potion · 1 Herb + 1 Water</span><button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button></div>
+      ${consumableCraftRows}${equipmentCraftRows}`;
+    const dispatchMarkup = `
+      <p class="eyebrow">DISPATCH BOARD · ${escapeHtml(GUILD_REGIONS[guildState.questBoardRegion].name.toUpperCase())}</p>
+      <p>Accept contracts with idle guild members. Rewards arrive when the linked dispatch returns.</p>
+      <div class="guild-quest-board">${questBoardRows || "<p>No available contracts.</p>"}</div>
+      <span data-quest-status role="status"></span>
+      <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
+      <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
+      ${guildState.dispatchLog.length ? `<p class="eyebrow guild-spacer">RECENT RETURNS</p><ul class="guild-dispatches">${guildState.dispatchLog.slice(0, 3).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>` : ""}
+      ${idleUnits.length ? dispatchControls : "<p>All idle units are deployed or away.</p>"}`;
+    const hallSectionContent = guildHallSection === "roster"
+      ? `<p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>${rosterRows}`
+      : guildHallSection === "inventory"
+        ? inventoryMarkup
+        : guildHallSection === "crafting"
+          ? craftingMarkup
+          : dispatchMarkup;
+    const isHall = guildDialogMode === "hall";
+    const screenTitle = isHall
+      ? "Guild Hall"
+      : "Adventure Guild Shop";
     guildContent.innerHTML = `
-      <p class="eyebrow">CAMP · ${GUILD_REGIONS[activeMap.region ?? "whispering-forest"].name.toUpperCase()}</p>
-      <h2 id="guild-title">Guild Hall</h2>
+      <p class="eyebrow">${escapeHtml(GUILD_REGIONS[currentGuildRegion].name.toUpperCase())} · ${isHall ? "GUILD HALL" : "CITY SERVICES"}</p>
+      <h2 id="guild-title">${screenTitle}${isHall ? ` · ${escapeHtml(guildState.guildName)}` : ""}</h2>
       <div class="guild-summary">
-        <span><b>${guildState.gold}</b> gold</span>
-        <span><b>${guildState.reputation}</b> reputation</span>
+        <span><b>${guildState.gold}</b> gold</span><span><b>${guildState.reputation}</b> reputation</span>
         <span>Rank <b>${rank.rank}</b> · Squad ${guildState.squadIds.length}/${rank.squadSize}</span>
-        <span>${escapeHtml(GUILD_REGIONS[currentGuildRegion].name)} Favors: <b>${guildState.settlementFavors[currentGuildRegion]}</b> · Standing ${settlementStanding}${settlementDiscount ? ` · ${settlementDiscount}% shop discount` : ""}</span>
         <span>Morale <b>${guildState.morale}</b> · ${guildState.morale >= 75 ? "Inspired" : guildState.morale <= 24 ? "Weary" : "Steady"}</span>
+        ${isHall ? `<span>Storage · ${consumableInventory}</span>` : ""}
       </div>
-      <div class="guild-columns">
-        <section class="guild-section">
-          <p class="eyebrow">ROSTER &amp; SQUAD</p>
-          ${rosterRows}
-        </section>
-        <section class="guild-section guild-side">
-          <p class="eyebrow">SHOP</p>
-          <div class="guild-shop-row"><span>Potion · ${getGuildShopPrice(guildState, currentGuildRegion, 45)} gold${settlementDiscount ? ` · ${settlementDiscount}% settlement discount` : ""}</span><button type="button" data-guild-action="buy-potion" ${guildState.gold < getGuildShopPrice(guildState, currentGuildRegion, 45) ? "disabled" : ""}>Buy</button></div>
-          ${LIMITED_CONSUMABLE_SHOP_STOCK.map(({ id, name, price }) => {
-            const stock = guildState.limitedConsumableStock[id] ?? 0;
-            const canUseBonusStock = stock === 0 && hasBonusStock && rareConsumablesAvailable;
-            const priceAfterDiscount = getGuildShopPrice(guildState, currentGuildRegion, price);
-            return `
-              <div class="guild-shop-row">
-                <span>${escapeHtml(name)} · ${priceAfterDiscount} gold · ${rareConsumablesAvailable ? `${stock} left${canUseBonusStock ? " + 1 settlement slot" : ""}` : "available from Sunken Dungeon onward"}</span>
-                <button type="button" data-guild-action="buy-consumable" data-item-id="${id}" ${!rareConsumablesAvailable || (stock < 1 && !canUseBonusStock) || guildState.gold < priceAfterDiscount ? "disabled" : ""}>${!rareConsumablesAvailable ? "Unavailable" : stock < 1 ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button>
-              </div>`;
-          }).join("")}
-          <p class="eyebrow guild-spacer">MATERIAL STOCK</p>
-          ${MATERIAL_SHOP_STOCK.map((item) => {
-            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
-            return `
-            <div class="guild-shop-row">
-              <span>${escapeHtml(item.name)} · ${price} gold</span>
-              <button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${guildState.gold < price ? "disabled" : ""}>Buy</button>
-            </div>`;
-          }).join("")}
-          <p class="eyebrow guild-spacer">LIMITED MATERIAL STOCK</p>
-          ${LIMITED_MATERIAL_SHOP_STOCK.map((item) => {
-            const remaining = guildState.limitedShopStock[item.id];
-            const soldOut = remaining === 0;
-            const canUseBonusStock = soldOut && hasBonusStock;
-            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
-            return `
-            <div class="guild-shop-row">
-              <span>${escapeHtml(item.name)} · ${price} gold · ${remaining} left${canUseBonusStock ? " + 1 settlement slot" : ""}</span>
-              <button type="button" data-guild-action="buy-material" data-material-id="${item.id}" ${soldOut && !canUseBonusStock || guildState.gold < price ? "disabled" : ""}>${soldOut ? canUseBonusStock ? "Buy +1" : "Sold out" : "Buy"}</button>
-            </div>`;
-          }).join("")}
-          <p class="eyebrow guild-spacer">EQUIPMENT</p>
-          ${EQUIPMENT.map((item) => {
-            const price = getGuildShopPrice(guildState, currentGuildRegion, item.price);
-            return `
-            <div class="guild-shop-row">
-              <span>${escapeHtml(item.name)}${item.rarity ? ` · ${item.rarity}` : ""} · ${item.shopAvailable === false ? "Craft only" : `${price} gold`}${item.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[item.passiveId])}</small>` : ""}</span>
-              <button type="button" data-guild-action="buy-equipment" data-equipment-id="${item.id}" ${item.shopAvailable === false || guildState.ownedEquipment.includes(item.id) || guildState.gold < price ? "disabled" : ""}>${guildState.ownedEquipment.includes(item.id) ? "Owned" : item.shopAvailable === false ? "Craft only" : "Buy"}</button>
-            </div>`;
-          }).join("")}
-          <p class="eyebrow guild-spacer">SETTLEMENT DEAL</p>
-          ${settlementDeal
-            ? `<div class="guild-shop-row"><span>${escapeHtml(settlementDeal.name)} · ${settlementDeal.price} gold · one per visit</span><button type="button" data-guild-action="buy-settlement-deal" ${guildState.gold < settlementDeal.price ? "disabled" : ""}>Buy deal</button></div>`
-            : settlementStanding < 2
-              ? "<p>Reach Standing 2 (3 Favors) to unlock a discounted rare item and +1 limited-stock slot per visit.</p>"
-              : "<p>Settlement deal already claimed this visit.</p>"}
-          <p class="eyebrow guild-spacer">CRAFTING</p>
-          <div class="guild-shop-row"><span>Potion · 1 Herb + 1 Water</span><button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button></div>
-          ${consumableCraftRows}
-          ${equipmentCraftRows}
-          <p class="eyebrow guild-spacer">MATERIALS &amp; INVENTORY</p>
-          <ul class="guild-materials">${materials || "<li>Inventory empty</li>"}</ul>
-          <p>${consumableInventory}</p>
-          <p>Curios: <b>${guildState.inventory.curio ?? 0}</b> · Rare Blueprints: <b>${guildState.inventory.rare_blueprint ?? 0}</b> · Epic Blueprints: <b>${guildState.inventory.epic_blueprint ?? 0}</b></p>
-          ${(guildState.inventory.curio ?? 0) > 0
-            ? `<div class="guild-shop-row"><span>Curio · sell for 100 gold or open at camp</span><button type="button" data-guild-action="sell-curio">Sell 1</button><button type="button" data-guild-action="open-curio">Open 1</button></div>`
-            : ""}
-          ${guildState.codexTags.length ? `<p>Codex: ${guildState.codexTags.map(escapeHtml).join(", ")}</p>` : ""}
-          <p class="eyebrow guild-spacer">DISPATCH BOARD</p>
-          <p class="eyebrow guild-spacer">DISPATCH QUESTS · ${escapeHtml(GUILD_REGIONS[guildState.questBoardRegion].name.toUpperCase())}</p>
-          <p>Accept a posted contract using idle units selected below. Quest rewards are paid when its linked dispatch returns.</p>
-          <div class="guild-quest-board">${questBoardRows || "<p>No available contracts.</p>"}</div>
-          <span data-quest-status role="status"></span>
-          <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
-          <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
-          ${guildState.dispatchLog.length
-            ? `<p class="eyebrow guild-spacer">RECENT RETURNS</p><ul class="guild-dispatches">${guildState.dispatchLog.slice(0, 3).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>`
-            : ""}
-          ${idleUnits.length ? dispatchControls : "<p>All idle units are deployed or away.</p>"}
-        </section>
-      </div>
-      <button type="button" class="guild-resume" data-action="close-guild">Return to battle</button>`;
+      ${isHall
+        ? `<nav class="guild-tabs" aria-label="Guild Hall sections">
+            <button type="button" data-guild-section="roster" aria-pressed="${guildHallSection === "roster"}">Roster</button>
+            <button type="button" data-guild-section="inventory" aria-pressed="${guildHallSection === "inventory"}">Guild storage</button>
+            <button type="button" data-guild-section="crafting" aria-pressed="${guildHallSection === "crafting"}">Workshop</button>
+            <button type="button" data-guild-section="dispatch" aria-pressed="${guildHallSection === "dispatch"}">Dispatches</button>
+          </nav>
+          <section class="guild-section guild-page">${hallSectionContent}</section>`
+        : `<section class="guild-section guild-page guild-side">${shopMarkup}</section>`}
+      <button type="button" class="guild-resume" data-action="close-guild">Return to city</button>`;
   }
 
   function updateChapterHeading(): void {
@@ -2033,7 +2313,7 @@ export function mountApp(root: HTMLElement): void {
             .filter((enemy) => enemy.defeated && enemy.rank === "boss")
             .map((enemy) => `${activeMap.id}:${enemy.id}`),
           drops: rewards.drops,
-          inventory: state.usesGuildInventory ? state.inventory : undefined,
+          carriedSupplies: state.usesGuildInventory ? state.inventory : undefined,
           playerProgress: getGuildProgress(rewards.experiencePerUnit),
           woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
           region: activeMap.region ?? "whispering-forest",
@@ -2045,7 +2325,17 @@ export function mountApp(root: HTMLElement): void {
         };
         const nextGuild = completeGuildBattle(guildState, state.battleId, guildRewards);
         if (nextGuild !== guildState) {
-          guildState = nextGuild;
+          const isCampaignEncounter = FULL_CAMPAIGN_NODES.some((node) => node.id === activeMap.id) ||
+            SIDE_MISSION_NODES.some((side) => side.id === activeMap.id);
+          guildState = isCampaignEncounter
+            ? {
+                ...nextGuild,
+                currentLocationId: getWorldLocationForRegion(
+                  activeMap.region ?? "whispering-forest",
+                  "wilderness",
+                ).id,
+              }
+            : nextGuild;
           persistBattleAndGuild(state);
         }
       }
@@ -2055,8 +2345,7 @@ export function mountApp(root: HTMLElement): void {
           <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
           ${FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)?.closingScene ? `<p>${escapeHtml(FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)!.closingScene)}</p>` : ""}
           ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
-          <button type="button" data-action="open-guild">Enter Guild Hall</button>
-          <button type="button" data-action="open-world-map">Continue to world map</button>
+          <button type="button" data-action="open-world-map">Return to world map</button>
           <button type="button" data-action="new-battle">Play this battle again</button>
           <button type="button" data-action="choose-chapter">Choose another battle</button>
       `;
@@ -2390,7 +2679,7 @@ export function mountApp(root: HTMLElement): void {
             victory: false,
             defeat: state.phase === "defeat",
             reconUsedRegion: state.reconRegion,
-            inventory: state.usesGuildInventory ? state.inventory : undefined,
+            carriedSupplies: state.usesGuildInventory ? state.inventory : undefined,
             woundedUnitIds: state.players.filter((player) => player.wounded).map((player) => player.id),
           },
         );
@@ -2546,6 +2835,101 @@ export function mountApp(root: HTMLElement): void {
       return;
     }
 
+    const worldLocationId = button.dataset.worldLocation;
+    if (worldLocationId) {
+      const location = WORLD_LOCATIONS.find((candidate) => candidate.id === worldLocationId);
+      if (location) {
+        selectedWorldLocationId = location.id;
+        worldMapView = "map";
+        renderWorldMap();
+      }
+      return;
+    }
+
+    const worldAction = button.dataset.worldAction;
+    if (worldAction) {
+      const cityId = guildState.currentLocationId;
+      switch (worldAction) {
+        case "travel": {
+          const next = travelGuildToLocation(guildState, selectedWorldLocationId);
+          if (next !== guildState) {
+            guildState = isCityLocationId(next.currentLocationId)
+              ? prepareCityServices(next, next.currentLocationId)
+              : next;
+            selectedWorldLocationId = guildState.currentLocationId;
+            worldMapView = "map";
+            persistGuild();
+            renderWorldMap();
+          }
+          break;
+        }
+        case "adventure": {
+          if (!isCityLocationId(cityId)) break;
+          worldMapView = "adventure";
+          activeGuildRegion = getWorldLocation(cityId).region;
+          const next = setGuildQuestRegion(guildState, activeGuildRegion);
+          if (next !== guildState) {
+            guildState = next;
+            persistGuild();
+          }
+          renderWorldMap();
+          break;
+        }
+        case "guild-hall":
+          worldMapDialog.close();
+          openGuildHall();
+          break;
+        case "guild-shop":
+          worldMapDialog.close();
+          openCityMarket();
+          break;
+        case "event":
+          worldMapView = "event";
+          renderWorldMap();
+          break;
+        case "camp":
+          worldMapView = "camp";
+          renderWorldMap();
+          break;
+        case "back":
+          worldMapView = "map";
+          renderWorldMap();
+          break;
+        case "hire-recruit": {
+          if (!isCityLocationId(cityId)) break;
+          const next = hireCityRecruitCandidate(guildState, cityId);
+          if (next === guildState) {
+            message = `Recruiting requires an available candidate and ${GUILD_RECRUITMENT_FEE} gold.`;
+          } else {
+            guildState = next;
+            persistGuild();
+          }
+          renderWorldMap();
+          break;
+        }
+        case "claim-festival": {
+          if (!isCityLocationId(cityId)) break;
+          guildState = claimCityFestival(guildState, cityId);
+          persistGuild();
+          renderWorldMap();
+          break;
+        }
+        case "buy-merchant": {
+          if (!isCityLocationId(cityId)) break;
+          const next = buyCityMerchantOffer(guildState, cityId);
+          if (next === guildState) {
+            message = "The merchant offer is unavailable, already claimed, or beyond your current gold.";
+          } else {
+            guildState = next;
+            persistGuild();
+          }
+          renderWorldMap();
+          break;
+        }
+      }
+      return;
+    }
+
     const menuAction = button.dataset.menuAction;
     if (menuAction) {
       switch (menuAction) {
@@ -2554,6 +2938,9 @@ export function mountApp(root: HTMLElement): void {
           break;
         case "home":
           renderGameMenu("home");
+          break;
+        case "new-campaign":
+          renderGameMenu("character-create");
           break;
         case "title":
           renderGameMenu("title");
@@ -2748,7 +3135,8 @@ export function mountApp(root: HTMLElement): void {
         break;
       case "close-guild":
         guildDialog.close();
-        render();
+        if (isCityLocationId(guildState.currentLocationId)) openWorldMap();
+        else render();
         break;
       case "guard": {
         const unit = selectedPlayer();
@@ -2861,17 +3249,36 @@ export function mountApp(root: HTMLElement): void {
   guildDialog.addEventListener("click", (event) => {
     if (event.target === guildDialog) {
       guildDialog.close();
+      if (isCityLocationId(guildState.currentLocationId)) openWorldMap();
       return;
     }
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest<HTMLButtonElement>("button");
     if (!button) return;
+    const section = button.dataset.guildSection;
+    if (section === "roster" || section === "inventory" || section === "crafting" || section === "dispatch") {
+      guildHallSection = section;
+      renderGuildHall();
+      return;
+    }
     const action = button.dataset.guildAction;
     if (!action) return;
     if (action === "squad") {
       const unitId = button.dataset.unitId;
       if (unitId) guildState = setSquadMember(guildState, unitId);
+    } else if (action === "camp-support") {
+      const unitId = button.dataset.unitId;
+      if (unitId) guildState = setGuildCampSupportMember(guildState, unitId);
+    } else if (action === "remove-member") {
+      const unitId = button.dataset.unitId;
+      if (unitId) guildState = removeGuildMember(guildState, unitId);
+    } else if (action === "supply-transfer") {
+      const itemId = button.dataset.itemId;
+      const direction = button.dataset.transferDirection;
+      if (itemId && (direction === "to-party" || direction === "to-storage")) {
+        guildState = transferGuildSupply(guildState, itemId, 1, direction);
+      }
     } else if (action === "promote") {
       const unitId = button.dataset.unitId;
       const card = button.closest<HTMLElement>(".guild-roster-card");
@@ -2895,7 +3302,7 @@ export function mountApp(root: HTMLElement): void {
       guildState = buyGuildItem(
         guildState,
         "potion",
-        activeMap.region ?? "whispering-forest",
+        activeGuildRegion,
       );
     } else if (action === "buy-consumable") {
       const itemId = button.dataset.itemId;
@@ -2906,7 +3313,7 @@ export function mountApp(root: HTMLElement): void {
         itemId === "remedy" ||
         itemId === "calming_incense"
       ) {
-        guildState = buyGuildItem(guildState, itemId, activeMap.region ?? "whispering-forest");
+        guildState = buyGuildItem(guildState, itemId, activeGuildRegion);
       }
     } else if (action === "buy-material") {
       const materialId = button.dataset.materialId;
@@ -2914,7 +3321,7 @@ export function mountApp(root: HTMLElement): void {
         guildState = buyGuildMaterial(
           guildState,
           materialId,
-          activeMap.region ?? "whispering-forest",
+          activeGuildRegion,
         );
       }
     } else if (action === "buy-equipment") {
@@ -2923,13 +3330,13 @@ export function mountApp(root: HTMLElement): void {
         guildState = buyGuildEquipment(
           guildState,
           equipmentId,
-          activeMap.region ?? "whispering-forest",
+          activeGuildRegion,
         );
       }
     } else if (action === "buy-settlement-deal") {
       guildState = buyGuildSettlementDeal(
         guildState,
-        activeMap.region ?? "whispering-forest",
+        activeGuildRegion,
       );
     } else if (action === "craft-potion") {
       guildState = craftGuildPotion(guildState);
@@ -2952,7 +3359,7 @@ export function mountApp(root: HTMLElement): void {
     } else if (action === "sell-curio") {
       guildState = sellGuildCurios(guildState);
     } else if (action === "open-curio") {
-      guildState = openGuildCurios(guildState, 1, activeMap.region ?? "whispering-forest");
+      guildState = openGuildCurios(guildState, 1, activeGuildRegion);
     } else if (action === "accept-quest") {
       const offerId = button.dataset.questOfferId;
       const status = guildContent.querySelector<HTMLElement>("[data-quest-status]");
@@ -3029,7 +3436,7 @@ export function mountApp(root: HTMLElement): void {
           unitIds,
           dispatchType,
           duration,
-          activeMap.region ?? "whispering-forest",
+          activeGuildRegion,
           targetTags,
         );
         if (guildState === previousGuildState) {
@@ -3108,12 +3515,17 @@ export function mountApp(root: HTMLElement): void {
     mapStatus.textContent = `Map artwork failed: ${detail}`;
     mapStatus.classList.add("map-status--error");
   });
-  void loadGuild().then((savedGuild) => {
-    if (savedGuild) {
-      guildState = savedGuild;
+  void Promise.all([loadGuild(), loadBattle()]).then(([savedGuild, saved]) => {
+    hasExistingCampaign = Boolean(savedGuild || saved);
+    if (savedGuild) guildState = savedGuild;
+    selectedWorldLocationId = guildState.currentLocationId;
+    if (!savedGuild && !saved) {
+      state = createGuildBattleState(chapterOne);
+      saveStatus.textContent = "Create a guild to begin Chapter 1.";
+      render();
+      openGameMenu("character-create");
+      return;
     }
-    return loadBattle();
-  }).then((saved) => {
     if (saved) {
       state = saved.state;
       const savedMap = chapterById.get(state.chapterId);

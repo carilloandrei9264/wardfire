@@ -10,8 +10,16 @@ import {
   getRecruitById,
   isRecruitCampaignNodeId,
   getRecruitsUnlockedByClearedNodes,
-  type RecruitCampaignNodeId,
 } from "./recruits";
+import {
+  BACKGROUND_TRAITS,
+  GUILD_SUBCLASSES,
+  PERSONALITY_TRAITS,
+  PLAYER_CLASSES,
+  PLAYER_RACES,
+  type BackgroundTrait,
+  type PersonalityTrait,
+} from "./character-catalog";
 import {
   getPromotionOptions,
   PROMOTION_LEVEL,
@@ -21,10 +29,20 @@ import {
   type UnitPromotion,
 } from "./promotions";
 import {
+  FULL_CAMPAIGN_NODES,
+  SIDE_MISSION_NODES,
   chooseCampaignRoute,
   type CampaignRouteChoices,
   type CampaignRouteChoice,
 } from "./campaign";
+import {
+  canTravelToWorldLocation,
+  getWorldLocation,
+  isCityLocationId,
+  isWorldLocationId,
+  type CityLocationId,
+  type WorldLocationId,
+} from "./world-map";
 
 export { GUILD_REGIONS, isGuildRegion } from "./regions";
 export type { GuildRegion } from "./regions";
@@ -40,6 +58,8 @@ export interface GuildUnit {
   experience: number;
   masteryPoints: number;
   subclass: string;
+  personalityTrait?: PersonalityTrait;
+  backgroundTrait?: BackgroundTrait;
   charisma?: number;
   state: "idle" | "deployed" | "on-dispatch" | "wounded";
   equipment: string[];
@@ -107,12 +127,18 @@ export const CODEX_TAGS = [
 ] as const;
 
 export interface GuildState {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2 | 3;
+  guildName: string;
+  leaderId?: string;
   gold: number;
   reputation: number;
   roster: GuildUnit[];
   squadIds: string[];
+  campSupportIds: string[];
+  currentLocationId: WorldLocationId;
+  cityOffers: Partial<Record<CityLocationId, CityServiceOffer>>;
   inventory: Record<string, number>;
+  carriedSupplies: Record<string, number>;
   materials: Record<string, number>;
   limitedShopStock: Record<string, number>;
   limitedConsumableStock: Record<string, number>;
@@ -128,7 +154,7 @@ export interface GuildState {
   questBoard: GuildQuestOffer[];
   questBoardRegion: GuildRegion;
   questRotation: number;
-  clearedCampaignNodeIds: RecruitCampaignNodeId[];
+  clearedCampaignNodeIds: string[];
   campaignRouteChoices: CampaignRouteChoices;
   recruitedUnitIds: string[];
   clearedRegions: GuildRegion[];
@@ -139,6 +165,15 @@ export interface GuildState {
   appliedBattleIds: string[];
 }
 
+export interface CityServiceOffer {
+  battleCycle: number;
+  event?: "festival" | "merchant";
+  eventClaimed: boolean;
+  merchantItemId?: "potion" | (typeof LIMITED_CONSUMABLE_SHOP_STOCK)[number]["id"];
+  recruitCandidate?: GuildUnit;
+  recruitHired: boolean;
+}
+
 export interface GuildBattleRewards {
   victory?: boolean;
   gold?: number;
@@ -146,6 +181,7 @@ export interface GuildBattleRewards {
   defeatedBossIds?: string[];
   drops?: string[];
   inventory?: Record<string, number>;
+  carriedSupplies?: Record<string, number>;
   playerProgress?: { id: string; level: number; experience: number }[];
   woundedUnitIds?: string[];
   region?: GuildRegion;
@@ -652,14 +688,26 @@ function getGatheringYield(
     (matchingSpecialist ? Math.ceil(duration / 2) : 0);
 }
 
-export function createGuildState(roster: GuildUnit[]): GuildState {
+export function createGuildState(
+  roster: GuildUnit[],
+  options: { guildName?: string; leaderId?: string } = {},
+): GuildState {
+  const orderedSquad = options.leaderId
+    ? [options.leaderId, ...roster.filter((unit) => unit.id !== options.leaderId).map((unit) => unit.id)]
+    : roster.map((unit) => unit.id);
   return {
-    schemaVersion: 1,
+    schemaVersion: 3,
+    guildName: options.guildName?.trim() || "Wayfarers",
+    ...(options.leaderId ? { leaderId: options.leaderId } : {}),
     gold: 250,
     reputation: 0,
     roster: roster.map((unit) => ({ ...unit, state: "idle", equipment: [] })),
-    squadIds: roster.slice(0, 4).map((unit) => unit.id),
-    inventory: { potion: 3, phoenix_down: 1 },
+    squadIds: orderedSquad.slice(0, options.leaderId ? 5 : 4),
+    campSupportIds: [],
+    currentLocationId: "hollow-brook",
+    cityOffers: {},
+    inventory: {},
+    carriedSupplies: { potion: 3, phoenix_down: 1 },
     materials: { iron_ore: 2, oak_timber: 2, field_herb: 2, clean_water: 2 },
     limitedShopStock: Object.fromEntries(
       LIMITED_MATERIAL_SHOP_STOCK.map((item) => [item.id, item.stockPerVisit]),
@@ -711,12 +759,275 @@ export function createGuildState(roster: GuildUnit[]): GuildState {
   };
 }
 
+export const FIELD_CAMP_SUPPORT_SLOTS = 2;
+export const GUILD_RECRUITMENT_FEE = 100;
+
+const RECRUIT_FIRST_NAMES = [
+  "Aren", "Bryn", "Corin", "Della", "Eris", "Fenn", "Galen", "Hale",
+  "Ira", "Jory", "Kest", "Linn", "Maren", "Noll", "Oren", "Perrin",
+] as const;
+const RECRUIT_LAST_NAMES = [
+  "Ashford", "Briar", "Cairn", "Dusk", "Emberly", "Fen", "Grey", "Harth",
+  "Ives", "Keen", "Lark", "Morrow", "North", "Rowan", "Vale", "Wren",
+] as const;
+
+function createGeneratedName(
+  existingNames: ReadonlySet<string>,
+  random: () => number,
+): string {
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const firstName = RECRUIT_FIRST_NAMES[randomIndex(RECRUIT_FIRST_NAMES.length, random)];
+    const lastName = RECRUIT_LAST_NAMES[randomIndex(RECRUIT_LAST_NAMES.length, random)];
+    const name = `${firstName} ${lastName}`;
+    if (!existingNames.has(name.toLocaleLowerCase())) return name;
+  }
+  const firstName = RECRUIT_FIRST_NAMES[randomIndex(RECRUIT_FIRST_NAMES.length, random)];
+  const lastName = RECRUIT_LAST_NAMES[randomIndex(RECRUIT_LAST_NAMES.length, random)];
+  return `${firstName} ${lastName} ${existingNames.size + 1}`;
+}
+
+function createGuildCandidate(
+  cityId: CityLocationId,
+  battleCycle: number,
+  completedBattles: number,
+  existingNames: ReadonlySet<string>,
+  random: () => number,
+): GuildUnit {
+  const classOption = PLAYER_CLASSES[randomIndex(PLAYER_CLASSES.length, random)];
+  const raceOption = PLAYER_RACES[randomIndex(PLAYER_RACES.length, random)];
+  return {
+    id: `candidate-${cityId}-${battleCycle}`,
+    name: createGeneratedName(existingNames, random),
+    race: raceOption.id,
+    classId: classOption.id,
+    className: classOption.name,
+    level: Math.min(25, Math.max(1, completedBattles + 1)),
+    experience: 0,
+    masteryPoints: 0,
+    subclass: GUILD_SUBCLASSES[randomIndex(GUILD_SUBCLASSES.length, random)],
+    personalityTrait: PERSONALITY_TRAITS[randomIndex(PERSONALITY_TRAITS.length, random)],
+    backgroundTrait: BACKGROUND_TRAITS[randomIndex(BACKGROUND_TRAITS.length, random)],
+    state: "idle",
+    equipment: [],
+  };
+}
+
+export function prepareCityServices(
+  state: GuildState,
+  cityId: CityLocationId,
+  random: () => number = Math.random,
+): GuildState {
+  if (!isCityLocationId(cityId)) {
+    throw new Error(`"${cityId}" is not a city.`);
+  }
+  const existing = state.cityOffers[cityId];
+  if (existing?.battleCycle === state.completedBattles) return state;
+
+  let event: CityServiceOffer["event"];
+  let merchantItemId: CityServiceOffer["merchantItemId"];
+  if (randomValue(random) < 0.2) {
+    event = randomValue(random) < 0.5 ? "festival" : "merchant";
+    if (event === "merchant") {
+      const merchantItems = cityId === "hollow-brook"
+        ? ["potion"] as const
+        : ["phoenix_down", "hi_potion", "hi_ether", "remedy", "calming_incense"] as const;
+      merchantItemId = merchantItems[randomIndex(merchantItems.length, random)];
+    }
+  }
+  const recruitCandidate = state.roster.length < 25 && randomValue(random) < 0.1
+    ? createGuildCandidate(
+        cityId,
+        state.completedBattles,
+        state.completedBattles,
+        new Set(state.roster.map((unit) => unit.name.toLocaleLowerCase())),
+        random,
+      )
+    : undefined;
+  return {
+    ...state,
+    cityOffers: {
+      ...state.cityOffers,
+      [cityId]: {
+        battleCycle: state.completedBattles,
+        ...(event ? { event } : {}),
+        eventClaimed: false,
+        ...(merchantItemId ? { merchantItemId } : {}),
+        ...(recruitCandidate ? { recruitCandidate } : {}),
+        recruitHired: false,
+      },
+    },
+  };
+}
+
+export function claimCityFestival(state: GuildState, cityId: CityLocationId): GuildState {
+  const offer = state.cityOffers[cityId];
+  if (
+    !offer ||
+    offer.battleCycle !== state.completedBattles ||
+    offer.event !== "festival" ||
+    offer.eventClaimed
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    morale: adjustMorale(state.morale, 5),
+    cityOffers: {
+      ...state.cityOffers,
+      [cityId]: { ...offer, eventClaimed: true },
+    },
+  };
+}
+
+export function buyCityMerchantOffer(
+  state: GuildState,
+  cityId: CityLocationId,
+): GuildState {
+  const offer = state.cityOffers[cityId];
+  if (
+    !offer ||
+    offer.battleCycle !== state.completedBattles ||
+    offer.event !== "merchant" ||
+    offer.eventClaimed ||
+    !offer.merchantItemId
+  ) {
+    return state;
+  }
+  const item = offer.merchantItemId === "potion"
+    ? { id: "potion" as const, price: 45 }
+    : LIMITED_CONSUMABLE_SHOP_STOCK.find((candidate) =>
+      candidate.id === offer.merchantItemId,
+    );
+  if (!item) return state;
+  const price = getGuildShopPrice(
+    state,
+    getWorldLocation(cityId).region,
+    item.price,
+    20,
+  );
+  if (state.gold < price) return state;
+  return {
+    ...state,
+    gold: state.gold - price,
+    inventory: {
+      ...state.inventory,
+      [item.id]: (state.inventory[item.id] ?? 0) + 1,
+    },
+    cityOffers: {
+      ...state.cityOffers,
+      [cityId]: { ...offer, eventClaimed: true },
+    },
+  };
+}
+
+export function hireCityRecruitCandidate(
+  state: GuildState,
+  cityId: CityLocationId,
+): GuildState {
+  const offer = state.cityOffers[cityId];
+  const candidate = offer?.recruitCandidate;
+  if (
+    !offer ||
+    offer.battleCycle !== state.completedBattles ||
+    offer.recruitHired ||
+    !candidate ||
+    state.roster.length >= 25 ||
+    state.gold < GUILD_RECRUITMENT_FEE
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    gold: state.gold - GUILD_RECRUITMENT_FEE,
+    roster: [...state.roster, { ...candidate }],
+    cityOffers: {
+      ...state.cityOffers,
+      [cityId]: { ...offer, recruitHired: true },
+    },
+  };
+}
+
+export function transferGuildSupply(
+  state: GuildState,
+  itemId: string,
+  count: number,
+  direction: "to-party" | "to-storage",
+): GuildState {
+  const isSupply = itemId === "potion" ||
+    LIMITED_CONSUMABLE_SHOP_STOCK.some((item) => item.id === itemId);
+  if (!isSupply || !Number.isInteger(count) || count <= 0) return state;
+  const source = direction === "to-party" ? state.inventory : state.carriedSupplies;
+  if ((source[itemId] ?? 0) < count) return state;
+  const destination = direction === "to-party" ? state.carriedSupplies : state.inventory;
+  return {
+    ...state,
+    [direction === "to-party" ? "inventory" : "carriedSupplies"]: {
+      ...source,
+      [itemId]: (source[itemId] ?? 0) - count,
+    },
+    [direction === "to-party" ? "carriedSupplies" : "inventory"]: {
+      ...destination,
+      [itemId]: (destination[itemId] ?? 0) + count,
+    },
+  };
+}
+
+export function travelGuildToLocation(
+  state: GuildState,
+  destinationId: WorldLocationId,
+): GuildState {
+  if (
+    !isWorldLocationId(destinationId) ||
+    !canTravelToWorldLocation(
+      state.currentLocationId,
+      destinationId,
+      state.clearedCampaignNodeIds,
+    )
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    currentLocationId: destinationId,
+  };
+}
+
+export function setGuildCampSupportMember(
+  state: GuildState,
+  unitId: string,
+): GuildState {
+  const unit = state.roster.find((candidate) => candidate.id === unitId);
+  if (!unit || unit.state !== "idle" || state.squadIds.includes(unitId)) return state;
+  const selected = state.campSupportIds.includes(unitId);
+  if (selected) {
+    return {
+      ...state,
+      campSupportIds: state.campSupportIds.filter((id) => id !== unitId),
+    };
+  }
+  if (state.campSupportIds.length >= FIELD_CAMP_SUPPORT_SLOTS) return state;
+  return { ...state, campSupportIds: [...state.campSupportIds, unitId] };
+}
+
+export function removeGuildMember(state: GuildState, unitId: string): GuildState {
+  const member = state.roster.find((unit) => unit.id === unitId);
+  if (!member || member.state === "on-dispatch" || unitId === state.leaderId) return state;
+  const squadIds = state.squadIds.filter((id) => id !== unitId);
+  if (squadIds.length === 0) return state;
+  return {
+    ...state,
+    roster: state.roster.filter((unit) => unit.id !== unitId),
+    squadIds,
+    campSupportIds: state.campSupportIds.filter((id) => id !== unitId),
+  };
+}
+
 export function getGuildRank(reputation: number): { rank: number; squadSize: number; dispatchSlots: number } {
-  if (reputation >= 2100) return { rank: 5, squadSize: 8, dispatchSlots: 5 };
-  if (reputation >= 1400) return { rank: 4, squadSize: 7, dispatchSlots: 5 };
-  if (reputation >= 800) return { rank: 3, squadSize: 6, dispatchSlots: 4 };
-  if (reputation >= 300) return { rank: 2, squadSize: 5, dispatchSlots: 3 };
-  return { rank: 1, squadSize: 4, dispatchSlots: 2 };
+  if (reputation >= 2100) return { rank: 5, squadSize: 9, dispatchSlots: 5 };
+  if (reputation >= 1400) return { rank: 4, squadSize: 8, dispatchSlots: 5 };
+  if (reputation >= 800) return { rank: 3, squadSize: 7, dispatchSlots: 4 };
+  if (reputation >= 300) return { rank: 2, squadSize: 6, dispatchSlots: 3 };
+  return { rank: 1, squadSize: 5, dispatchSlots: 2 };
 }
 
 export function getGuildSettlementStanding(favors: number): number {
@@ -818,15 +1129,19 @@ export function chooseGuildCampaignRoute(
 export function awardRecruitsForClearedNode(
   state: GuildState,
   clearedNodeId: string,
+  random: () => number = Math.random,
 ): GuildState {
-  if (!isRecruitCampaignNodeId(clearedNodeId)) return state;
-  if (state.clearedCampaignNodeIds.includes(clearedNodeId as RecruitCampaignNodeId)) {
-    return state;
+  const isCampaignEncounter = FULL_CAMPAIGN_NODES.some((node) => node.id === clearedNodeId) ||
+    SIDE_MISSION_NODES.some((node) => node.id === clearedNodeId);
+  if (!isCampaignEncounter) return state;
+  const alreadyCleared = state.clearedCampaignNodeIds.includes(clearedNodeId);
+  const clearedCampaignNodeIds = alreadyCleared
+    ? state.clearedCampaignNodeIds
+    : [...state.clearedCampaignNodeIds, clearedNodeId];
+  if (!isRecruitCampaignNodeId(clearedNodeId)) {
+    return alreadyCleared ? state : { ...state, clearedCampaignNodeIds };
   }
-  const clearedCampaignNodeIds = [
-    ...state.clearedCampaignNodeIds,
-    clearedNodeId as RecruitCampaignNodeId,
-  ];
+  if (alreadyCleared) return state;
   const availableRecruits = getRecruitsUnlockedByClearedNodes(new Set([clearedNodeId]));
   const recruitedUnitIds = [...state.recruitedUnitIds];
   const roster = [...state.roster];
@@ -850,17 +1165,24 @@ export function awardRecruitsForClearedNode(
       if (conflictingRouteAlreadyChosen) continue;
     }
     recruitedUnitIds.push(recruit.id);
-    if (roster.some((unit) => unit.id === recruit.id)) continue;
+    if (roster.some((unit) => unit.id === recruit.id) || roster.length >= 25) continue;
+    const classOption = PLAYER_CLASSES[randomIndex(PLAYER_CLASSES.length, random)];
+    const raceOption = PLAYER_RACES[randomIndex(PLAYER_RACES.length, random)];
     roster.push({
-      id: recruit.id,
-      name: recruit.name,
-      race: recruit.race,
-      classId: recruit.baseClassId,
-      className: recruit.baseClassName,
+      id: `guild-recruit-${recruit.id}`,
+      name: createGeneratedName(
+        new Set(roster.map((unit) => unit.name.toLocaleLowerCase())),
+        random,
+      ),
+      race: raceOption.id,
+      classId: classOption.id,
+      className: classOption.name,
       level: recruit.level,
       experience: 0,
       masteryPoints: 0,
-      subclass: recruit.subclass,
+      subclass: GUILD_SUBCLASSES[randomIndex(GUILD_SUBCLASSES.length, random)],
+      personalityTrait: PERSONALITY_TRAITS[randomIndex(PERSONALITY_TRAITS.length, random)],
+      backgroundTrait: BACKGROUND_TRAITS[randomIndex(BACKGROUND_TRAITS.length, random)],
       state: "idle",
       equipment: [],
     });
@@ -968,11 +1290,15 @@ export function promoteGuildUnit(
 
 export function setSquadMember(state: GuildState, unitId: string): GuildState {
   const unit = state.roster.find((candidate) => candidate.id === unitId);
-  if (!unit || unit.state === "on-dispatch") return state;
+  if (
+    !unit ||
+    unit.state === "on-dispatch" ||
+    state.campSupportIds.includes(unitId)
+  ) return state;
   const maxSize = getGuildRank(state.reputation).squadSize;
   const selected = state.squadIds.includes(unitId);
   if (!selected && unit.state === "wounded") return state;
-  if (selected && state.squadIds.length === 1) return state;
+  if (selected && (state.squadIds.length === 1 || unitId === state.leaderId)) return state;
   const squadIds = selected
     ? state.squadIds.filter((id) => id !== unitId)
     : state.squadIds.length < maxSize
@@ -1319,7 +1645,10 @@ export function startGuildDispatch(
   }
   if (unitIds.some((id) => {
     const unit = state.roster.find((candidate) => candidate.id === id);
-    return !unit || unit.state !== "idle" || state.squadIds.includes(id);
+    return !unit ||
+      unit.state !== "idle" ||
+      state.squadIds.includes(id) ||
+      state.campSupportIds.includes(id);
   })) {
     return state;
   }
@@ -1447,8 +1776,16 @@ const REGION_BATTLE_GOLD: Record<GuildRegion, number> = {
   "fallen-citadel": 1000,
 };
 
+function randomValue(random: () => number): number {
+  const roll = random();
+  if (!Number.isFinite(roll) || roll < 0 || roll >= 1) {
+    throw new Error("Random source must return a value in the range [0, 1).");
+  }
+  return roll;
+}
+
 function randomIndex(length: number, random: () => number): number {
-  return Math.min(Math.floor(Math.max(0, random()) * length), length - 1);
+  return Math.floor(randomValue(random) * length);
 }
 
 function getCurioMaterials(region: GuildRegion, tier: 2 | 3): string[] {
@@ -1603,6 +1940,9 @@ export function completeGuildBattle(
     .flatMap((dispatch) => dispatch.unitIds));
   let materials = { ...state.materials };
   let inventory = rewards?.inventory ? { ...rewards.inventory } : { ...state.inventory };
+  const carriedSupplies = rewards?.carriedSupplies
+    ? { ...rewards.carriedSupplies }
+    : { ...state.carriedSupplies };
   const settlementFavors = { ...state.settlementFavors };
   const codexTags = [...state.codexTags];
   let dispatchLog = [...(state.dispatchLog ?? [])];
@@ -1825,6 +2165,7 @@ export function completeGuildBattle(
     defeatedMiniBossIds,
     defeatedBossIds,
     inventory,
+    carriedSupplies,
     morale,
     reconBattles,
     codexTags,

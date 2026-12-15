@@ -3,7 +3,7 @@
 **Working title:** TBD (earlier prototype was *Campfire Chronicles*)\
 **Genre:** Solo, turn-based, grid tactical RPG\
 **Last updated:** December 2026\
-**Status:** Design phase complete on paper (Class, Skill, Stat, Equipment, Materials, Economy, NPC, Guild, Battle, Campaign). Platform decided: **Web**. Next focus: build Slice 1.
+**Status:** Core systems are documented and the Web platform is decided. The location-based world map, city services, Adventure Guild, and wilderness Field Camp flow are now proposed in `Campaign_Structure.md` and `Guild_System.md`; these location-specific features still need to be designed and implemented.
 
 ---
 
@@ -59,12 +59,13 @@ Every unit has a **combat class** that promotes into one of several paths, plus 
 ## 4. Game Structure (Campaign Loop)
 
 ```
-Chapter intro → Prepare at base/guild → Deploy squad → Battle on a grid → Rewards → Back to base / world map
+World map → City services or wilderness camp → Mission → Battle → Rewards → Return to world map
 ```
 
 * **Chapters:** Series of story beats, each usually one battle map. Boss and story maps are hand-authored.
-* **World map:** Nodes for chapters, towns, side missions, and guild errands (Sacred Stones style).
-* **Base / Guild:** Preparation screen between battles.
+* **World map:** A fixed authored map of named cities and wilderness places joined by set routes. Players choose destinations; they do not place or connect locations (`Campaign_Structure.md` §4).
+* **City services:** A city menu offers the Adventure Guild (playable missions, occasional recruitment, and its guild shop), the player's Guild Hall, local shops, and occasional events.
+* **Guild Hall and Field Camp:** The Guild Hall is a city service for full-roster, shared-inventory, and dispatch management. Wilderness Field Camps serve only the expedition party and a small number of support roles; they do not expose the full roster.
 * **Route splits:** Two small forks (Ember Caverns: Hidden Trail or Main Pass; Fallen Citadel: Forgotten Stair or Front Gate). Both rejoin before the region boss.
 * **Length:** 4 acts, 8 story chapters each (32 total), plus 19 side missions. Detailed in `Campaign_Structure.md`.
 
@@ -216,7 +217,7 @@ Legacy locations kept as foundation:
 
 3. **Guild & Camp** (drafted)
 
-   * Review `Guild_System.md` (dispatch, quests, morale)
+   * Review `Guild_System.md` (Adventure Guild vs. Guild Hall, Field Camps, dispatch, quests, morale)
    * Test Reputation thresholds in the vertical slice
 
 4. **Campaign Structure** (drafted)
@@ -247,10 +248,10 @@ Legacy locations kept as foundation:
 | `Materials_System.md` | Materials, drop tags, gathering, recipes, upgrades | **Drafted** |
 | `Economy_System.md` | Gold income, prices, crafting and upgrade fees, subclass economy bonuses | **Drafted** |
 | `Stat_System.md` | Attributes, derived stats, class growth, races, promotion, XP, calibration | **Drafted** |
-| `Guild_System.md` | Guild Rank, dispatches (max 4 battles), quests, morale, settlements, camp roles | **Drafted** |
+| `Guild_System.md` | Guild Rank, city Guild Hall, Adventure Guild, Field Camps, dispatches, quests, morale, and city Standing | **Drafted; location rules proposed** |
 | `Battle_System.md` | Turn flow, terrain, forecasting, facing, damage, counters, charge, Death Countdown, objectives | **Drafted** |
 | `NPC_System.md` | Enemies, bosses, AI, drops, disable resistance, recruits and traits | **Drafted** |
-| `Campaign_Structure.md` | Acts, chapters, world map, route splits, side missions, story spine | **Drafted** |
+| `Campaign_Structure.md` | Acts, chapters, fixed world map, cities and wilderness, route splits, side missions, story spine | **Drafted; location rules proposed** |
 | `Vertical_Slice_Plan.md` | Web platform, token art, architecture, data formats, slice scope, milestones | **Drafted** |
 | `Terrain_Art.md` + `Terrain_Art.zip` | 14 terrain pixel tiles, 9 overlays, region looks, map codes, landscape map sizes | **Made (placeholder art)** |
 | `Character_Art.md` + `Character_Art.zip` | 4 race sprites, 17 class emblems, map token and character card layouts | **Made (placeholder art)** |

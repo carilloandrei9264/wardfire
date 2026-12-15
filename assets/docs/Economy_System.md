@@ -53,6 +53,8 @@ Price bonuses use the **single best unit** of each subclass on the roster (no st
 
 ## 3. Shop Stock and Material Prices
 
+The stock rules below describe ordinary city shops. The Adventure Guild has a separate guild shop; whether it shares this stock, pricing, or city Standing bonuses is **[OPEN]** in `Guild_System.md` §2.2 and §9.
+
 | Item | Price | | Item | Price |
 |---|---|---|---|---|
 | Clean Water | 5 | | Iron Ore | 10 |

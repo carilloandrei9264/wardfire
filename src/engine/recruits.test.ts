@@ -7,20 +7,14 @@ import {
 } from "./recruits";
 
 describe("recruit catalog", () => {
-  it("contains all 24 uniquely addressable recruits with documented identity and join data", () => {
+  it("contains campaign join triggers and levels without fixed recruit identities", () => {
     expect(RECRUITS).toHaveLength(24);
     expect(new Set(RECRUITS.map(({ id }) => id)).size).toBe(24);
-    expect(new Set(RECRUITS.map(({ name }) => name)).size).toBe(24);
-    expect(RECRUITS.every(({ baseClassId, baseClassName, subclass, joinNodeId, level }) =>
-      Boolean(baseClassId && baseClassName && subclass && joinNodeId) && level > 0,
+    expect(RECRUITS.every(({ joinTrigger, joinNodeId, level }) =>
+      Boolean(joinTrigger && joinNodeId) && level > 0,
     )).toBe(true);
 
     expect(getRecruitById("bran")).toMatchObject({
-      name: "Bran Ironhand",
-      race: "dwarf",
-      baseClassId: "warrior",
-      baseClassName: "Warrior",
-      subclass: "Blacksmith",
       joinNodeId: "ch01",
       level: 3,
     });

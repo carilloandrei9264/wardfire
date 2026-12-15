@@ -7,6 +7,7 @@ import {
 } from "./combat";
 import { createBattleState, resolvePlayerBasicAttack } from "./battle";
 import { parseChapterMap } from "./map";
+import { PLAYER_CLASSES } from "./character-catalog";
 
 const chapterOne = parseChapterMap(chapterOneData);
 
@@ -62,6 +63,24 @@ describe("Chapter 1 combat profiles", () => {
     expect(equipped.critRate).toBe(base.critRate + 3);
     expect(equipped.evasion).toBe(base.evasion + 3);
     expect(equipped.basicAttack?.offense).toBe((base.basicAttack?.offense ?? 0) + 4);
+  });
+
+  it("provides a basic attack profile for every documented base class", () => {
+    for (const playerClass of PLAYER_CLASSES) {
+      const stats = derivePlayerCombatStats({
+        id: `test-${playerClass.id}`,
+        name: "Test recruit",
+        race: "human",
+        classId: playerClass.id,
+        className: playerClass.name,
+        level: 1,
+        position: { x: 0, y: 0 },
+      });
+
+      expect(stats.maxHp, playerClass.name).toBeGreaterThan(0);
+      expect(stats.basicAttack, playerClass.name).not.toBeNull();
+      expect(stats.basicAttack?.offense, playerClass.name).toBeGreaterThan(0);
+    }
   });
 
   it("uses the Chapter 1 enemy role and level formulas", () => {

@@ -1,7 +1,8 @@
 {
   "resources": {
     "physical": { "maxStm": 120, "maxMp": 40, "stmRegen": 18, "mpRegen": 2 },
-    "caster": { "maxStm": 50, "maxMp": 130, "stmRegen": 8, "mpRegen": 8 }
+    "caster": { "maxStm": 50, "maxMp": 130, "stmRegen": 8, "mpRegen": 8 },
+    "support": { "maxStm": 80, "maxMp": 100, "stmRegen": 10, "mpRegen": 6 }
   },
   "playerSkills": {
     "war_cry": {
@@ -415,6 +416,169 @@
       "shape": "radius",
       "radius": 2,
       "status": { "type": "fear", "chance": 50, "duration": 2 }
+    },
+    "axeman_cleave": {
+      "name": "Cleave",
+      "classId": "axeman",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "stm": 22 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 125,
+      "scaling": "attack"
+    },
+    "swordsman_quickdraw": {
+      "name": "Quickdraw",
+      "classId": "swordsman",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "stm": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 120,
+      "scaling": "attack"
+    },
+    "lancer_thrust": {
+      "name": "Spear Thrust",
+      "classId": "lancer",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "stm": 22 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 2 },
+      "power": 120,
+      "scaling": "attack"
+    },
+    "monk_palm_strike": {
+      "name": "Palm Strike",
+      "classId": "monk",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "stm": 18 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 120,
+      "scaling": "attack"
+    },
+    "thief_cheap_shot": {
+      "name": "Cheap Shot",
+      "classId": "thief",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "stm": 18 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 1 },
+      "power": 120,
+      "scaling": "attack"
+    },
+    "bard_rousing_note": {
+      "name": "Rousing Note",
+      "classId": "bard",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 18 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 115,
+      "scaling": "magic"
+    },
+    "water_mage_tidal_bolt": {
+      "name": "Tidal Bolt",
+      "classId": "water_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "water"
+    },
+    "earth_mage_stone_spike": {
+      "name": "Stone Spike",
+      "classId": "earth_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "earth"
+    },
+    "wind_mage_gust": {
+      "name": "Cutting Gust",
+      "classId": "wind_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "wind"
+    },
+    "lightning_mage_spark": {
+      "name": "Spark",
+      "classId": "lightning_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "lightning"
+    },
+    "verdant_mage_thorn": {
+      "name": "Thorn Shot",
+      "classId": "verdant_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "verdant"
+    },
+    "ice_mage_ice_lance": {
+      "name": "Ice Lance",
+      "classId": "ice_mage",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 4 },
+      "power": 120,
+      "scaling": "magic",
+      "element": "ice"
+    },
+    "shaman_dread_bolt": {
+      "name": "Dread Bolt",
+      "classId": "shaman",
+      "unlockLevel": 1,
+      "kind": "damage",
+      "cost": { "mp": 20 },
+      "cooldown": 2,
+      "target": "enemy",
+      "range": { "min": 1, "max": 3 },
+      "power": 120,
+      "scaling": "faith",
+      "element": "dark"
     }
   },
   "enemyAbilities": {

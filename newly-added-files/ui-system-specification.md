@@ -1,15 +1,15 @@
 # UI System Specification
 
 **Version:** 1.0 (draft)\
-**Focus:** In-battle HUD, movement/terrain previews, directional facing confirmation, pre-action combat forecast, charge/cooldown trackers, and unit inspection sheets.\
-**Style Direction:** Hybrid of *Fire Emblem: The Sacred Stones* (clean edge-docked cards, high-contrast range overlays, compact side-by-side forecasts) and *Final Fantasy Tactics* (4-way directional locking, contextual tooltips, AoE/charge grid markers, deep character tabs).\
+**Focus:** In-battle HUD, movement/terrain previews, directional facing confirmation, pre-action combat forecast, charge/cooldown trackers, unit inspection sheets, and location-based world-map and hub flows.\
+**Style Direction:** Use broad readability ideas from tactical RPGs such as *Fire Emblem: The Sacred Stones* and *Final Fantasy Tactics*—not their layouts or assets. Wardfire uses its own visual language and original compositions.\
 **Depends on:** `battle-system-updated.md`, `Stat_System.md`, `Skill_System.md`, `Guild_System.md`.
 
 ---
 
 ## 1. Design Principles
 
-1. **Zero Clutter by Default:** Keep at least 75% of the 12×9 to 20×14 landscape map unobstructed during navigation. HUD panels float in screen corners and dynamically swap sides if the cursor moves beneath them.
+1. **Zero Clutter by Default:** Keep the battlefield dominant and unobstructed during navigation. Chapter 1 currently pilots a 24×12 map; other map dimensions are specified in `Terrain_Art.md`. HUD panels float in screen corners and dynamically swap sides if the cursor moves beneath them.
 2. **Every Number Explained:** Pressing the **Inspect / Help button** (`Select` / `R` / Right-Click) on *any* stat, terrain modifier, status icon, or forecast tag opens a concise 1–2 sentence tooltip explaining the exact mechanic.
 3. **No Hidden Math:** All deterministic rules from `battle-system-updated.md` (angle multipliers, elemental combos, follow-up STM checks, Guard halving, and Death Countdowns) are surfaced before the player commits an action.
 4. **Input Parity:** Designed for seamless D-Pad/Controller navigation (*Sacred Stones* style) and Mouse/Touch hover-and-click.
@@ -151,12 +151,51 @@ Pressing **Inspect** on any unit opens a full-screen, three-tab character sheet 
 
 ---
 
-## 6. Pre-Battle Preparations & Guild Hub
+## 6. World Map, Cities, and Field Camps
 
-Before entering a battle (`battle-system-updated.md` §3), players manage their squad through a streamlined 5-tab top bar:
+The world map is fixed and authored: cities and named wilderness places are connected by set routes. Players choose destinations but never place or rearrange locations. Use Wardfire's own map art, labels, and interaction patterns rather than copying a reference game's screen layout (`Campaign_Structure.md` §4).
+
+**Prototype implementation note:** The current UI has eight connected locations (four cities and four wilderness areas), gates later regions behind chapter clears, and renders local encounters within wilderness locations. City event and recruit offers refresh on completed-battle cycles. The map, city services, Guild Hall, and camp are implemented as original Wardfire screens.
+
+### 6.1 Selecting a location
+
+* Selecting a **city** opens a location card/menu instead of immediately launching a battle. Show the city's name, a short description, and only the services currently available there.
+* The baseline city services are **Adventure Guild**, the player's **Guild Hall**, and a **special event** when one is present. The Adventure Guild contains the shop. The prototype rolls a 20% event chance per completed-battle cycle.
+* Selecting a **wilderness location** shows its available story/side encounters and, between battles, an entry to the **Field Camp**. A Field Camp is not a separate world-map node and cannot be opened during a tactical battle.
+* Returning from a service or camp returns the player to the same map location. Exact travel/return behavior for accepted missions is specified by the campaign flow.
+
+### 6.2 Adventure Guild
+
+Keep the Adventure Guild separate from the player's Guild Hall:
+
+* **Missions:** browse and accept player-played quests/contracts that unlock or identify battle locations on the world map.
+* **Recruiting:** show an optional candidate only when one is available; most visits should show none. The prototype uses a 10% chance per completed-battle cycle, generates from existing race/class/subclass data, and charges 100 gold as a provisional balance default. Story recruits remain separate.
+* **Guild shop:** a distinct shop service. The prototype exposes consumables, materials, and equipment through the Adventure Guild.
+
+The mission board is not the Guild Hall's Dispatch Board: Adventure Guild missions lead to encounters played by the player, while dispatches assign idle guild members to resolve off-screen work (`Guild_System.md` §2).
+
+### 6.3 Player's Guild Hall
+
+The Guild Hall appears as a service at a city, not as an always-available map node. Its screens provide:
+
+* Complete roster inspection and management, including equipment, squad selection, and removing members.
+* Shared Guild Inventory for storing equipment, consumables, and materials. Consumables must be packed into carried supplies at the Guild Hall before battle.
+* Dispatch assignments, training, crafting, and other existing guild services.
+
+Do not present full-roster access or shared storage at a wilderness camp. Storage capacity and city-by-city access remain **[OPEN]** (`Guild_System.md` §2.1).
+
+### 6.4 Wilderness Field Camp
+
+The Field Camp can be opened at wilderness locations outside battle. Its compact screen shows only the traveling party and its **2 support-role slots**, assigned at a city Guild Hall. Example support roles include a Blacksmith and Herbalist. Support members are not combat deploys in this prototype.
+
+Members left at the Guild Hall, the full roster, dispatch board, membership controls, and Guild Inventory are unavailable at camp. Show expedition supplies already carried by the party, but do not imply that camp can withdraw items from Guild Hall storage.
+
+### 6.5 Battle preparation handoff
+
+After selecting a battle, manage the squad through the existing preparation flow. The player's city Guild Hall is the full-management path; a wilderness battle may use only the expedition party and available camp support.
 
 1. **Squad & Formation:** Select up to the map's squad limit (graying out `Wounded` units with a `"Recovers Next Battle"` tag or a **Maid/Butler** `"Cure Wound (1/Camp)"` button). Choose between **Vanguard**, **Bulwark**, or **Swift** formations (showing doubled bonuses if a **Tactician** is deployed).
-2. **Battle Pouch:** Equip up to **3 consumables** per deployed unit from the shared Guild Convoy.
+2. **Battle Pouch:** Equip up to **3 consumables** per deployed unit from supplies available to the party.
 3. **Camp Meal & Recon:** Assign a **Chef** meal buff for the party and review **Recon** intel (enemy roster, elemental weaknesses, terrain hazards, and whether the map is an **Ambush** where enemies act first).
 4. **Check Map & Deploy:** Inspect the full map layout, check enemy starting positions, and swap unit placements on highlighted deployment tiles (widened by +2 tiles if a **Tactician** is present).
 5. **Start Battle / Save:** Save pre-battle state and launch Turn 1.

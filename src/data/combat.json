@@ -44,6 +44,7 @@
       "hpModifier": 0.95,
       "defenseModifier": 0.85,
       "movement": 4,
+      "weapon": "book",
       "pool": "caster"
     },
     "fire_mage": {
@@ -51,6 +52,111 @@
       "hpModifier": 0.85,
       "defenseModifier": 0.75,
       "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "axeman": {
+      "attributes": { "str": "H", "dex": "M", "spd": "M", "con": "M", "int": "L", "fth": "L" },
+      "hpModifier": 1.15,
+      "defenseModifier": 0.8,
+      "movement": 4,
+      "weapon": "axe",
+      "pool": "physical"
+    },
+    "swordsman": {
+      "attributes": { "str": "M", "dex": "H", "spd": "M", "con": "M", "int": "L", "fth": "L" },
+      "hpModifier": 1,
+      "defenseModifier": 1,
+      "movement": 5,
+      "weapon": "sword",
+      "pool": "physical"
+    },
+    "lancer": {
+      "attributes": { "str": "H", "dex": "M", "spd": "M", "con": "M", "int": "L", "fth": "L" },
+      "hpModifier": 1,
+      "defenseModifier": 1.05,
+      "movement": 5,
+      "weapon": "polearm",
+      "pool": "physical"
+    },
+    "monk": {
+      "attributes": { "str": "M", "dex": "H", "spd": "H", "con": "L", "int": "L", "fth": "L" },
+      "hpModifier": 1,
+      "defenseModifier": 0.9,
+      "movement": 5,
+      "weapon": "knuckles",
+      "pool": "physical"
+    },
+    "thief": {
+      "attributes": { "str": "M", "dex": "H", "spd": "H", "con": "L", "int": "L", "fth": "L" },
+      "hpModifier": 0.9,
+      "defenseModifier": 0.85,
+      "movement": 6,
+      "weapon": "dagger",
+      "pool": "physical"
+    },
+    "bard": {
+      "attributes": { "str": "L", "dex": "M", "spd": "M", "con": "L", "int": "M", "fth": "L", "cha": "H" },
+      "hpModifier": 0.9,
+      "defenseModifier": 0.85,
+      "movement": 5,
+      "weapon": "instrument",
+      "pool": "support"
+    },
+    "water_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "L", "con": "M", "int": "H", "fth": "M" },
+      "hpModifier": 0.85,
+      "defenseModifier": 0.75,
+      "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "earth_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "L", "con": "H", "int": "H", "fth": "L" },
+      "hpModifier": 0.9,
+      "defenseModifier": 0.85,
+      "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "wind_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "H", "con": "L", "int": "H", "fth": "L" },
+      "hpModifier": 0.85,
+      "defenseModifier": 0.75,
+      "movement": 5,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "lightning_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "H", "con": "L", "int": "H", "fth": "L" },
+      "hpModifier": 0.85,
+      "defenseModifier": 0.75,
+      "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "verdant_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "L", "con": "M", "int": "H", "fth": "M" },
+      "hpModifier": 0.85,
+      "defenseModifier": 0.75,
+      "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "ice_mage": {
+      "attributes": { "str": "L", "dex": "M", "spd": "M", "con": "M", "int": "H", "fth": "L" },
+      "hpModifier": 0.85,
+      "defenseModifier": 0.75,
+      "movement": 4,
+      "weapon": "staff",
+      "pool": "caster"
+    },
+    "shaman": {
+      "attributes": { "str": "L", "dex": "M", "spd": "M", "con": "L", "int": "M", "fth": "H" },
+      "hpModifier": 0.9,
+      "defenseModifier": 0.8,
+      "movement": 4,
+      "weapon": "book",
       "pool": "caster"
     }
   },
@@ -66,6 +172,54 @@
       "stat": "finesse",
       "weaponPower": 12,
       "range": { "min": 2, "max": 5 }
+    },
+    "axe": {
+      "name": "Iron Axe",
+      "stat": "power",
+      "weaponPower": 14,
+      "range": { "min": 1, "max": 1 }
+    },
+    "sword": {
+      "name": "Iron Sword",
+      "stat": "finesse",
+      "weaponPower": 12,
+      "range": { "min": 1, "max": 1 }
+    },
+    "polearm": {
+      "name": "Iron Polearm",
+      "stat": "power",
+      "weaponPower": 12,
+      "range": { "min": 1, "max": 2 }
+    },
+    "knuckles": {
+      "name": "Iron Knuckles",
+      "stat": "finesse",
+      "weaponPower": 10,
+      "range": { "min": 1, "max": 1 }
+    },
+    "dagger": {
+      "name": "Iron Dagger",
+      "stat": "finesse",
+      "weaponPower": 10,
+      "range": { "min": 1, "max": 1 }
+    },
+    "instrument": {
+      "name": "Traveling Instrument",
+      "stat": "charisma",
+      "weaponPower": 10,
+      "range": { "min": 1, "max": 3 }
+    },
+    "staff": {
+      "name": "Apprentice Staff",
+      "stat": "magic",
+      "weaponPower": 10,
+      "range": { "min": 1, "max": 3 }
+    },
+    "book": {
+      "name": "Apprentice Book",
+      "stat": "faith",
+      "weaponPower": 10,
+      "range": { "min": 1, "max": 3 }
     }
   },
   "standardEnemy": {
