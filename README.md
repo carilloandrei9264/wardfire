@@ -19,7 +19,7 @@ npm run build
 
 ## Design documents
 
-- [Game Master Plan](assets/docs/game-master-plan-updated.md) — overall design and document index
+- [Game Master Plan](assets/docs/Game_Master_Plan.md) — overall design and document index
 - [Class System](assets/docs/Class_System.md) — races, classes, promotion paths, and subclasses
 - [Skill System](assets/docs/Skill_System.md) — resources, statuses, mastery, and skills
 - [Skill Values](assets/docs/Skill_Values.md) — proposed skill costs, cooldowns, and effects
@@ -27,11 +27,11 @@ npm run build
 - [Equipment and Consumables](assets/docs/Equipment_and_Consumables.md) — equipment, passives, and items
 - [Materials System](assets/docs/Materials_System.md) — gathering, crafting, upgrades, and recipes
 - [Economy System](assets/docs/Economy_System.md) — gold, prices, and fees
-- [Guild System](assets/docs/guild-system-updated.md) — city Guild Hall, Adventure Guild, Field Camps, roster, dispatches, and morale
-- [Battle System](assets/docs/battle-system-updated.md) — turns, movement, combat, and objectives
+- [Guild System](assets/docs/Guild_System.md) — city Guild Hall, Adventure Guild, Field Camps, roster, dispatches, and morale
+- [Battle System](assets/docs/Battle_System.md) — turns, movement, combat, and objectives
 - [NPC System](assets/docs/NPC_System.md) — enemies, bosses, recruits, and traits
 - [Campaign Structure](assets/docs/Campaign_Structure.md) — fixed world map, cities, wilderness, acts, routes, and missions
-- [UI System Specification](newly-added-files/ui-system-specification.md) — battle HUD, world-map interactions, city services, and Field Camp screens
+- [UI System Specification](assets/docs/UI_System_Specification.md) — battle HUD, world-map interactions, city services, and Field Camp screens
 - [Vertical Slice Plan](assets/docs/Vertical_Slice_Plan.md) — web platform, architecture, and milestones
 - [Character Art](assets/docs/Character_Art.md) — placeholder character sprites and class emblems
 - [Terrain Art](assets/docs/Terrain_Art.md) — terrain, overlays, and map specifications
@@ -43,7 +43,7 @@ npm run build
 - `src/engine/` — map validation, combat formulas, movement, battle state, and tests
 - `src/render/` — Canvas map renderer, camera, and assets
 - `src/` — HTML controls and application styling
-- `assets/docs/` — authoritative design documents for Slice 1 data
+- `assets/docs/` — system, campaign, art, and UI design documents
 - `assets/arts/character-art/` — race sprites, class emblems, and previews
 - `assets/arts/terrain-art/` — terrain tiles, overlays, and previews
 - `assets/arts/enemy-art/` — 78 enemy sprites, 4x previews, and region sheets
@@ -55,7 +55,7 @@ Chapter 1 runtime data follows the design documents. M3 map layouts, Chapter 6 r
 
 **M3 — Slice 2: complete (2026-12-13).** Chapters 3, 6, and 7 are playable as standalone battles, with Seize, Survive, and Defeat Boss objectives; turn limits; fog and enemy visibility; a Chapter 6 opening ambush and scheduled reinforcements; Charge telegraphs and interruption; Spirit Pact echoes and riders; and enemy healing, regeneration, and support abilities.
 
-**M4 — M6: complete.** The Guild Hall, promotions, Chapter 8 boss fight, world map, Act I progression, persistent route choices, and IndexedDB campaign saves are implemented. See [M5 completion](progress/2026-12-14-m5-complete.md) and [M6 progress](progress/2026-12-14-m6-progress.md).
+**M4–M6: complete.** The Guild Hall, promotions, Chapter 8 boss fight, world map, Act I progression, persistent route choices, and IndexedDB campaign saves are implemented. See [M5 completion](progress/2026-12-14-m5-complete.md) and [M6 progress](progress/2026-12-14-m6-progress.md).
 
 **M7 — Full campaign prototype: complete (2026-12-14).** Chapters 9–32, both route branches, all 19 side missions, and the full campaign world map are registered with playable procedural battle maps. Fine-authored late-campaign maps and exact enemy ability sets remain content work. See [M7 full campaign handoff](progress/2026-12-14-m7-full-campaign.md).
 

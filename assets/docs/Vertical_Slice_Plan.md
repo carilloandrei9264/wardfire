@@ -1,9 +1,11 @@
 # Vertical Slice Plan (Web)
 
-**Version:** 1.0 (draft)  
+**Version:** 1.1 (implementation update, 2026-12-16)
 **Focus:** The web platform decision, the placeholder art direction (pixel sprites and emblems), the technical architecture, the data formats, the scope of the first playable slice, and milestones.  
 **Status:** The platform is **[LOCKED]**: **Web**. The Slice 1 stack, Markdown source of truth, hard-disable policy, and save policy are **[LOCKED FOR SLICE 1]**; other proposed rules remain provisional and do not finalize the full game.  
 **Depends on:** every system document. This file turns them into a build plan.
+
+**Implementation status (2026-12-16):** Milestones M0–M7 are complete. The browser prototype has the full 32-chapter catalog, both route branches, 19 side missions, a world map, city services, a Guild Hall, a limited Field Camp, campaign saves, and playable procedural late-campaign encounters. Fine-authored late maps, exact named enemy abilities, trait effects, detailed character/terrain references, pinch-to-zoom, and physical-device mobile validation remain follow-up work. This document preserves the original slice plan; its scope tables describe the initial plan, not an unimplemented product roadmap.
 
 ---
 
@@ -117,8 +119,8 @@ A player can play **one complete, fun battle** (Chapter 1, **A Quiet Road**) fro
 
 | Area | Included |
 |---|---|
-| **Map** | 12×9 Chapter 1 map (§5.4), terrain costs and bonuses (Plain, Forest, Rough, Fort, Wall) |
-| **Squad** | A **test squad** of 4: **Warrior** (Bran), **Archer** (Lirael), **Priest** (Mira), **Fire Mage** (Tobias) at their join levels. In the real campaign they join in later chapters |
+| **Map** | 24×12 Chapter 1 map (§5.4), terrain costs and bonuses (Plain, Forest, Rough, Fort, Wall) |
+| **Squad** | Four Chapter 1 units: **Warrior** (Bran, Lv. 3), **Archer** (Lirael, Lv. 3), **Priest** (Mira, Lv. 4), and **Fire Mage** (Tobias, Lv. 5) |
 | **Enemies** | Forest Wolf (Pack), Wild Boar (Aggressive), Green Slime (Aggressive): 6 total |
 | **Actions** | Move, Attack, Skill, Item (Potion), Guard, Wait |
 | **Rules** | Hit, crit, damage pipeline, follow-ups, flank and rear, Guard, STM and MP regeneration, cooldowns, status timing, Death Countdown (fall, revive with Phoenix Down, Defeated), Wounded flag |
@@ -129,7 +131,7 @@ A player can play **one complete, fun battle** (Chapter 1, **A Quiet Road**) fro
 | **Rewards** | XP, gold, drops shown on the victory screen. Level-up applies stats from `Stat_System.md` |
 | **Save** | Autosave the battle and roster to IndexedDB after each completed action, phase/turn transition, battle-state change, and roster change; load restores the latest completed state |
 
-### 3.3 Not included in Slice 1
+### 3.3 Original Slice 1 exclusions (implemented in later milestones)
 
 | Area | Planned for |
 |---|---|
@@ -144,7 +146,7 @@ A player can play **one complete, fun battle** (Chapter 1, **A Quiet Road**) fro
 | Status types and elemental/status combos with no source in the Chapter 1 loadouts or map | A later slice that adds the relevant skills, enemies, or terrain |
 | Audio, animations beyond simple tweens | Later |
 
-**Location-design update:** The original Slice 3 Guild Hall prototype also placed a shop there. The newer location design separates the player's city-based Guild Hall from the Adventure Guild's shop and defines a limited Field Camp in wilderness locations (`Campaign_Structure.md` §4 and `Guild_System.md` §2). This is a design change; the current prototype and completed milestones do not yet implement these location distinctions.
+**Location-design update:** The current prototype separates the city-based Guild Hall from the Adventure Guild and provides a limited Field Camp in wilderness locations (`Campaign_Structure.md` §4 and `Guild_System.md` §2). Recruitment and event rates and fees are prototype defaults that still need playtesting.
 
 ---
 
@@ -179,15 +181,16 @@ data/ (JSON)  →  engine/ (pure TypeScript)  →  render/ (Canvas)  +  ui/ (HTM
 
 ```
 /src
-  /data       ch01.json  combat.json
-  /engine     map.ts (data validation), combat.ts, movement.ts, battle.ts
-              slice-battle.ts (M2 battle rules), save.ts (IndexedDB persistence)
-              map.test.ts, combat.test.ts, movement.test.ts, battle.test.ts
-              slice-battle.test.ts, save.test.ts
-  /render     assets.ts  battle-map.ts  camera.ts  camera.test.ts
-  app.ts  main.ts  styles.css
-  /save       storage.ts  migrate.ts (planned)
-/assets       existing race sprites, terrain tiles, and overlays are loaded from assets/arts/
+  /data       Chapter JSON, combat tables, campaign and prototype data
+  /engine     Battle, campaign, guild, map, movement, save, recruit, and world-map rules
+              Focused Vitest suites live beside their engine modules
+  /render     Canvas map, camera, enemy sprites, and asset loading
+  app.ts      Screen and application flow
+  main.ts     Browser entry point
+  styles.css  Application styles
+/assets
+  /docs       Design specifications and implementation notes
+  /arts       Character, enemy, and terrain art plus previews
 ```
 
 ### 4.4 Testing
@@ -254,41 +257,11 @@ The attribute tiers match `Stat_System.md` §3.
 
 ### 5.4 Chapter 1 map
 
-Legend: `.` Plain, `F` Forest, `R` Rough, `f` Fort, `#` Wall, `P` Player deployment tile. The full code list (road, water, ruins, magma, consecrated ground) is in `Terrain_Art.md` §5.
-
-```
-x  0 1 2 3 4 5 6 7 8 9 10 11
-0  . . F F . . . . F F .  .
-1  . F F F . . . . . . F  F
-2  . . F . . . . . R . .  .
-3  . . . . . R R . . . .  .
-4  # # . . R . . . . F .  .
-5  . . . . F F . . . . .  #
-6  P P . . F F . . f . .  .
-7  P P P . . . . . F . .  .
-8  P P P . . . . . . . .  .
-```
-
-```json
-{
-  "id": "ch01",
-  "size": [12, 9],
-  "objective": "rout",
-  "deployment": { "tiles": 8 },
-  "enemies": [
-    { "id": "forest_wolf", "pos": [8,1] }, { "id": "forest_wolf", "pos": [9,2] },
-    { "id": "forest_wolf", "pos": [7,3] }, { "id": "wild_boar",  "pos": [9,3] },
-    { "id": "green_slime", "pos": [10,4] }, { "id": "green_slime", "pos": [10,5] }
-  ],
-  "level": 1
-}
-```
-
-The slice uses 4 units, so the squad size + 2 rule gives **6 enemies**.
+Chapter 1 runtime data is a 24×12 landscape map with 8 deployment tiles, four player units, and six enemies. The terrain grid, placements, and unit data are maintained in [`ch01.json`](../../src/data/ch01.json). The additional terrain codes are documented in `Terrain_Art.md` §5.
 
 ### 5.5 Where the data comes from
 
-For Slice 1, the Markdown tables in the design documents are the source of truth. Runtime JSON is transcribed from those tables by hand; update the Markdown first and keep the corresponding JSON in sync. Do not treat JSON as a second authoritative source. Revisit a conversion script after Slice 1.
+The design documents describe intended system rules and campaign content; runtime JSON in `src/data/` is what the prototype currently loads. A documented proposal is not implemented unless the implementation status says so. Keep specifications and runtime data aligned when changing shipped content.
 
 ---
 

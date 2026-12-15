@@ -1,9 +1,11 @@
 # UI System Specification
 
-**Version:** 1.0 (draft)\
+**Version:** 1.1 (implementation update, 2026-12-16)\
 **Focus:** In-battle HUD, movement/terrain previews, directional facing confirmation, pre-action combat forecast, charge/cooldown trackers, unit inspection sheets, and location-based world-map and hub flows.\
 **Style Direction:** Use broad readability ideas from tactical RPGs such as *Fire Emblem: The Sacred Stones* and *Final Fantasy Tactics*—not their layouts or assets. Wardfire uses its own visual language and original compositions.\
-**Depends on:** `battle-system-updated.md`, `Stat_System.md`, `Skill_System.md`, `Guild_System.md`.
+**Depends on:** `Battle_System.md`, `Stat_System.md`, `Skill_System.md`, `Guild_System.md`.
+
+**Implementation status (2026-12-16):** The world map, location menus, city services, Guild Hall, and limited Field Camp are implemented. The detailed HUD and interaction descriptions below are design targets; treat them as proposed unless the implementation notes explicitly confirm them.
 
 ---
 
@@ -11,7 +13,7 @@
 
 1. **Zero Clutter by Default:** Keep the battlefield dominant and unobstructed during navigation. Chapter 1 currently pilots a 24×12 map; other map dimensions are specified in `Terrain_Art.md`. HUD panels float in screen corners and dynamically swap sides if the cursor moves beneath them.
 2. **Every Number Explained:** Pressing the **Inspect / Help button** (`Select` / `R` / Right-Click) on *any* stat, terrain modifier, status icon, or forecast tag opens a concise 1–2 sentence tooltip explaining the exact mechanic.
-3. **No Hidden Math:** All deterministic rules from `battle-system-updated.md` (angle multipliers, elemental combos, follow-up STM checks, Guard halving, and Death Countdowns) are surfaced before the player commits an action.
+3. **No Hidden Math:** All deterministic rules from `Battle_System.md` (angle multipliers, elemental combos, follow-up STM checks, Guard halving, and Death Countdowns) are surfaced before the player commits an action.
 4. **Input Parity:** Designed for seamless D-Pad/Controller navigation (*Sacred Stones* style) and Mouse/Touch hover-and-click.
 
 ---

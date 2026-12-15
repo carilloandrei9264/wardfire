@@ -1,9 +1,9 @@
 # Game Master Plan
 
-**Working title:** TBD (earlier prototype was *Campfire Chronicles*)\
+**Working title:** Wardfire\
 **Genre:** Solo, turn-based, grid tactical RPG\
-**Last updated:** December 2026\
-**Status:** Core systems are documented and the Web platform is decided. The location-based world map, city services, Adventure Guild, and wilderness Field Camp flow are now proposed in `Campaign_Structure.md` and `Guild_System.md`; these location-specific features still need to be designed and implemented.
+**Last updated:** December 16, 2026\
+**Status:** The browser prototype has completed milestones M0–M7, including the 32-chapter catalog, both route branches, 19 side missions, world map, city services, Guild Hall, and Field Camp. Late-campaign encounters remain procedural prototypes; detailed content and other deferred work are listed in `Vertical_Slice_Plan.md`.
 
 ---
 
@@ -69,7 +69,7 @@ World map → City services or wilderness camp → Mission → Battle → Reward
 * **Route splits:** Two small forks (Ember Caverns: Hidden Trail or Main Pass; Fallen Citadel: Forgotten Stair or Front Gate). Both rejoin before the region boss.
 * **Length:** 4 acts, 8 story chapters each (32 total), plus 19 side missions. Detailed in `Campaign_Structure.md`.
 
-**Status:** **\[PROPOSED\]** (`Campaign_Structure.md`)
+**Design status:** Campaign structure is documented in `Campaign_Structure.md`; its location and hub loop are implemented with prototype balance defaults. Late-campaign encounter content remains provisional.
 
 ---
 
@@ -200,39 +200,17 @@ Legacy locations kept as foundation:
 | **Enemies & Drops** | **DRAFTED** | 74 enemies, 4 bosses, AI, drop tables in `NPC_System.md` |
 | **Materials & Crafting** | **DRAFTED** | 118 materials, drop tags, gathering, recipes, upgrades in `Materials_System.md` |
 | **Platform decision** | **DONE** | Web (`Vertical_Slice_Plan.md`) |
-| **Vertical Slice** | **PLANNED** | Chapter 1, 4-unit test squad, full battle loop. Plan and milestones in `Vertical_Slice_Plan.md` |
+| **Prototype milestones M0–M7** | **COMPLETE** | Full campaign catalog, route branches, side missions, and playable procedural late-campaign encounters. See `Vertical_Slice_Plan.md` |
 
 ---
 
-## 11. Suggested Roadmap
+## 11. Current Follow-up Work
 
-1. **Equipment, Materials & Economy** (drafted)
-
-   * Review `Materials_System.md` and `Economy_System.md`
-
-2. **Battle System** (drafted)
-
-   * Review and approve `Battle_System.md`
-   * Test the damage pipeline and Death Countdown in the vertical slice
-
-3. **Guild & Camp** (drafted)
-
-   * Review `Guild_System.md` (Adventure Guild vs. Guild Hall, Field Camps, dispatch, quests, morale)
-   * Test Reputation thresholds in the vertical slice
-
-4. **Campaign Structure** (drafted)
-
-   * Review `Campaign_Structure.md` (chapters, route splits, side missions)
-
-5. **Vertical Slice** (next, platform: Web)
-
-   * Slice 1: Chapter 1, 4-unit test squad, full battle loop (M0 to M2)
-   * Later slices in `Vertical_Slice_Plan.md`
-
-6. **Content Production**
-
-   * Chapter maps and scripts
-   * Remaining classes, scrolls, and balance
+- Replace procedural late-campaign maps with authored encounters and finalize named enemy ability sets.
+- Implement gameplay effects for recruit traits; they are currently stored and displayed only.
+- Complete the deferred character dossiers and detailed terrain reference pages.
+- Validate pinch-to-zoom and the mobile experience on physical devices.
+- Continue campaign and system balance playtesting. See `Vertical_Slice_Plan.md` for platform and scope notes.
 
 ---
 
@@ -253,9 +231,10 @@ Legacy locations kept as foundation:
 | `NPC_System.md` | Enemies, bosses, AI, drops, disable resistance, recruits and traits | **Drafted** |
 | `Campaign_Structure.md` | Acts, chapters, fixed world map, cities and wilderness, route splits, side missions, story spine | **Drafted; location rules proposed** |
 | `Vertical_Slice_Plan.md` | Web platform, token art, architecture, data formats, slice scope, milestones | **Drafted** |
-| `Terrain_Art.md` + `Terrain_Art.zip` | 14 terrain pixel tiles, 9 overlays, region looks, map codes, landscape map sizes | **Made (placeholder art)** |
-| `Character_Art.md` + `Character_Art.zip` | 4 race sprites, 17 class emblems, map token and character card layouts | **Made (placeholder art)** |
-| Legacy files | Old multiplayer *Campfire Chronicles* design | Reference only |
+| `Terrain_Art.md` | 14 terrain pixel tiles, 9 overlays, region looks, map codes, landscape map sizes | **Made (placeholder art)** |
+| `Character_Art.md` | 4 race sprites, 17 class emblems, map token and character card layouts | **Made (placeholder art)** |
+| `Enemy_Art.md` | Enemy sprite families, ranks, previews, and scale | **Made (placeholder art)** |
+| `UI_System_Specification.md` | Battle HUD, inspection, world map, city services, and Field Camp screen designs | **Draft; prototype status noted in document** |
 
 ---
 
@@ -289,4 +268,4 @@ Legacy locations kept as foundation:
 
 ---
 
-**Next step:** Build Slice 1 (Chapter 1, M0 to M2 in `Vertical_Slice_Plan.md`).
+**Current state:** M0–M7 are complete as a browser prototype. See the follow-up work above and implementation details in `Vertical_Slice_Plan.md`.
