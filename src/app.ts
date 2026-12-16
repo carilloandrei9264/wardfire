@@ -198,6 +198,197 @@ const chapterMaps = [
   ...SIDE_MISSION_NODES.map(createSideMissionMap),
 ];
 const chapterById = new Map(chapterMaps.map((map) => [map.id, map]));
+const FIELD_GUIDE_TOPICS = [
+  {
+    id: "battle-basics",
+    title: "Battle Basics",
+    intro: "The essentials for reading the field and taking a turn.",
+    entries: [
+      {
+        heading: "Select a unit",
+        text: "Select an ally to see legal movement and available actions. Blue tiles mark reachable movement; red tiles preview basic-attack range.",
+      },
+      {
+        heading: "Choose an action",
+        text: "Use Attack, Skills, Item, Defend, or Wait. Check the target preview and damage forecast before committing.",
+      },
+      {
+        heading: "Inspect the field",
+        text: "Hover over terrain for a preview, click an enemy to inspect its threat range, or right-click a unit or tile for details. Field Options pauses the battle.",
+      },
+      {
+        heading: "Move the map",
+        text: "Drag to pan, scroll to zoom, or use Fit map to show the full battlefield.",
+      },
+    ],
+  },
+  {
+    id: "turns-actions",
+    title: "Turn Flow & Actions",
+    intro: "A battle alternates between your Player Phase and the Enemy Phase.",
+    entries: [
+      {
+        heading: "Player Phase",
+        text: "Activate allies individually. Each living ally can move once, then take one main action; movement is optional but must happen before the main action.",
+      },
+      {
+        heading: "Main actions",
+        text: "Attack, Skills, Item, Defend, and Wait use the unit's main action and end its activation. Wait also prepares a counter if an enemy enters weapon range.",
+      },
+      {
+        heading: "End Phase Early",
+        text: "This ends your remaining opportunities for the phase and starts the Enemy Phase. Enemies then act according to their speed.",
+      },
+      {
+        heading: "Turn start",
+        text: "On later turns, STM and MP regenerate when the unit first activates. Defend or Wait boosts the unit's next activation's regeneration.",
+      },
+    ],
+  },
+  {
+    id: "movement-terrain",
+    title: "Movement & Terrain",
+    intro: "Movement range depends on the unit's movement stat and the cost of each tile along its route.",
+    entries: [
+      {
+        heading: "Tile costs",
+        text: "Plains and deployment tiles cost 1 movement. Forest and Rough terrain cost 2. Walls cannot be entered.",
+      },
+      {
+        heading: "Terrain defense",
+        text: "Forest grants +10 evasion, Rough terrain grants +10% defense, and Forts grant +20% defense.",
+      },
+      {
+        heading: "Fort recovery",
+        text: "An ally standing on a Fort recovers 10% of its maximum HP at the start of its activation.",
+      },
+      {
+        heading: "Plan the route",
+        text: "Movement previews show legal destinations. Units and impassable tiles block routes; the displayed movement cost must fit within the unit's movement.",
+      },
+    ],
+  },
+  {
+    id: "combat-forecast",
+    title: "Attacks & Combat Forecast",
+    intro: "Positioning, range, accuracy, and defense all affect whether an attack lands and how much damage it deals.",
+    entries: [
+      {
+        heading: "Check range",
+        text: "Basic attacks and skills each have a minimum and maximum range. A target outside that range cannot be selected.",
+      },
+      {
+        heading: "Read the forecast",
+        text: "The forecast shows hit chance, critical chance, and expected damage. Hit chance is based on attacker Accuracy versus target Evasion and is capped between 20% and 100%.",
+      },
+      {
+        heading: "Use cover",
+        text: "The target's terrain can increase its defense or evasion, so moving onto favorable ground can reduce incoming damage or make attacks miss more often.",
+      },
+      {
+        heading: "Preview before confirming",
+        text: "Review the forecast and target list before committing an attack or skill; using it ends the acting unit's turn.",
+      },
+    ],
+  },
+  {
+    id: "skills-resources",
+    title: "Skills, Resources & Items",
+    intro: "Every ability has its own costs, range, target rules, and availability.",
+    entries: [
+      {
+        heading: "STM and MP",
+        text: "Skills may cost Stamina (STM), Mana (MP), or both. A unit's class determines its resource pool and regeneration; resources recover when that unit activates.",
+      },
+      {
+        heading: "Skill availability",
+        text: "Skills unlock as a unit gains class levels. Cooldowns count down on the owner's turns, and some skills have a limited number of uses per battle.",
+      },
+      {
+        heading: "Items",
+        text: "Using an item consumes the unit's main action and one inventory item. Items can have specific target types and ranges; for example, Phoenix Down targets a fallen ally.",
+      },
+      {
+        heading: "Silence",
+        text: "Silence prevents skills that cost MP. Check the skill list for the reason an ability is unavailable.",
+      },
+    ],
+  },
+  {
+    id: "status-fallen",
+    title: "Status Effects & Fallen Units",
+    intro: "Statuses can deal damage, restore health, interrupt abilities, or limit a unit's actions.",
+    entries: [
+      {
+        heading: "Damage and healing over time",
+        text: "Burn, Poison, and Bleed deal damage over time. Regen restores HP over time. Their durations and effects are shown in the unit details.",
+      },
+      {
+        heading: "Action restrictions",
+        text: "Stun, Sleep, Paralysis, and Freeze prevent a unit from taking its turn. Shock and Fear can block its main action, although it may still move.",
+      },
+      {
+        heading: "Fallen allies",
+        text: "At 0 HP, an ally falls and starts a four-Enemy-Phase countdown. Revive it before the countdown expires or it becomes defeated and wounded; Phoenix Down can target fallen allies.",
+      },
+      {
+        heading: "Cleanse effects",
+        text: "Remedies and other cleansing items remove only the statuses listed in their descriptions. Inspect an item before using it.",
+      },
+    ],
+  },
+  {
+    id: "objectives-hazards",
+    title: "Objectives & Battle Conditions",
+    intro: "Read the objective before moving: not every battle is won by defeating every enemy.",
+    entries: [
+      {
+        heading: "Rout",
+        text: "Defeat all enemies, including any scheduled reinforcements.",
+      },
+      {
+        heading: "Seize",
+        text: "Move a living ally onto the marked objective tile and end that ally's activation there.",
+      },
+      {
+        heading: "Survive",
+        text: "Keep at least one ally alive through the required number of turns.",
+      },
+      {
+        heading: "Defeat the boss",
+        text: "Defeat the marked target; other enemies do not have to be cleared unless the objective says otherwise.",
+      },
+      {
+        heading: "Waves, fog, and ambushes",
+        text: "Reinforcements arrive on their scheduled turn. Fog limits enemy visibility, and an ambush can give enemies the opening phase.",
+      },
+    ],
+  },
+  {
+    id: "guild-progression",
+    title: "Guild, Progression & Saves",
+    intro: "Your guild roster and campaign progress are managed outside the tactical field.",
+    entries: [
+      {
+        heading: "Class growth",
+        text: "Battle progress grants experience and raises unit levels. Skills become available at their listed class levels.",
+      },
+      {
+        heading: "Promotion",
+        text: "A unit can choose one promotion at level 15. Some paths also require choosing an element; the promotion screen lists the available paths.",
+      },
+      {
+        heading: "Equipment",
+        text: "Owned equipment must be equipped from the Guild Hall. Class compatibility is enforced, and a unit can carry up to three accessories.",
+      },
+      {
+        heading: "Save slots",
+        text: "Campaigns are stored in separate save slots. The save manager lets you load, copy, restart, or erase slot data. Compendium discoveries are shared across slots.",
+      },
+    ],
+  },
+] as const;
+type FieldGuideTopicId = (typeof FIELD_GUIDE_TOPICS)[number]["id"];
 const PLAYER_MOVE_STEP_MS = 140;
 const PLAYER_ACTION_DELAY_MS = 300;
 const PHASE_START_DELAY_MS = 500;
@@ -485,6 +676,7 @@ export function mountApp(root: HTMLElement): void {
   let saveSlotSummaries: SaveSlotSummary[] = [];
   let saveManagerMode: SaveManagerMode = "manage";
   let selectedGameMode: "campaign" | "skirmish" | "events" = "campaign";
+  let selectedFieldGuideTopic: FieldGuideTopicId = "battle-basics";
   let gameMenuIntent: "play" | "new-game" = "play";
   let saveDataReady = false;
   let hasExistingCampaign = false;
@@ -1306,6 +1498,33 @@ export function mountApp(root: HTMLElement): void {
       <button class="game-menu-back" type="button" data-menu-action="extras">Back to Extras</button>`;
   }
 
+  function renderFieldGuideTopic(): string {
+    const topic = FIELD_GUIDE_TOPICS.find(
+      (candidate) => candidate.id === selectedFieldGuideTopic,
+    );
+    if (!topic) {
+      throw new Error(`Unknown Field Guide topic "${selectedFieldGuideTopic}".`);
+    }
+    return `
+      <div class="field-guide-layout">
+        <nav class="field-guide-category-list" aria-label="Field Guide categories">
+          ${FIELD_GUIDE_TOPICS.map((candidate, index) => `
+            <button type="button" class="field-guide-category${candidate.id === topic.id ? " is-selected" : ""}" data-menu-action="select-guide-topic" data-guide-topic="${escapeHtml(candidate.id)}" aria-pressed="${candidate.id === topic.id}">
+              <span>${String(index + 1).padStart(2, "0")}</span>
+              <strong>${escapeHtml(candidate.title)}</strong>
+            </button>`).join("")}
+        </nav>
+        <section class="field-guide-topic" aria-live="polite">
+          <h3>${escapeHtml(topic.title)}</h3>
+          <p class="game-menu-lede">${escapeHtml(topic.intro)}</p>
+          <ul class="game-menu-guide">
+            ${topic.entries.map((entry) => `<li><b>${escapeHtml(entry.heading)}</b><span>${escapeHtml(entry.text)}</span></li>`).join("")}
+          </ul>
+        </section>
+      </div>
+      <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`;
+  }
+
   function renderGameMenu(page: GameMenuPage): void {
     syncCompendiumDiscoveries();
     const selectableBattles = chapterMaps
@@ -1414,7 +1633,7 @@ export function mountApp(root: HTMLElement): void {
               <span>04</span><strong>Settings</strong><small>Adjust interface motion.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="tutorial">
-              <span>05</span><strong>Field Guide</strong><small>Review controls and battle basics.</small>
+              <span>05</span><strong>Field Guide</strong><small>Browse battle rules by category.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="extras">
               <span>06</span><strong>Extras</strong><small>Browse the Bestiary, Equipment, Classes, and Subclasses.</small>
@@ -1529,14 +1748,8 @@ export function mountApp(root: HTMLElement): void {
                           : page === "tutorial"
                             ? `
                               <p class="eyebrow">FIELD GUIDE</p>
-                              <h2 id="game-menu-title">Battle basics</h2>
-                              <ul class="game-menu-guide">
-                                <li><b>Select an ally</b><span>Blue tiles show legal movement; red tiles show basic-attack range from current and reachable positions.</span></li>
-                                <li><b>Choose an action</b><span>Attack, Skills, Defend, or Item. Review the forecast before confirming.</span></li>
-                                <li><b>Inspect the field</b><span>Hover over terrain for a preview, left-click an enemy to preview its range, and right-click a unit or terrain tile for details. Use Field Options for pause and settings.</span></li>
-                                <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
-                              </ul>
-                              <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`
+                              <h2 id="game-menu-title">Field Guide</h2>
+                              ${renderFieldGuideTopic()}`
                             : page === "character-create"
                               ? `
                                 <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
@@ -3823,6 +4036,23 @@ export function mountApp(root: HTMLElement): void {
             selectedCompendiumEntryId = null;
             renderGameMenu("compendium");
           }
+          break;
+        }
+        case "select-guide-topic": {
+          const topic = FIELD_GUIDE_TOPICS.find(
+            (candidate) => candidate.id === button.dataset.guideTopic,
+          );
+          if (!topic) {
+            console.error(
+              `Wardfire received an unknown Field Guide topic "${button.dataset.guideTopic}".`,
+            );
+            break;
+          }
+          selectedFieldGuideTopic = topic.id;
+          renderGameMenu("tutorial");
+          root.querySelector<HTMLButtonElement>(
+            `[data-guide-topic="${topic.id}"]`,
+          )?.focus();
           break;
         }
         case "compendium-section": {
