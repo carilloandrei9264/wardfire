@@ -71,6 +71,8 @@ Selecting an active player unit highlights:
 * **Red Perimeter:** Maximum attack/skill threat range from reachable tiles.
 * **Path Ribbon:** Drawing the cursor across blue tiles renders a dotted path arrow showing exact **Move Points spent** and previews the unit's **new facing direction** (defaulting to the direction of its last step).
 
+**Current prototype behavior:** During the Player Phase, left-clicking an available ally shows blue movement tiles and red basic-attack range from its current and reachable positions. Left-clicking a visible enemy previews its reachable movement in blue and attack range in red without changing battle state. An enemy that has already moved shows no movement tiles. Clicking an ally or empty map tile closes an enemy preview. When an attack, skill, or item is being targeted, enemy clicks continue to select valid targets.
+
 ### 3.2 Contextual Action Pop-Up
 
 Confirming a destination tile opens a compact vertical command menu anchored beside the unit (mirroring *Sacred Stones*):
@@ -157,7 +159,9 @@ Pressing **Inspect** on any unit opens a full-screen, three-tab character sheet 
 
 The world map is fixed and authored: cities and named wilderness places are connected by set routes. Players choose destinations but never place or rearrange locations. Use Wardfire's own map art, labels, and interaction patterns rather than copying a reference game's screen layout (`Campaign_Structure.md` §4).
 
-**Prototype implementation note:** The current UI has eight connected locations (four cities and four wilderness areas), gates later regions behind chapter clears, and renders local encounters within wilderness locations. City event and recruit offers refresh on completed-battle cycles. The map, city services, Guild Hall, and camp are implemented as original Wardfire screens.
+**Prototype implementation note:** The current UI has eight connected locations (four cities and four wilderness areas), gates later regions behind chapter clears, and renders local encounters within wilderness locations. City event and recruit offers refresh on completed-battle cycles. The map, city services, Guild Hall, and camp are implemented as original Wardfire screens. Out-of-combat navigation, campaign setup, settings, and save management use full-page views; modal dialogs are reserved for combat details and outcomes.
+
+The application opens on a title page with an **Enter** action, followed by a home menu for resuming/restarting a chapter, copying/erasing data, starting a new game, and opening Extras. Game modes use a left-side choice list with a right-side description. Save management provides three independent campaign slots; each slot keeps its own guild state and chapter autosaves, and supports loading, copying, overwriting, or erasing that slot without affecting the others. The existing autosave format is retained as Save 1 for compatibility.
 
 ### 6.1 Selecting a location
 
@@ -178,11 +182,11 @@ The mission board is not the Guild Hall's Dispatch Board: Adventure Guild missio
 
 ### 6.3 Player's Guild Hall
 
-The Guild Hall appears as a service at a city, not as an always-available map node. Its screens provide:
+The Guild Hall appears as a full page reached from a city, not as a modal or an always-available map node. Its screens provide:
 
-* Complete roster inspection and management, including equipment, squad selection, and removing members.
-* Shared Guild Inventory for storing equipment, consumables, and materials. Consumables must be packed into carried supplies at the Guild Hall before battle.
-* Dispatch assignments, training, crafting, and other existing guild services.
+* Complete roster inspection and management, including equipment, squad selection, and removing members. Select a member card to expand their details and controls. Keep equipment choices collapsed per member by default and show only owned gear that member can equip. Larger rosters use a searchable, responsive member grid.
+* Shared Guild Inventory grouped into consumables, materials, other items, and Codex discoveries. Consumables must be packed into carried supplies at the Guild Hall before battle.
+* Workshop recipes grouped into consumables and equipment, and Dispatches grouped into contracts, active work, recent returns, and new assignments.
 
 Do not present full-roster access or shared storage at a wilderness camp. Storage capacity and city-by-city access remain **[OPEN]** (`Guild_System.md` §2.1).
 

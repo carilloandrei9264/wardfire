@@ -106,6 +106,7 @@ import {
   createSliceBattleState,
   finishEnemyPhase,
   getEnemyTurnOrder,
+  getEnemyRangePreview,
   getEnemyThreatTiles,
   getEffectiveSpeed,
   getFogTiles,
@@ -113,9 +114,9 @@ import {
   getVisibleEnemies,
   getBattleInventory,
   getPlayerAttackTargets,
-  getPlayerAttackTargetsAtPosition,
   getPlayerItemCleansableStatuses,
   getPlayerItemTargets,
+  getPlayerRangePreview,
   getPlayerSkills,
   getPlayerSkillTargets,
   getReachablePlayerTiles,
@@ -138,13 +139,19 @@ import {
   type TargetOption,
 } from "./engine/slice-battle";
 import {
-  clearGameSaves,
   deleteBattleSave,
+  deleteSaveSlot,
+  copySaveSlot,
   loadBattle,
   loadGuild,
+  loadLatestBattle,
+  listSaveSlots,
   saveBattleAndGuild,
   saveBattle,
   saveGuild,
+  SAVE_SLOT_IDS,
+  type SaveSlotId,
+  type SaveSlotSummary,
 } from "./engine/save";
 import { BattleMapView } from "./render/battle-map";
 import type { ZoomLevel } from "./render/camera";
@@ -171,6 +178,8 @@ const chapterById = new Map(chapterMaps.map((map) => [map.id, map]));
 const PLAYER_MOVE_STEP_MS = 140;
 const PLAYER_ACTION_DELAY_MS = 300;
 const PHASE_START_DELAY_MS = 500;
+const PHASE_NOTICE_DURATION_MS = 1200;
+const PHASE_NOTICE_FADE_MS = 180;
 const ENEMY_MOVE_STEP_MS = 220;
 const ENEMY_ACTION_DELAY_MS = 400;
 
@@ -210,6 +219,32 @@ export function mountApp(root: HTMLElement): void {
           <button type="button" class="phase-button" data-action="end-phase">
             End Phase Early
           </button>
+          <div class="battle-log-control">
+            <button
+              class="battle-log-toggle"
+              type="button"
+              data-action="toggle-log"
+              aria-controls="battle-log-panel"
+              aria-expanded="false"
+            >
+              Battle Log
+            </button>
+            <section
+              class="battle-log-panel"
+              id="battle-log-panel"
+              data-battle-log-panel
+              aria-label="Battle log"
+              hidden
+            >
+              <div>
+                <p class="eyebrow">BATTLE LOG</p>
+                <p class="battle-log-note" data-save-status role="status" aria-live="polite">
+                  Autosave initializing…
+                </p>
+              </div>
+              <ol data-battle-log aria-live="polite"></ol>
+            </section>
+          </div>
         </div>
       </section>
 
@@ -265,8 +300,11 @@ export function mountApp(root: HTMLElement): void {
               data-battle-map
               tabindex="0"
               role="img"
-              aria-label="Interactive tactical map. Select a unit, choose an action, then select a highlighted tile or target. Hover to inspect; press R or right-click for details. Drag to pan; use the mouse wheel to zoom."
+              aria-label="Interactive tactical map. Select an ally to act or an enemy to preview its movement and attack range. Hover to inspect; press R or right-click for details. Drag to pan; use the mouse wheel to zoom."
             ></canvas>
+            <div class="phase-banner" data-phase-banner role="status" aria-live="polite" aria-atomic="true" hidden>
+              <strong data-phase-copy></strong>
+            </div>
             <section class="map-unit-hud" data-map-unit-hud hidden aria-label="Hovered unit details"></section>
             <section class="map-tile-hud" data-map-tile-hud hidden aria-label="Hovered terrain details"></section>
             <section class="forecast-panel map-forecast" data-forecast aria-live="polite" hidden></section>
@@ -288,50 +326,35 @@ export function mountApp(root: HTMLElement): void {
                 <button type="button" data-action="cancel" disabled>Cancel targeting</button>
               </div>
             </section>
-            <section class="phase-banner phase-banner--player" data-phase-banner aria-live="polite">
-              <strong data-phase-copy>TURN 1 · PLAYER PHASE</strong>
-              <span data-phase-objective>ROUT ALL ENEMIES</span>
-            </section>
             <div class="map-compass" aria-hidden="true"><span>N</span><i></i></div>
           </div>
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
             <span data-battle-message class="battle-message" role="status" aria-live="polite">Loading battle save…</span>
-            <span>Click to act <b>·</b> Hover to inspect <b>·</b> R / right-click for details <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
+            <span>Click an ally to act or an enemy to preview range <b>·</b> Hover to inspect <b>·</b> R / right-click for details <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
           </div>
         </section>
       </section>
 
-      <section class="battle-log-panel" aria-label="Battle log">
-        <div>
-          <p class="eyebrow">BATTLE LOG</p>
-          <p class="battle-log-note" data-save-status role="status" aria-live="polite">
-            Autosave initializing…
-          </p>
-        </div>
-        <div class="battle-log-content">
-          <p class="battle-log-latest" data-battle-log-latest aria-live="polite"></p>
-          <button type="button" data-action="toggle-log" aria-expanded="false">Show history</button>
-          <ol data-battle-log aria-live="polite" hidden></ol>
-        </div>
-      </section>
-
       <dialog class="outcome-dialog" data-outcome-dialog aria-labelledby="outcome-title"></dialog>
-      <dialog class="guild-dialog" data-guild-dialog aria-labelledby="guild-title">
-        <button type="button" class="guild-dialog__close" data-action="close-guild" aria-label="Close Guild Hall">×</button>
+      <main class="app-page-view guild-page-view" data-page-view="guild" aria-labelledby="guild-title" hidden>
+        <button type="button" class="guild-page-back" data-action="close-guild">← Return to city</button>
         <div data-guild-content></div>
-      </dialog>
-      <dialog class="world-map-dialog" data-world-map-dialog aria-labelledby="world-map-title">
-        <button type="button" class="world-map-dialog__close" data-action="close-world-map" aria-label="Close world map">×</button>
+      </main>
+      <main class="app-page-view world-map-page-view" data-page-view="world-map" aria-labelledby="world-map-title" hidden>
+        <button type="button" class="app-page-back" data-action="close-world-map">← Return to field</button>
         <div data-world-map-content></div>
-      </dialog>
+      </main>
+      <main class="app-page-view game-menu-page-view" data-page-view="game-menu" aria-labelledby="game-menu-title" hidden>
+        <div data-game-menu-content></div>
+      </main>
+      <main class="app-page-view campaign-detail-page-view" data-page-view="campaign-detail" aria-labelledby="campaign-detail-title" hidden>
+        <button type="button" class="app-page-back" data-action="close-campaign-detail">← Back to world map</button>
+        <div data-campaign-detail-content></div>
+      </main>
       <dialog class="info-dialog" data-info-dialog aria-labelledby="info-dialog-title">
         <button type="button" class="info-dialog__close" data-action="close-info" aria-label="Close details">×</button>
         <div data-info-content></div>
-      </dialog>
-      <dialog class="game-menu-dialog" data-game-menu-dialog aria-labelledby="game-menu-title">
-        <button type="button" class="game-menu-dialog__close" data-menu-action="close" aria-label="Close menu">×</button>
-        <div data-game-menu-content></div>
       </dialog>
       <footer class="page-footer">
         <span>WARDFIRE · STANDALONE BATTLE PROTOTYPE</span>
@@ -354,7 +377,6 @@ export function mountApp(root: HTMLElement): void {
   const turnLabel = requireElement<HTMLElement>("[data-turn-label]");
   const phaseBanner = requireElement<HTMLElement>("[data-phase-banner]");
   const phaseCopy = requireElement<HTMLElement>("[data-phase-copy]");
-  const phaseObjective = requireElement<HTMLElement>("[data-phase-objective]");
   const chapterNumber = requireElement<HTMLElement>("[data-chapter-number]");
   const chapterTitle = requireElement<HTMLElement>("[data-chapter-title]");
   const chapterSelect = requireElement<HTMLSelectElement>("[data-chapter-select]");
@@ -376,17 +398,17 @@ export function mountApp(root: HTMLElement): void {
   const mapUnitHud = requireElement<HTMLElement>("[data-map-unit-hud]");
   const mapTileHud = requireElement<HTMLElement>("[data-map-tile-hud]");
   const battleLog = requireElement<HTMLOListElement>("[data-battle-log]");
-  const latestLogEntry = requireElement<HTMLElement>("[data-battle-log-latest]");
+  const battleLogPanel = requireElement<HTMLElement>("[data-battle-log-panel]");
+  const battleLogToggle = requireElement<HTMLButtonElement>('[data-action="toggle-log"]');
   const saveStatus = requireElement<HTMLElement>("[data-save-status]");
   const outcomeDialog = requireElement<HTMLDialogElement>("[data-outcome-dialog]");
   const infoDialog = requireElement<HTMLDialogElement>("[data-info-dialog]");
   const infoContent = requireElement<HTMLElement>("[data-info-content]");
-  const guildDialog = requireElement<HTMLDialogElement>("[data-guild-dialog]");
+  const guildPageView = requireElement<HTMLElement>('[data-page-view="guild"]');
   const guildContent = requireElement<HTMLElement>("[data-guild-content]");
-  const worldMapDialog = requireElement<HTMLDialogElement>("[data-world-map-dialog]");
   const worldMapContent = requireElement<HTMLElement>("[data-world-map-content]");
-  const gameMenuDialog = requireElement<HTMLDialogElement>("[data-game-menu-dialog]");
   const gameMenuContent = requireElement<HTMLElement>("[data-game-menu-content]");
+  const campaignDetailContent = requireElement<HTMLElement>("[data-campaign-detail-content]");
   const appShell = requireElement<HTMLElement>(".app-shell");
   outcomeDialog.addEventListener("cancel", (event) => event.preventDefault());
   const phaseButton = requireElement<HTMLButtonElement>('[data-action="end-phase"]');
@@ -406,12 +428,43 @@ export function mountApp(root: HTMLElement): void {
     equipment: [],
   }));
   let guildState = createGuildState(initialRoster);
-  let hasExistingCampaign = false;
   let guildSaveQueue = Promise.resolve();
   let selectedWorldLocationId: WorldLocationId = guildState.currentLocationId;
   let worldMapView: "map" | "city" | "adventure" | "camp" | "event" = "map";
-  let guildDialogMode: "hall" | "adventure-shop" = "hall";
+  let guildViewMode: "hall" | "adventure-shop" = "hall";
   let guildHallSection: "roster" | "inventory" | "crafting" | "dispatch" = "roster";
+  let guildRosterSearch = "";
+  type AppPage = "guild" | "world-map" | "game-menu" | "campaign-detail";
+  let activePage: AppPage | null = null;
+  let worldMapReturnPage: AppPage | null = null;
+  function getInitialSaveSlot(): SaveSlotId {
+    try {
+      const savedSlot = window.localStorage.getItem("wardfire-active-save-slot");
+      return SAVE_SLOT_IDS.find((slot) => slot === savedSlot) ?? "slot-1";
+    } catch (error: unknown) {
+      console.error("Wardfire could not read the selected save slot.", error);
+      return "slot-1";
+    }
+  }
+  function rememberSaveSlot(slot: SaveSlotId): void {
+    activeSaveSlot = slot;
+    try {
+      window.localStorage.setItem("wardfire-active-save-slot", slot);
+    } catch (error: unknown) {
+      console.error("Wardfire could not remember the selected save slot.", error);
+    }
+  }
+  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "copy-confirm" | "erase-confirm" | "save-confirm" | "restart-confirm" | "extras" | "options" | "tutorial" | "settings" | "character-create";
+  type SaveManagerMode = "manage" | "copy" | "erase" | "new-game";
+  let activeSaveSlot: SaveSlotId = getInitialSaveSlot();
+  let selectedSaveSlot: SaveSlotId = activeSaveSlot;
+  let copySourceSaveSlot: SaveSlotId = activeSaveSlot;
+  let saveSlotSummaries: SaveSlotSummary[] = [];
+  let saveManagerMode: SaveManagerMode = "manage";
+  let selectedGameMode: "campaign" | "skirmish" | "events" = "campaign";
+  let gameMenuIntent: "play" | "new-game" = "play";
+  let saveDataReady = false;
+  let hasExistingCampaign = false;
   let activeGuildRegion: GuildRegion = chapterOne.region ?? "whispering-forest";
 
   function guildBattleMap(map: ChapterMap): ChapterMap {
@@ -525,7 +578,6 @@ export function mountApp(root: HTMLElement): void {
   }
 
   let state = createGuildBattleState(activeMap);
-  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "options" | "tutorial" | "settings" | "character-create";
   let reducedInterfaceMotion = false;
   let selectedUnitId: string | null = null;
   let selectedTargetId: string | null = null;
@@ -535,11 +587,13 @@ export function mountApp(root: HTMLElement): void {
   let mode: InteractionMode = "inspect";
   let message = "Select a unit. Blue tiles show movement; red enemies are attack targets.";
   let resolvingPhase = false;
+  let phaseNoticeVersion = 0;
   let interactionLocked = false;
   let retreated = false;
+  let selectedEnemyId: string | null = null;
   let enemyThreatVisible = false;
   let inspectionMode = false;
-  let battleLogExpanded = false;
+  let battleLogOpen = false;
   let hoveredPosition: GridPosition | null = null;
   let saveQueue = Promise.resolve();
 
@@ -568,8 +622,9 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function persistGuild(): void {
+    const slot = activeSaveSlot;
     guildSaveQueue = guildSaveQueue
-      .then(() => saveGuild(guildState))
+      .then(() => saveGuild(guildState, slot))
       .catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error);
         saveStatus.textContent = `Guild save failed: ${detail}`;
@@ -578,10 +633,11 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function persistBattleAndGuild(snapshot: SliceBattleState): void {
+    const slot = activeSaveSlot;
     guildSaveQueue = guildSaveQueue
       .then(async () => {
         await saveQueue;
-        await saveBattleAndGuild(snapshot, guildState);
+        await saveBattleAndGuild(snapshot, guildState, slot);
         saveStatus.textContent = `Battle and guild saved · ${new Date().toLocaleTimeString()}`;
       })
       .catch((error: unknown) => {
@@ -595,6 +651,15 @@ export function mountApp(root: HTMLElement): void {
     return getGuildPlayerProgressForBattle(guildState, state.players, experiencePerUnit);
   }
 
+  function setActivePage(page: AppPage | null): void {
+    activePage = page;
+    appShell.querySelectorAll<HTMLElement>("[data-page-view]").forEach((pageView) => {
+      pageView.hidden = pageView.dataset.pageView !== page;
+    });
+    appShell.classList.toggle("app-shell--page", page !== null);
+    document.body.classList.toggle("app-page-active", page !== null);
+  }
+
   function openGuildHall(): void {
     if (outcomeDialog.open) outcomeDialog.close();
     if (!isCityLocationId(guildState.currentLocationId)) {
@@ -603,7 +668,7 @@ export function mountApp(root: HTMLElement): void {
       return;
     }
     activeGuildRegion = getWorldLocation(guildState.currentLocationId).region;
-    guildDialogMode = "hall";
+    guildViewMode = "hall";
     guildHallSection = "roster";
     const updatedGuild = setGuildQuestRegion(
       guildState,
@@ -614,15 +679,15 @@ export function mountApp(root: HTMLElement): void {
       persistGuild();
     }
     renderGuildHall();
-    if (!guildDialog.open) guildDialog.showModal();
+    setActivePage("guild");
   }
 
   function openCityMarket(): void {
     if (!isCityLocationId(guildState.currentLocationId)) return;
     activeGuildRegion = getWorldLocation(guildState.currentLocationId).region;
-    guildDialogMode = "adventure-shop";
+    guildViewMode = "adventure-shop";
     renderGuildHall();
-    if (!guildDialog.open) guildDialog.showModal();
+    setActivePage("guild");
   }
 
   function renderWorldMap(): void {
@@ -810,6 +875,11 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openWorldMap(): void {
+    if (activePage === "game-menu") {
+      worldMapReturnPage = "game-menu";
+    } else if (activePage !== "campaign-detail" && activePage !== "world-map") {
+      worldMapReturnPage = null;
+    }
     if (outcomeDialog.open) outcomeDialog.close();
     selectedWorldLocationId = guildState.currentLocationId;
     worldMapView = "map";
@@ -818,7 +888,7 @@ export function mountApp(root: HTMLElement): void {
       persistGuild();
     }
     renderWorldMap();
-    if (!worldMapDialog.open) worldMapDialog.showModal();
+    setActivePage("world-map");
   }
 
   function renderGameMenu(page: GameMenuPage): void {
@@ -826,58 +896,118 @@ export function mountApp(root: HTMLElement): void {
       .filter((map) => map.id !== "m3-mechanics-lab")
       .map((map) => `<option value="${escapeHtml(map.id)}"${map.id === activeMap.id ? " selected" : ""}>${escapeHtml(map.title)}</option>`)
       .join("");
+    const selectedSummary = saveSlotSummaries.find((summary) => summary.id === selectedSaveSlot);
+    const selectedHasData = Boolean(selectedSummary?.battle || selectedSummary?.guild);
+    const copySourceSummary = saveSlotSummaries.find((summary) => summary.id === copySourceSaveSlot);
+    const copySourceHasData = Boolean(copySourceSummary?.battle || copySourceSummary?.guild);
+    const slotLabel = (slot: SaveSlotId): string => `Save ${SAVE_SLOT_IDS.indexOf(slot) + 1}`;
+    const slotDescription = (slot: SaveSlotId): string => {
+      const summary = saveSlotSummaries.find((candidate) => candidate.id === slot);
+      if (!summary?.battle && !summary?.guild) return "— No data —";
+      const chapterTitle = summary.battle
+        ? chapterById.get(summary.battle.state.chapterId)?.title ?? summary.battle.state.chapterId
+        : "Campaign ready";
+      const guildName = summary.guild?.guildName ?? "Unnamed guild";
+      return `${guildName} · ${chapterTitle}`;
+    };
+    const modeCopy = {
+      campaign: {
+        title: "Campaign",
+        description: "Follow the chapter map, make choices across the world, and carry your guild progress forward.",
+        action: gameMenuIntent === "new-game" ? "new-campaign-mode" : "campaign",
+        actionLabel: gameMenuIntent === "new-game" ? "Choose a save slot" : "Continue to campaign",
+      },
+      skirmish: {
+        title: "Skirmish",
+        description: "Choose a standalone battle and practice your tactics without advancing the campaign map.",
+        action: "skirmish",
+        actionLabel: "Choose a battle",
+      },
+      events: {
+        title: "Events",
+        description: "Limited-time scenarios are planned for a future update.",
+        action: "",
+        actionLabel: "Coming later",
+      },
+    }[selectedGameMode];
+    const saveSlotChoices = SAVE_SLOT_IDS.map((slot, index) => {
+      const summary = saveSlotSummaries.find((candidate) => candidate.id === slot);
+      const current = summary?.battle;
+      const selected = slot === selectedSaveSlot;
+      return `<button type="button" class="save-slot-choice${selected ? " is-selected" : ""}" data-menu-action="select-save-slot" data-slot-id="${slot}" aria-pressed="${selected}">
+        <span class="save-slot-index">DATA ${String(index + 1).padStart(2, "0")}</span>
+        <strong>${escapeHtml(summary?.guild?.guildName ?? (current ? "Campaign" : "— NO DATA —"))}</strong>
+        <small>${escapeHtml(current ? chapterById.get(current.state.chapterId)?.title ?? current.state.chapterId : summary?.guild ? "Guild record available" : "Empty save slot")}</small>
+      </button>`;
+    }).join("");
+    const savePageActions = saveManagerMode === "copy"
+      ? `<label class="game-menu-select">Copy data from
+          <select data-copy-source>${SAVE_SLOT_IDS.map((slot) => `<option value="${slot}"${slot === copySourceSaveSlot ? " selected" : ""}>${escapeHtml(slotLabel(slot))} · ${escapeHtml(slotDescription(slot))}</option>`).join("")}</select>
+        </label>
+        <button class="game-menu-primary" type="button" data-menu-action="copy-selected" ${!copySourceHasData || copySourceSaveSlot === selectedSaveSlot ? "disabled" : ""}>Copy to ${escapeHtml(slotLabel(selectedSaveSlot))}</button>
+        <button class="game-menu-back" type="button" data-menu-action="save-manager">Back to save slots</button>`
+      : saveManagerMode === "erase"
+        ? `<p class="save-slot-note">Erasing a slot removes its campaign and battle autosaves. Other slots are not affected.</p>
+          <button class="game-menu-primary game-menu-danger" type="button" data-menu-action="erase-selected" ${!selectedHasData ? "disabled" : ""}>Erase ${escapeHtml(slotLabel(selectedSaveSlot))}</button>
+          <button class="game-menu-back" type="button" data-menu-action="save-manager">Back to save slots</button>`
+        : saveManagerMode === "new-game"
+          ? `<p class="save-slot-note">Choose where this new campaign will be stored. Existing data in that slot will require confirmation before it is replaced.</p>
+            <button class="game-menu-primary" type="button" data-menu-action="begin-new-game-slot">Continue with ${escapeHtml(slotLabel(selectedSaveSlot))}</button>`
+        : `<div class="game-menu-actions">
+            <button class="game-menu-primary" type="button" data-menu-action="load-selected" ${!selectedHasData ? "disabled" : ""}>Load this data</button>
+            <button type="button" data-menu-action="save-selected" ${!hasExistingCampaign ? "disabled" : ""}>Save current progress here</button>
+          </div>
+          <p class="save-slot-note">Each slot stores its own guild and chapter autosaves.</p>`;
     const content = page === "title"
       ? `
         <p class="eyebrow">A TACTICAL FANTASY PROTOTYPE</p>
         <h1 id="game-menu-title">WARDFIRE</h1>
         <p class="game-menu-lede">A quiet road. A long campaign. One careful move at a time.</p>
-        <button class="game-menu-primary" type="button" data-menu-action="new-campaign">Create your guild</button>
-        <button class="game-menu-back" type="button" data-menu-action="home">Return to menu</button>
-        <p class="game-menu-footnote">Create your leader, then choose the four companions who begin the journey.</p>`
+        <button class="game-menu-primary game-menu-enter" type="button" data-menu-action="enter" ${saveDataReady ? "" : "disabled"}>${saveDataReady ? "Enter" : "Loading saves…"}</button>
+        <p class="game-menu-footnote">A standalone tactical adventure</p>`
       : page === "home"
         ? `
           <p class="eyebrow">CAMPFIRE · MAIN MENU</p>
           <h2 id="game-menu-title">Welcome back, commander.</h2>
-          <p class="game-menu-lede">${escapeHtml(guildState.guildName)} is ready at ${escapeHtml(activeMap.title)}.</p>
-          <div class="game-menu-grid">
-            <button class="game-menu-card game-menu-card--primary" type="button" data-menu-action="continue">
-              <span>01 · RESUME</span><strong>Return to the field</strong><small>Continue the current battle and its autosave.</small>
+          <p class="game-menu-lede">${hasExistingCampaign ? `${escapeHtml(guildState.guildName)} is ready at ${escapeHtml(activeMap.title)}.` : "A new journey is waiting to begin."}</p>
+          <div class="game-menu-home-list" aria-label="Main menu">
+            <button class="game-menu-home-option" type="button" data-menu-action="continue" ${!hasExistingCampaign ? "disabled" : ""}>
+              <span>01</span><strong>Resume Chapter</strong><small>${hasExistingCampaign ? `Continue ${escapeHtml(activeMap.title)} from ${escapeHtml(slotLabel(activeSaveSlot))}.` : "No campaign is saved in the selected slot."}</small>
             </button>
-            <button class="game-menu-card" type="button" data-menu-action="modes">
-              <span>02 · PLAY</span><strong>Choose a game mode</strong><small>Campaign, skirmish, and future events.</small>
+            <button class="game-menu-home-option" type="button" data-menu-action="restart-chapter" ${!hasExistingCampaign ? "disabled" : ""}>
+              <span>02</span><strong>Restart Chapter</strong><small>Start ${escapeHtml(activeMap.title)} over from the beginning.</small>
             </button>
-            <button class="game-menu-card" type="button" data-menu-action="new-campaign">
-              <span>03 · NEW JOURNEY</span><strong>Start a new campaign</strong><small>Create a new leader and guild. This replaces the current single save.</small>
+            <button class="game-menu-home-option" type="button" data-menu-action="copy-data">
+              <span>03</span><strong>Copy Data</strong><small>Copy a campaign into another save slot.</small>
             </button>
-            <button class="game-menu-card" type="button" data-menu-action="saves">
-              <span>04 · RECORDS</span><strong>Save &amp; load</strong><small>Manage the current chapter autosave.</small>
+            <button class="game-menu-home-option" type="button" data-menu-action="erase-data">
+              <span>04</span><strong>Erase Data</strong><small>Erase one selected save slot.</small>
             </button>
-            <button class="game-menu-card" type="button" data-menu-action="guild">
-              <span>05 · COMPANY</span><strong>Guild hall</strong><small>Review your roster, supplies, and dispatches.</small>
+            <button class="game-menu-home-option" type="button" data-menu-action="new-game">
+              <span>05</span><strong>New Game</strong><small>Start a new campaign in ${escapeHtml(slotLabel(activeSaveSlot))}.</small>
             </button>
-            <button class="game-menu-card" type="button" data-menu-action="tutorial">
-              <span>06 · FIELD GUIDE</span><strong>Tutorial</strong><small>Quick controls and battle basics.</small>
-            </button>
-            <button class="game-menu-card" type="button" data-menu-action="settings">
-              <span>07 · PREFERENCES</span><strong>Settings</strong><small>Adjust interface motion.</small>
+            <button class="game-menu-home-option" type="button" data-menu-action="extras">
+              <span>06</span><strong>Extras</strong><small>Settings, field guide, guild hall, and save data.</small>
             </button>
           </div>`
         : page === "modes"
           ? `
             <p class="eyebrow">CHOOSE YOUR PATH</p>
             <h2 id="game-menu-title">Game modes</h2>
-            <div class="game-menu-grid">
-              <button class="game-menu-card game-menu-card--primary" type="button" data-menu-action="campaign">
-                <span>STORY · PROGRESS SAVED</span><strong>Campaign</strong><small>Follow the chapter map and carry your guild progress forward.</small>
-              </button>
-              <button class="game-menu-card" type="button" data-menu-action="skirmish">
-                <span>QUICK PLAY</span><strong>Skirmish</strong><small>Choose a standalone battle to practice your tactics.</small>
-              </button>
-              <article class="game-menu-card game-menu-card--locked" aria-disabled="true">
-                <span>LIMITED-TIME SCENARIOS</span><strong>Events · coming later</strong><small>Event battles are planned for a future update.</small>
-              </article>
+            <div class="game-mode-picker">
+              <div class="game-mode-options" role="group" aria-label="Game modes">
+                <button type="button" data-menu-action="select-mode" data-mode="campaign" aria-pressed="${selectedGameMode === "campaign"}">Campaign</button>
+                <button type="button" data-menu-action="select-mode" data-mode="skirmish" aria-pressed="${selectedGameMode === "skirmish"}">Skirmish</button>
+                <button type="button" data-menu-action="select-mode" data-mode="events" aria-pressed="${selectedGameMode === "events"}">Events</button>
+              </div>
+              <section class="game-mode-description" aria-live="polite">
+                <p class="eyebrow">SELECTED MODE</p>
+                <h3>${modeCopy.title}</h3>
+                <p>${modeCopy.description}</p>
+                <button class="game-menu-primary" type="button" data-menu-action="${modeCopy.action}" ${modeCopy.action ? "" : "disabled"}>${modeCopy.actionLabel}</button>
+              </section>
             </div>
-            <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>`
+            <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`
           : page === "skirmish"
             ? `
               <p class="eyebrow">QUICK PLAY</p>
@@ -892,93 +1022,213 @@ export function mountApp(root: HTMLElement): void {
               </div>`
             : page === "saves"
               ? `
-                <p class="eyebrow">FIELD RECORDS · AUTOSAVE</p>
-                <h2 id="game-menu-title">Save &amp; load</h2>
-                <article class="save-slot-card">
-                  <span class="save-slot-index">CURRENT CHAPTER</span>
-                  <strong>${escapeHtml(activeMap.title)}</strong>
-                  <small>Turn ${state.turn} · ${escapeHtml(state.phase)} phase · ${state.players.filter((player) => player.hp > 0 && !player.defeated).length} allies standing</small>
-                  <p data-menu-save-status>${escapeHtml(saveStatus.textContent ?? "Autosave status unavailable.")}</p>
-                </article>
-                <p class="game-menu-footnote">The game keeps one autosave per chapter. Battle progress also saves automatically after actions.</p>
-                <div class="game-menu-actions">
-                  <button class="game-menu-primary" type="button" data-menu-action="save-current">Save now</button>
-                  <button type="button" data-menu-action="save-and-home">Save &amp; return to main menu</button>
-                  <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>
+                <p class="eyebrow">CAMPAIGN RECORDS · ${saveManagerMode.toUpperCase()}</p>
+                <h2 id="game-menu-title">${saveManagerMode === "copy" ? "Copy Data" : saveManagerMode === "erase" ? "Erase Data" : saveManagerMode === "new-game" ? "New Game · Choose a Slot" : "Save &amp; Load"}</h2>
+                <div class="save-manager-layout">
+                  <div class="save-slot-list" role="group" aria-label="Save slots">${saveSlotChoices}</div>
+                  <section class="save-slot-detail" aria-live="polite">
+                    <p class="save-slot-index">${escapeHtml(slotLabel(selectedSaveSlot))}</p>
+                    <h3>${escapeHtml(selectedSummary?.guild?.guildName ?? (selectedSummary?.battle ? "Campaign data" : "— No data —"))}</h3>
+                    ${selectedSummary?.battle
+                      ? `<p>${escapeHtml(chapterById.get(selectedSummary.battle.state.chapterId)?.title ?? selectedSummary.battle.state.chapterId)} · Turn ${selectedSummary.battle.state.turn} · ${new Date(selectedSummary.battle.savedAt).toLocaleString()}</p>`
+                      : selectedSummary?.guild
+                        ? "<p>Guild data is available, but this slot has no battle record yet.</p>"
+                        : "<p>This slot is empty.</p>"}
+                    ${savePageActions}
+                    <p class="save-slot-status" role="status">${escapeHtml(saveStatus.textContent ?? "")}</p>
+                  </section>
                 </div>`
-              : page === "options"
+              : page === "copy-confirm"
                 ? `
-                  <p class="eyebrow">FIELD OPTIONS</p>
-                  <h2 id="game-menu-title">Pause &amp; options</h2>
-                  <p class="game-menu-lede">The battle is paused while this menu is open.</p>
-                  <div class="game-menu-actions game-menu-actions--stack">
-                    <button class="game-menu-primary" type="button" data-menu-action="continue">Return to battle</button>
-                    <button type="button" data-menu-action="tutorial">Tutorial</button>
-                    <button type="button" data-menu-action="settings">Settings</button>
-                    <button type="button" data-menu-action="save-and-home">Save &amp; return to main menu</button>
+                  <p class="eyebrow">COPY CAMPAIGN DATA</p>
+                  <h2 id="game-menu-title">Replace ${escapeHtml(slotLabel(selectedSaveSlot))}?</h2>
+                  <p class="game-menu-lede">This copies all chapter autosaves and guild progress from ${escapeHtml(slotLabel(copySourceSaveSlot))} into ${escapeHtml(slotLabel(selectedSaveSlot))}, replacing the destination slot.</p>
+                  <div class="game-menu-actions">
+                    <button class="game-menu-primary" type="button" data-menu-action="confirm-copy">Copy data</button>
+                    <button class="game-menu-back" type="button" data-menu-action="save-manager">Cancel</button>
                   </div>`
-                : page === "tutorial"
+                : page === "erase-confirm"
                   ? `
-                    <p class="eyebrow">FIELD GUIDE</p>
-                    <h2 id="game-menu-title">Battle basics</h2>
-                    <ul class="game-menu-guide">
-                      <li><b>Select an ally</b><span>Blue tiles show reachable movement; red markers show attack targets.</span></li>
-                      <li><b>Choose an action</b><span>Attack, Skills, Defend, or Item. Review the forecast before confirming.</span></li>
-                      <li><b>Inspect the field</b><span>Right-click a unit for details; right-click open terrain for field options.</span></li>
-                      <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
-                    </ul>
-                    <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>`
-                  : page === "character-create"
+                    <p class="eyebrow">ERASE CAMPAIGN DATA</p>
+                    <h2 id="game-menu-title">Erase ${escapeHtml(slotLabel(selectedSaveSlot))}?</h2>
+                    <p class="game-menu-lede">This permanently removes the guild and every chapter autosave in this slot. Other save slots will be kept.</p>
+                    <div class="game-menu-actions">
+                      <button class="game-menu-primary game-menu-danger" type="button" data-menu-action="confirm-erase">Erase this slot</button>
+                      <button class="game-menu-back" type="button" data-menu-action="save-manager">Cancel</button>
+                    </div>`
+                  : page === "save-confirm"
                     ? `
-                      <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
-                      <h2 id="game-menu-title">Found your guild</h2>
-                      <p class="game-menu-lede">Your leader travels with four established companions. Pick a race, one of the 17 documented classes, and a guild profession.</p>
-                      <form class="character-creation-form" data-character-creation>
-                        <label>Leader name
-                          <input name="leader-name" type="text" maxlength="24" autocomplete="off" required placeholder="Name your character">
-                        </label>
-                        <label>Guild name
-                          <input name="guild-name" type="text" maxlength="32" autocomplete="off" required placeholder="Name your guild">
-                        </label>
-                        <label>Race
-                          <select name="race" required>${PLAYER_RACES.map((race) => `<option value="${race.id}">${race.name}</option>`).join("")}</select>
-                        </label>
-                        <label>Class
-                          <select name="class" required>${PLAYER_CLASSES.map((playerClass) => `<option value="${playerClass.id}">${playerClass.name}</option>`).join("")}</select>
-                        </label>
-                        <label>Subclass
-                          <select name="subclass" required>${GUILD_SUBCLASSES.map((subclass) => `<option value="${escapeHtml(subclass)}">${escapeHtml(subclass)}</option>`).join("")}</select>
-                        </label>
-                        ${hasExistingCampaign ? `<label class="character-creation-overwrite"><input name="confirm-overwrite" type="checkbox" required><span>This replaces the existing campaign and its autosaves.</span></label>` : ""}
-                        <p class="character-creation-note">New recruits receive a random name, race, class, subclass, and two traits. Trait effects are planned but not yet active.</p>
-                        <p class="character-creation-error" data-creation-error role="alert"></p>
+                      <p class="eyebrow">SAVE CAMPAIGN DATA</p>
+                      <h2 id="game-menu-title">Save to ${escapeHtml(slotLabel(selectedSaveSlot))}?</h2>
+                          <p class="game-menu-lede">${selectedSaveSlot === activeSaveSlot
+                            ? "This updates the current chapter and guild in this slot. Other chapter autosaves remain intact."
+                            : hasExistingCampaign
+                              ? `This replaces ${escapeHtml(slotLabel(selectedSaveSlot))} with a copy of the current campaign in ${escapeHtml(slotLabel(activeSaveSlot))}.`
+                              : `This replaces all existing campaign data in ${escapeHtml(slotLabel(selectedSaveSlot))}.`}</p>
+                      <div class="game-menu-actions">
+                        <button class="game-menu-primary" type="button" data-menu-action="confirm-save">Save current progress</button>
+                        <button class="game-menu-back" type="button" data-menu-action="save-manager">Cancel</button>
+                      </div>`
+                    : page === "restart-confirm"
+                      ? `
+                        <p class="eyebrow">RESTART CHAPTER</p>
+                        <h2 id="game-menu-title">Restart ${escapeHtml(activeMap.title)}?</h2>
+                        <p class="game-menu-lede">The current battle progress in ${escapeHtml(slotLabel(activeSaveSlot))} will be replaced with a fresh start.</p>
                         <div class="game-menu-actions">
-                          <button class="game-menu-primary" type="submit">Begin Chapter 1</button>
-                          ${hasExistingCampaign ? `<button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>` : ""}
-                        </div>
-                      </form>`
-                    : `
-                    <p class="eyebrow">PREFERENCES</p>
-                    <h2 id="game-menu-title">Settings</h2>
-                    <label class="game-menu-setting">
-                      <input type="checkbox" data-setting-motion ${reducedInterfaceMotion ? "checked" : ""}>
-                      <span><strong>Reduce interface motion</strong><small>Limit decorative transitions in menus and panels.</small></span>
-                    </label>
-                    <p class="game-menu-footnote">This preference applies for the current session.</p>
-                    <button class="game-menu-back" type="button" data-menu-action="home">Back to camp</button>`;
+                          <button class="game-menu-primary" type="button" data-menu-action="confirm-restart">Restart chapter</button>
+                          <button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>
+                        </div>`
+                      : page === "extras"
+                        ? `
+                          <p class="eyebrow">FIELD GUIDE · COMPANY · PREFERENCES</p>
+                          <h2 id="game-menu-title">Extras</h2>
+                          <div class="game-menu-home-list">
+                            <button class="game-menu-home-option" type="button" data-menu-action="modes"><span>00</span><strong>Game Modes</strong><small>Choose campaign or skirmish.</small></button>
+                            <button class="game-menu-home-option" type="button" data-menu-action="saves"><span>01</span><strong>Save &amp; Load</strong><small>Choose, copy, or manage campaign slots.</small></button>
+                            <button class="game-menu-home-option" type="button" data-menu-action="guild" ${!hasExistingCampaign ? "disabled" : ""}><span>02</span><strong>Guild Hall</strong><small>Review your roster, supplies, and dispatches.</small></button>
+                            <button class="game-menu-home-option" type="button" data-menu-action="tutorial"><span>03</span><strong>Field Guide</strong><small>Quick controls and battle basics.</small></button>
+                            <button class="game-menu-home-option" type="button" data-menu-action="settings"><span>04</span><strong>Settings</strong><small>Adjust interface motion.</small></button>
+                          </div>
+                          <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`
+                        : page === "options"
+                          ? `
+                            <p class="eyebrow">FIELD OPTIONS</p>
+                            <h2 id="game-menu-title">Pause &amp; options</h2>
+                            <p class="game-menu-lede">The battle is paused while this menu is open.</p>
+                            <div class="game-menu-actions game-menu-actions--stack">
+                              <button class="game-menu-primary" type="button" data-menu-action="continue">Return to field</button>
+                              <button type="button" data-menu-action="tutorial">Field guide</button>
+                              <button type="button" data-menu-action="settings">Settings</button>
+                              <button type="button" data-menu-action="save-and-home">Save &amp; return to main menu</button>
+                            </div>`
+                          : page === "tutorial"
+                            ? `
+                              <p class="eyebrow">FIELD GUIDE</p>
+                              <h2 id="game-menu-title">Battle basics</h2>
+                              <ul class="game-menu-guide">
+                                <li><b>Select an ally</b><span>Blue tiles show legal movement; red tiles show basic-attack range from current and reachable positions.</span></li>
+                                <li><b>Choose an action</b><span>Attack, Skills, Defend, or Item. Review the forecast before confirming.</span></li>
+                                <li><b>Inspect the field</b><span>Left-click an enemy to preview its movement and attack range. Right-click units for details or open terrain for field options.</span></li>
+                                <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
+                              </ul>
+                              <button class="game-menu-back" type="button" data-menu-action="extras">Back to extras</button>`
+                            : page === "character-create"
+                              ? `
+                                <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
+                                <h2 id="game-menu-title">Found your guild</h2>
+                                <p class="game-menu-lede">Your leader travels with four established companions. Pick a race, one of the 17 documented classes, and a guild profession.</p>
+                                <form class="character-creation-form" data-character-creation>
+                                  <label>Leader name
+                                    <input name="leader-name" type="text" maxlength="24" autocomplete="off" required placeholder="Name your character">
+                                  </label>
+                                  <label>Guild name
+                                    <input name="guild-name" type="text" maxlength="32" autocomplete="off" required placeholder="Name your guild">
+                                  </label>
+                                  <label>Race
+                                    <select name="race" required>${PLAYER_RACES.map((race) => `<option value="${race.id}">${race.name}</option>`).join("")}</select>
+                                  </label>
+                                  <label>Class
+                                    <select name="class" required>${PLAYER_CLASSES.map((playerClass) => `<option value="${playerClass.id}">${playerClass.name}</option>`).join("")}</select>
+                                  </label>
+                                  <label>Subclass
+                                    <select name="subclass" required>${GUILD_SUBCLASSES.map((subclass) => `<option value="${escapeHtml(subclass)}">${escapeHtml(subclass)}</option>`).join("")}</select>
+                                  </label>
+                                  ${hasExistingCampaign ? `<label class="character-creation-overwrite"><input name="confirm-overwrite" type="checkbox" required><span>This replaces the campaign in ${escapeHtml(slotLabel(activeSaveSlot))} only.</span></label>` : ""}
+                                  <p class="character-creation-note">New recruits receive a random name, race, class, subclass, and two traits. Trait effects are planned but not yet active.</p>
+                                  <p class="character-creation-error" data-creation-error role="alert"></p>
+                                  <div class="game-menu-actions">
+                                    <button class="game-menu-primary" type="submit">Begin Chapter 1</button>
+                                    <button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>
+                                  </div>
+                                </form>`
+                              : `
+                                <p class="eyebrow">PREFERENCES</p>
+                                <h2 id="game-menu-title">Settings</h2>
+                                <label class="game-menu-setting">
+                                  <input type="checkbox" data-setting-motion ${reducedInterfaceMotion ? "checked" : ""}>
+                                  <span><strong>Reduce interface motion</strong><small>Limit decorative transitions in menus and panels.</small></span>
+                                </label>
+                                <p class="game-menu-footnote">This preference applies for the current session.</p>
+                                <button class="game-menu-back" type="button" data-menu-action="extras">Back to extras</button>`;
     gameMenuContent.innerHTML = `
       <section class="game-menu-page game-menu-page--${page}">
-        ${page !== "title" && page !== "character-create" ? `<button class="game-menu-home-link" type="button" data-menu-action="home">WARDFIRE <span>· MAIN MENU</span></button>` : ""}
+        ${page !== "title" && page !== "character-create"
+          ? page === "options"
+            ? `<p class="game-menu-home-link game-menu-home-link--static">WARDFIRE <span>· MAIN MENU</span></p>`
+            : `<button class="game-menu-home-link" type="button" data-menu-action="home">WARDFIRE <span>· MAIN MENU</span></button>`
+          : ""}
         ${content}
       </section>`;
   }
 
   function openGameMenu(page: GameMenuPage): void {
+    if (outcomeDialog.open) outcomeDialog.close();
     renderGameMenu(page);
-    if (!gameMenuDialog.open) {
-      gameMenuDialog.showModal();
-      gameMenuContent.querySelector<HTMLButtonElement>("button")?.focus();
+    setActivePage("game-menu");
+    gameMenuContent.querySelector<HTMLButtonElement>("button")?.focus();
+  }
+
+  async function refreshSaveSlotSummaries(): Promise<void> {
+    saveSlotSummaries = await listSaveSlots();
+    const activeSummary = saveSlotSummaries.find((summary) => summary.id === activeSaveSlot);
+    hasExistingCampaign = Boolean(activeSummary?.battle || activeSummary?.guild);
+  }
+
+  function openSaveManager(mode: SaveManagerMode): void {
+    saveManagerMode = mode;
+    selectedSaveSlot = activeSaveSlot;
+    copySourceSaveSlot = activeSaveSlot;
+    openGameMenu("saves");
+    void refreshSaveSlotSummaries()
+      .then(() => {
+        if (activePage === "game-menu") renderGameMenu("saves");
+      })
+      .catch((error: unknown) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        saveStatus.textContent = `Unable to read save slots: ${detail}`;
+        console.error("Wardfire could not list save slots.", error);
+        if (activePage === "game-menu") renderGameMenu("saves");
+      });
+  }
+
+  async function loadSaveSlot(slot: SaveSlotId): Promise<void> {
+    await Promise.all([saveQueue, guildSaveQueue]);
+    const [savedGuild, savedBattle] = await Promise.all([loadGuild(slot), loadLatestBattle(slot)]);
+    if (!savedGuild && !savedBattle) {
+      saveStatus.textContent = `${slotLabelForUi(slot)} is empty.`;
+      renderGameMenu("saves");
+      return;
     }
+    rememberSaveSlot(slot);
+    guildState = savedGuild ?? createGuildState(initialRoster);
+    if (savedBattle) {
+      const savedMap = chapterById.get(savedBattle.state.chapterId);
+      if (!savedMap) {
+        throw new Error(`The save slot references unknown chapter "${savedBattle.state.chapterId}".`);
+      }
+      activeMap = savedMap;
+      state = savedBattle.state;
+      view.setMap(activeMap);
+      message = `Restored ${activeMap.title} from ${slot}.`;
+      saveStatus.textContent = `Restored · ${new Date(savedBattle.savedAt).toLocaleString()}`;
+    } else {
+      activeMap = chapterOne;
+      state = createGuildBattleState(chapterOne);
+      view.setMap(activeMap);
+      message = `${guildState.guildName} is ready to begin Chapter 1.`;
+      saveStatus.textContent = "Guild loaded · no battle autosave";
+    }
+    chapterSelect.value = activeMap.id;
+    selectedWorldLocationId = guildState.currentLocationId;
+    hasExistingCampaign = true;
+    setActivePage(null);
+    render();
+    if (state.phase === "enemy") void resolveEnemyPhase(false);
+    canvas.focus({ preventScroll: true });
+  }
+
+  function slotLabelForUi(slot: SaveSlotId): string {
+    return `Save ${SAVE_SLOT_IDS.indexOf(slot) + 1}`;
   }
 
   async function beginNewCampaign(form: HTMLFormElement): Promise<void> {
@@ -996,7 +1246,7 @@ export function mountApp(root: HTMLElement): void {
 
     try {
       await Promise.all([saveQueue, guildSaveQueue]);
-      await clearGameSaves();
+      if (hasExistingCampaign) await deleteSaveSlot(activeSaveSlot);
       const leaderId = "guild-leader";
       const leaderProfile = derivePlayerCombatStats({
         id: leaderId,
@@ -1029,6 +1279,7 @@ export function mountApp(root: HTMLElement): void {
       });
       activeMap = chapterOne;
       state = createGuildBattleState(chapterOne);
+      selectedEnemyId = null;
       selectedUnitId = null;
       selectedTargetId = null;
       selectedSkillId = null;
@@ -1038,9 +1289,10 @@ export function mountApp(root: HTMLElement): void {
       view.setMap(activeMap);
       chapterSelect.value = chapterOne.id;
       selectedWorldLocationId = guildState.currentLocationId;
-      await saveBattleAndGuild(state, guildState);
+      await saveBattleAndGuild(state, guildState, activeSaveSlot);
       hasExistingCampaign = true;
-      gameMenuDialog.close();
+      gameMenuIntent = "play";
+      setActivePage(null);
       message = `${guildName} begins its first Chapter 1 battle.`;
       saveStatus.textContent = `Campaign created · ${guildName}`;
       render();
@@ -1061,8 +1313,8 @@ export function mountApp(root: HTMLElement): void {
 
   async function saveAndReturnHome(): Promise<void> {
     try {
-      await saveQueue;
-      await saveBattle(state);
+      await Promise.all([saveQueue, guildSaveQueue]);
+      await saveBattleAndGuild(state, guildState, activeSaveSlot);
       saveStatus.textContent = `Saved · ${new Date().toLocaleTimeString()}`;
       renderGameMenu("home");
     } catch (error: unknown) {
@@ -1076,28 +1328,39 @@ export function mountApp(root: HTMLElement): void {
   function openCampaignNode(nodeId: string): void {
     const node = FULL_CAMPAIGN_NODES.find((candidate) => candidate.id === nodeId);
     if (!node) return;
-    if (worldMapDialog.open) worldMapDialog.close();
-    infoContent.innerHTML = `
+    campaignDetailContent.innerHTML = `
       <p class="eyebrow">CHAPTER ${String(node.chapterNumber).padStart(2, "0")} · OPENING SCENE</p>
-      <h2 id="info-dialog-title">${escapeHtml(node.title)}</h2>
+      <h2 id="campaign-detail-title">${escapeHtml(node.title)}</h2>
       <p>${escapeHtml(node.openingScene)}</p>
       <button type="button" data-action="start-campaign-node" data-node-id="${node.id}">Prepare for battle</button>`;
-    if (!infoDialog.open) infoDialog.showModal();
+    setActivePage("campaign-detail");
   }
 
   function openSideMission(sideId: string): void {
     const side = SIDE_MISSION_NODES.find((candidate) => candidate.id === sideId);
     if (!side) return;
-    if (worldMapDialog.open) worldMapDialog.close();
-    infoContent.innerHTML = `
+    campaignDetailContent.innerHTML = `
       <p class="eyebrow">SIDE MISSION · ${escapeHtml(side.region.replace("-", " ").toUpperCase())}</p>
-      <h2 id="info-dialog-title">${escapeHtml(side.title)}</h2>
+      <h2 id="campaign-detail-title">${escapeHtml(side.title)}</h2>
       <p>${escapeHtml(side.objective)} · Reward: ${escapeHtml(side.reward)}</p>
       <button type="button" data-action="start-side-mission" data-side-id="${side.id}">Prepare for battle</button>`;
-    if (!infoDialog.open) infoDialog.showModal();
+    setActivePage("campaign-detail");
   }
 
   function renderGuildHall(): void {
+    if (guildState.roster.length <= 6) guildRosterSearch = "";
+    const expandedRosterIds = new Set(
+      Array.from(
+        guildContent.querySelectorAll<HTMLDetailsElement>(".guild-roster-card[open]"),
+        (member) => member.dataset.guildRosterId,
+      ).filter((unitId): unitId is string => unitId !== undefined),
+    );
+    const expandedEquipmentIds = new Set(
+      Array.from(
+        guildContent.querySelectorAll<HTMLDetailsElement>(".guild-card-equipment[open]"),
+        (details) => details.dataset.unitId,
+      ).filter((unitId): unitId is string => unitId !== undefined),
+    );
     const rank = getGuildRank(guildState.reputation);
     const currentGuildRegion = activeGuildRegion;
     const rareConsumablesAvailable = isGuildRareConsumableShopOpen(currentGuildRegion);
@@ -1107,12 +1370,6 @@ export function mountApp(root: HTMLElement): void {
     const settlementDiscount = getGuildShopDiscountPercent(guildState, currentGuildRegion);
     const settlementDeal = getGuildSettlementDeal(guildState, currentGuildRegion);
     const hasBonusStock = hasGuildSettlementBonusStock(guildState, currentGuildRegion);
-    const consumableInventory = [
-      { id: "potion", name: "Potion" },
-      ...LIMITED_CONSUMABLE_SHOP_STOCK,
-    ].map(({ id, name }) =>
-      `${escapeHtml(name)}: <b>${guildState.inventory[id] ?? 0}</b>`,
-    ).join(" · ");
     const hasCaregiver = guildState.roster.some((unit) =>
       unit.state !== "on-dispatch" &&
       ["maid", "butler"].includes(unit.subclass.toLowerCase()),
@@ -1131,19 +1388,26 @@ export function mountApp(root: HTMLElement): void {
       const accessoryCount = unit.equipment.filter((id) =>
         EQUIPMENT.find((item) => item.id === id)?.slot === "accessory",
       ).length;
-      const equipmentRows = EQUIPMENT
-        .filter((item) => canEquipGuildEquipment(unit, item))
+      const ownedEquipmentOptions = EQUIPMENT
+        .filter((item) =>
+          canEquipGuildEquipment(unit, item) &&
+          guildState.ownedEquipment.includes(item.id),
+        );
+      const equipmentRows = ownedEquipmentOptions
         .map((item) => {
           const equipped = unit.equipment.includes(item.id);
           const accessorySlotsFull = item.slot === "accessory" && accessoryCount >= 3;
           const passive = item.passiveId
             ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[item.passiveId])}</small>`
             : "";
-          if (!guildState.ownedEquipment.includes(item.id)) {
-            return `<small class="guild-unowned">${escapeHtml(item.name)} · not owned</small>${passive}`;
-          }
           return `<button type="button" data-guild-action="equip" data-unit-id="${unit.id}" data-equipment-id="${item.id}"${equipped || accessorySlotsFull ? " disabled" : ""}>${equipped ? "Equipped" : accessorySlotsFull ? "Accessory slots full" : `Equip ${escapeHtml(item.name)}`}</button>${passive}`;
         }).join("");
+      const equipmentControl = ownedEquipmentOptions.length
+        ? `<details class="guild-card-equipment" data-unit-id="${escapeHtml(unit.id)}"${expandedEquipmentIds.has(unit.id) ? " open" : ""}>
+            <summary>Manage equipment · ${ownedEquipmentOptions.length}</summary>
+            <div class="guild-equipment-options">${equipmentRows}</div>
+          </details>`
+        : `<small class="guild-unowned">No owned gear this unit can equip.</small>`;
       const recoveryControl = unit.state === "wounded"
         ? `<button type="button" data-guild-action="recover-wounded" data-unit-id="${escapeHtml(unit.id)}"${!hasCaregiver || !recoveryAvailable ? " disabled" : ""}>${!hasCaregiver ? "Requires Maid / Butler" : recoveryAvailable ? "Recover" : "Used this camp"}</button>`
         : "";
@@ -1173,24 +1437,31 @@ export function mountApp(root: HTMLElement): void {
             <button type="button" data-guild-action="promote" data-unit-id="${escapeHtml(unit.id)}"${unit.state === "on-dispatch" ? " disabled" : ""}>${unit.state === "on-dispatch" ? "Return from dispatch to promote" : "Promote"}</button>`
           : "";
       return `
-        <article class="guild-roster-card">
-          <div>
+        <details class="guild-roster-card" data-guild-roster-item data-guild-roster-id="${escapeHtml(unit.id)}" data-guild-roster-search="${escapeHtml(`${unit.name} ${unit.className} ${unit.subclass} ${stateLabel} ${unit.level}`.toLowerCase())}"${expandedRosterIds.has(unit.id) ? " open" : ""}>
+          <summary class="guild-roster-summary">
+            <span>
             <p class="eyebrow">${unit.id === guildState.leaderId ? "GUILD LEADER · " : ""}${escapeHtml(unit.className)} · ${escapeHtml(unit.subclass)}</p>
-            <h3>${escapeHtml(unit.name)}</h3>
-            <p>Lv ${unit.level} · ${stateLabel}</p>
+            <strong>${escapeHtml(unit.name)}</strong>
+            <small>Lv ${unit.level} · ${stateLabel}</small>
+            </span>
+            <small class="guild-roster-expand-hint">View details</small>
+          </summary>
+          <div class="guild-roster-details">
+            <div>
             ${unit.personalityTrait || unit.backgroundTrait ? `<p>Traits: ${[unit.personalityTrait, unit.backgroundTrait].filter((trait) => trait !== undefined).map(escapeHtml).join(" · ")}</p>` : ""}
             <p>Mastery points: ${unit.masteryPoints}</p>
             <p class="guild-equipment">${unit.equipment.length ? unit.equipment.map((id) => escapeHtml(EQUIPMENT.find((item) => item.id === id)?.name ?? id)).join(", ") : "No equipment"}</p>
+            </div>
+            <div class="guild-card-actions">
+              <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.id === guildState.leaderId || unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${unit.id === guildState.leaderId ? "Guild leader" : selected ? "Remove from squad" : "Add to squad"}</button>
+              ${supportControl}
+              ${removeControl}
+              ${recoveryControl}
+              ${promotionControl}
+              ${equipmentControl}
+            </div>
           </div>
-          <div class="guild-card-actions">
-            <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.id === guildState.leaderId || unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${unit.id === guildState.leaderId ? "Guild leader" : selected ? "Remove from squad" : "Add to squad"}</button>
-            ${supportControl}
-            ${removeControl}
-            ${recoveryControl}
-            ${promotionControl}
-            ${equipmentRows}
-          </div>
-        </article>`;
+        </details>`;
     }).join("");
     const materials = Object.entries(guildState.materials)
       .filter(([, count]) => count > 0)
@@ -1214,10 +1485,13 @@ export function mountApp(root: HTMLElement): void {
       }
       const inProgress = Boolean(offer.acceptedDispatchId);
       return `
-        <div class="guild-shop-row guild-quest-row">
-          <span><b>${escapeHtml(quest.title)}</b> · ${escapeHtml(quest.tier)} · ${quest.duration} battle${quest.duration === 1 ? "" : "s"} · ${quest.minimumUnits}–${quest.maximumUnits} units · average Lv ${quest.minimumAverageLevel}${quest.requiredSubclass ? ` · requires ${escapeHtml(quest.requiredSubclass)}` : ""}${quest.preferredSubclass ? ` · bonus for ${escapeHtml(quest.preferredSubclass)}` : ""} · expires in ${offer.expiresIn} battle${offer.expiresIn === 1 ? "" : "s"}</span>
-          <button type="button" data-guild-action="accept-quest" data-quest-offer-id="${escapeHtml(offer.instanceId)}"${inProgress ? " disabled" : ""}>${inProgress ? "In progress" : "Accept"}</button>
-        </div>`;
+        <details class="guild-contract">
+          <summary>${escapeHtml(quest.title)}</summary>
+          <div class="guild-contract-details">
+            <p>${escapeHtml(quest.tier)} · ${quest.duration} battle${quest.duration === 1 ? "" : "s"} · ${quest.minimumUnits}–${quest.maximumUnits} units · average Lv ${quest.minimumAverageLevel}${quest.requiredSubclass ? ` · requires ${escapeHtml(quest.requiredSubclass)}` : ""}${quest.preferredSubclass ? ` · bonus for ${escapeHtml(quest.preferredSubclass)}` : ""} · expires in ${offer.expiresIn} battle${offer.expiresIn === 1 ? "" : "s"}</p>
+            <button type="button" data-guild-action="accept-quest" data-quest-offer-id="${escapeHtml(offer.instanceId)}"${inProgress ? " disabled" : ""}>${inProgress ? "In progress" : "Accept"}</button>
+          </div>
+        </details>`;
     }).join("");
     const equipmentCraftRows = EQUIPMENT_RECIPES.map((recipe) => {
       const equipment = EQUIPMENT.find((item) => item.id === recipe.equipmentId);
@@ -1256,10 +1530,16 @@ export function mountApp(root: HTMLElement): void {
               ? "Not enough gold"
               : "Craft";
       return `
-        <div class="guild-shop-row">
-          <span>${escapeHtml(equipment.name)}${equipment.rarity ? ` · ${equipment.rarity}` : ""} · ${escapeHtml(requirements)}${blueprintRequirements ? ` + ${escapeHtml(blueprintRequirements)}` : ""} + ${recipe.goldFee} gold${equipment.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[equipment.passiveId])}</small>` : ""}</span>
-          <button type="button" data-guild-action="craft-equipment" data-equipment-id="${equipment.id}" ${owned || !hasCrafter || !hasMaterials || !hasBlueprints || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
-        </div>`;
+        <details class="guild-recipe">
+          <summary>${escapeHtml(equipment.name)}</summary>
+          <div class="guild-recipe-details">
+            <div>
+              <p>${equipment.rarity ? `${escapeHtml(equipment.rarity)} · ` : ""}${escapeHtml(requirements)}${blueprintRequirements ? ` + ${escapeHtml(blueprintRequirements)}` : ""} · ${recipe.goldFee} gold</p>
+              ${equipment.passiveId ? `<small class="guild-equipment-passive">Passive: ${escapeHtml(EQUIPMENT_PASSIVE_DESCRIPTIONS[equipment.passiveId])}</small>` : ""}
+            </div>
+            <button type="button" data-guild-action="craft-equipment" data-equipment-id="${equipment.id}" ${owned || !hasCrafter || !hasMaterials || !hasBlueprints || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
+          </div>
+        </details>`;
     }).join("");
     const consumableCraftRows = CONSUMABLE_RECIPES.map((recipe) => {
       const item = LIMITED_CONSUMABLE_SHOP_STOCK.find((candidate) =>
@@ -1289,10 +1569,13 @@ export function mountApp(root: HTMLElement): void {
             ? "Not enough gold"
             : "Craft";
       return `
-        <div class="guild-shop-row">
-          <span>${escapeHtml(item.name)} · ${escapeHtml(requirements)} + ${recipe.goldFee} gold</span>
-          <button type="button" data-guild-action="craft-consumable" data-item-id="${recipe.itemId}" ${!hasCrafter || !hasMaterials || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
-        </div>`;
+        <details class="guild-recipe">
+          <summary>${escapeHtml(item.name)}</summary>
+          <div class="guild-recipe-details">
+            <p>${escapeHtml(requirements)} · ${recipe.goldFee} gold</p>
+            <button type="button" data-guild-action="craft-consumable" data-item-id="${recipe.itemId}" ${!hasCrafter || !hasMaterials || guildState.gold < recipe.goldFee ? "disabled" : ""}>${actionLabel}</button>
+          </div>
+        </details>`;
     }).join("");
     const idleUnits = guildState.roster.filter((unit) =>
       unit.state === "idle" &&
@@ -1379,37 +1662,109 @@ export function mountApp(root: HTMLElement): void {
     ].map(({ id, name }) => {
       const inStorage = guildState.inventory[id] ?? 0;
       const carried = guildState.carriedSupplies[id] ?? 0;
-      return `<div class="guild-shop-row"><span>${escapeHtml(name)} · Storage ${inStorage} · Carried ${carried}</span><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-party" ${inStorage < 1 ? "disabled" : ""}>Pack 1</button><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-storage" ${carried < 1 ? "disabled" : ""}>Store 1</button></div>`;
+      return `<div class="guild-shop-row guild-storage-supply-row"><span>${escapeHtml(name)} · Storage ${inStorage} · Carried ${carried}</span><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-party" ${inStorage < 1 ? "disabled" : ""}>Pack 1</button><button type="button" data-guild-action="supply-transfer" data-item-id="${id}" data-transfer-direction="to-storage" ${carried < 1 ? "disabled" : ""}>Store 1</button></div>`;
     }).join("");
+    const storedConsumableCount = [
+      "potion",
+      ...LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => item.id),
+    ].reduce((total, id) => total + (guildState.inventory[id] ?? 0), 0);
+    const consumableIds = new Set([
+      "potion",
+      ...LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => item.id),
+    ]);
+    const otherInventoryItems = Object.entries(guildState.inventory)
+      .filter(([id, count]) => count > 0 && !consumableIds.has(id) && id !== "curio");
+    const otherInventoryCount = otherInventoryItems.reduce((total, [, count]) => total + count, 0);
+    const curioCount = guildState.inventory.curio ?? 0;
+    const storedMaterialCount = Object.values(guildState.materials)
+      .reduce((total, count) => total + count, 0);
+    const otherInventoryRows = otherInventoryItems
+      .map(([id, count]) => `<li>${escapeHtml(id.replaceAll("_", " "))} × ${count}</li>`)
+      .join("");
     const inventoryMarkup = `
       <p class="eyebrow">GUILD STORAGE · CITY ACCESS ONLY</p>
-      <p>Guild storage stays at the hall. Pack consumables into carried supplies before leaving; only carried supplies enter battle.</p>
-      ${storageSupplyRows}
-      <p>Other inventory: ${Object.entries(guildState.inventory).filter(([id, count]) => count > 0 && !["potion", ...LIMITED_CONSUMABLE_SHOP_STOCK.map((item) => item.id)].includes(id)).map(([id, count]) => `${escapeHtml(id.replaceAll("_", " "))} × ${count}`).join(" · ") || "empty"}</p>
-      <ul class="guild-materials">${materials || "<li>Materials storage is empty.</li>"}</ul>
-      ${(guildState.inventory.curio ?? 0) > 0 ? `<div class="guild-shop-row"><span>Curios · ${guildState.inventory.curio} · sell for 100 gold or open</span><button type="button" data-guild-action="sell-curio">Sell 1</button><button type="button" data-guild-action="open-curio">Open 1</button></div>` : ""}
-      ${guildState.codexTags.length ? `<p>Codex: ${guildState.codexTags.map(escapeHtml).join(", ")}</p>` : ""}`;
+      <div class="guild-resource-grid">
+        <details class="guild-shop-group" open>
+          <summary>Consumables · ${storedConsumableCount} stored</summary>
+          <p>Pack supplies before leaving the city; only carried supplies enter battle.</p>
+          ${storageSupplyRows}
+        </details>
+        <details class="guild-shop-group">
+          <summary>Materials · ${storedMaterialCount}</summary>
+          <ul class="guild-materials">${materials || "<li>Materials storage is empty.</li>"}</ul>
+        </details>
+        <details class="guild-shop-group">
+          <summary>Other items · ${otherInventoryCount + curioCount}</summary>
+          <ul class="guild-storage-items">
+            ${otherInventoryRows || ""}
+            ${curioCount > 0 ? `<li><span>Curios × ${curioCount}</span><div><button type="button" data-guild-action="sell-curio">Sell 1</button><button type="button" data-guild-action="open-curio">Open 1</button></div></li>` : ""}
+            ${otherInventoryCount + curioCount === 0 ? "<li>Other storage is empty.</li>" : ""}
+          </ul>
+        </details>
+        <details class="guild-shop-group">
+          <summary>Codex · ${guildState.codexTags.length} entries</summary>
+          <p>${guildState.codexTags.length ? guildState.codexTags.map(escapeHtml).join(" · ") : "No discoveries recorded yet."}</p>
+        </details>
+      </div>`;
     const craftingMarkup = `
       <p class="eyebrow">GUILD WORKSHOP</p>
-      <div class="guild-shop-row"><span>Potion · 1 Herb + 1 Water</span><button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button></div>
-      ${consumableCraftRows}${equipmentCraftRows}`;
+      <div class="guild-resource-grid">
+        <details class="guild-shop-group">
+          <summary>Consumables · ${CONSUMABLE_RECIPES.length + 1} recipes</summary>
+          <div class="guild-recipe-list">
+            <details class="guild-recipe">
+              <summary>Potion</summary>
+              <div class="guild-recipe-details">
+                <p>1 Field Herb · 1 Clean Water · 5 gold</p>
+                <button type="button" data-guild-action="craft-potion" ${guildState.gold < 5 || (guildState.materials.field_herb ?? 0) < 1 || (guildState.materials.clean_water ?? 0) < 1 ? "disabled" : ""}>Craft</button>
+              </div>
+            </details>
+            ${consumableCraftRows}
+          </div>
+        </details>
+        <details class="guild-shop-group">
+          <summary>Equipment · ${EQUIPMENT_RECIPES.length} recipes</summary>
+          <div class="guild-recipe-list">${equipmentCraftRows}</div>
+        </details>
+      </div>`;
     const dispatchMarkup = `
       <p class="eyebrow">DISPATCH BOARD · ${escapeHtml(GUILD_REGIONS[guildState.questBoardRegion].name.toUpperCase())}</p>
-      <p>Accept contracts with idle guild members. Rewards arrive when the linked dispatch returns.</p>
-      <div class="guild-quest-board">${questBoardRows || "<p>No available contracts.</p>"}</div>
-      <span data-quest-status role="status"></span>
-      <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use</p>
-      <ul class="guild-dispatches">${dispatches || "<li>No active dispatches</li>"}</ul>
-      ${guildState.dispatchLog.length ? `<p class="eyebrow guild-spacer">RECENT RETURNS</p><ul class="guild-dispatches">${guildState.dispatchLog.slice(0, 3).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>` : ""}
-      ${idleUnits.length ? dispatchControls : "<p>All idle units are deployed or away.</p>"}`;
+      <p>${guildState.dispatches.length}/${rank.dispatchSlots} dispatch slots in use · ${idleUnits.length} idle members available</p>
+      <div class="guild-resource-grid guild-dispatch-groups">
+        <details class="guild-shop-group" open>
+          <summary>Contracts · ${guildState.questBoard.length}</summary>
+          <p>Choose a crew in Start a dispatch to accept a matching contract. Rewards arrive when the dispatch returns.</p>
+          <div class="guild-quest-board">${questBoardRows || "<p>No available contracts.</p>"}</div>
+          <span data-quest-status role="status"></span>
+        </details>
+        <details class="guild-shop-group"${guildState.dispatches.length ? " open" : ""}>
+          <summary>Active dispatches · ${guildState.dispatches.length}/${rank.dispatchSlots}</summary>
+          <ul class="guild-dispatches">${dispatches || "<li>No active dispatches.</li>"}</ul>
+        </details>
+        <details class="guild-shop-group">
+          <summary>Recent returns · ${guildState.dispatchLog.length}</summary>
+          <ul class="guild-dispatches">${guildState.dispatchLog.slice(0, 3).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("") || "<li>No recent returns.</li>"}</ul>
+        </details>
+        <details class="guild-shop-group">
+          <summary>Start a dispatch · ${idleUnits.length} idle members</summary>
+          ${idleUnits.length ? dispatchControls : "<p>All idle members are deployed or away.</p>"}
+        </details>
+      </div>`;
     const hallSectionContent = guildHallSection === "roster"
-      ? `<p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>${rosterRows}`
+      ? `<div class="guild-roster-toolbar">
+          <p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>
+          ${guildState.roster.length > 6 ? `<input class="guild-roster-search" type="search" data-guild-roster-search-input aria-label="Search guild roster" placeholder="Search roster…" value="${escapeHtml(guildRosterSearch)}">` : ""}
+        </div>
+        <div class="guild-roster-list">
+          ${rosterRows}
+          <p class="guild-roster-empty" data-guild-roster-empty hidden>No guild members match that search.</p>
+        </div>`
       : guildHallSection === "inventory"
         ? inventoryMarkup
         : guildHallSection === "crafting"
           ? craftingMarkup
           : dispatchMarkup;
-    const isHall = guildDialogMode === "hall";
+    const isHall = guildViewMode === "hall";
     const screenTitle = isHall
       ? "Guild Hall"
       : "Adventure Guild Shop";
@@ -1420,7 +1775,6 @@ export function mountApp(root: HTMLElement): void {
         <span><b>${guildState.gold}</b> gold</span><span><b>${guildState.reputation}</b> reputation</span>
         <span>Rank <b>${rank.rank}</b> · Squad ${guildState.squadIds.length}/${rank.squadSize}</span>
         <span>Morale <b>${guildState.morale}</b> · ${guildState.morale >= 75 ? "Inspired" : guildState.morale <= 24 ? "Weary" : "Steady"}</span>
-        ${isHall ? `<span>Storage · ${consumableInventory}</span>` : ""}
       </div>
       ${isHall
         ? `<nav class="guild-tabs" aria-label="Guild Hall sections">
@@ -1431,7 +1785,26 @@ export function mountApp(root: HTMLElement): void {
           </nav>
           <section class="guild-section guild-page">${hallSectionContent}</section>`
         : `<section class="guild-section guild-page guild-side">${shopMarkup}</section>`}
-      <button type="button" class="guild-resume" data-action="close-guild">Return to city</button>`;
+      `;
+    guildContent.querySelectorAll<HTMLDetailsElement>(".guild-card-equipment").forEach((details) => {
+      details.open = expandedEquipmentIds.has(details.dataset.unitId ?? "");
+    });
+    guildContent.querySelectorAll<HTMLDetailsElement>(".guild-roster-card").forEach((member) => {
+      member.open = expandedRosterIds.has(member.dataset.guildRosterId ?? "");
+    });
+    applyGuildRosterFilter();
+  }
+
+  function applyGuildRosterFilter(): void {
+    const query = guildRosterSearch.trim().toLowerCase();
+    let visibleCount = 0;
+    guildContent.querySelectorAll<HTMLElement>("[data-guild-roster-item]").forEach((card) => {
+      const matches = card.dataset.guildRosterSearch?.includes(query) ?? false;
+      card.hidden = !matches;
+      if (matches) visibleCount += 1;
+    });
+    const emptyState = guildContent.querySelector<HTMLElement>("[data-guild-roster-empty]");
+    if (emptyState) emptyState.hidden = visibleCount > 0;
   }
 
   function updateChapterHeading(): void {
@@ -1795,6 +2168,34 @@ export function mountApp(root: HTMLElement): void {
     return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
   }
 
+  function showPhaseNotice(text: string, phase: "player" | "enemy"): Promise<void> {
+    const version = ++phaseNoticeVersion;
+    phaseBanner.hidden = false;
+    phaseBanner.className = `phase-banner phase-banner--${phase}`;
+    phaseCopy.textContent = text;
+    window.requestAnimationFrame(() => {
+      if (version === phaseNoticeVersion) {
+        phaseBanner.classList.add("phase-banner--visible");
+      }
+    });
+
+    return new Promise((resolve) => {
+      window.setTimeout(() => {
+        if (version !== phaseNoticeVersion) {
+          resolve();
+          return;
+        }
+        phaseBanner.classList.remove("phase-banner--visible");
+        window.setTimeout(() => {
+          if (version === phaseNoticeVersion) {
+            phaseBanner.hidden = true;
+          }
+          resolve();
+        }, PHASE_NOTICE_FADE_MS);
+      }, PHASE_NOTICE_DURATION_MS);
+    });
+  }
+
   function canAutoEndPlayerPhase(): boolean {
     const activePlayers = state.players.filter(
       (player) => player.hp > 0 && !player.defeated && player.fallCountdown === null,
@@ -1824,9 +2225,10 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function queueSave(snapshot: SliceBattleState): void {
+    const slot = activeSaveSlot;
     saveStatus.textContent = "Autosaving battle…";
     saveQueue = saveQueue
-      .then(() => saveBattle(snapshot))
+      .then(() => saveBattle(snapshot, slot))
       .then(() => {
         if (snapshot === state) {
           saveStatus.textContent = `Autosaved · ${new Date().toLocaleTimeString()}`;
@@ -1893,6 +2295,7 @@ export function mountApp(root: HTMLElement): void {
     if (!player) {
       return;
     }
+    selectedEnemyId = null;
     let revertedUnitName: string | null = null;
     const previousUnit = selectedPlayer();
     if (
@@ -1928,7 +2331,7 @@ export function mountApp(root: HTMLElement): void {
           ? "move"
           : "inspect";
         message = mode === "move"
-          ? `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Blue tiles are reachable; red enemies are in range now or from a legal move.`
+          ? `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Blue tiles show legal movement; red tiles show basic-attack range from current and reachable positions.`
           : `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Red enemies are in attack range.`;
         render();
         queueSave(state);
@@ -1951,8 +2354,38 @@ export function mountApp(root: HTMLElement): void {
       : player.turnEnded
         ? `${player.name} has finished this turn.`
         : mode === "move"
-          ? `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Blue tiles are reachable; red enemies are in range now or from a legal move.`
+          ? `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Blue tiles show legal movement; red tiles show basic-attack range from current and reachable positions.`
           : `${revertedUnitName ? `${revertedUnitName}'s uncommitted move was undone. ` : ""}${player.name} selected. Red enemies are in attack range.`;
+    render();
+  }
+
+  function selectEnemyForPreview(enemyId: string): void {
+    const enemy = getVisibleEnemies(state).find(
+      (candidate) => candidate.id === enemyId && candidate.hp > 0 && !candidate.defeated,
+    );
+    if (!enemy) {
+      return;
+    }
+    if (selectedEnemyId === enemyId) {
+      selectedEnemyId = null;
+      message = `${enemy.name}'s range preview is closed. Select a party member to act.`;
+      render();
+      return;
+    }
+    selectedEnemyId = enemyId;
+    selectedUnitId = null;
+    selectedTargetId = null;
+    selectedSkillId = null;
+    selectedItemId = null;
+    selectedRemedyStatuses = [];
+    enemyThreatVisible = false;
+    resetTargeting();
+    battleActions.querySelectorAll<HTMLDetailsElement>(".action-disclosure").forEach((details) => {
+      details.open = false;
+    });
+    message = enemy.hasMoved
+      ? `${enemy.name} has already moved. Red tiles show its attack range.`
+      : `${enemy.name} selected. Blue tiles show reachable movement; red tiles show attack range.`;
     render();
   }
 
@@ -1976,19 +2409,6 @@ export function mountApp(root: HTMLElement): void {
     const unit = selectedPlayer();
     if (!unit) {
       return [];
-    }
-    if (mode === "move") {
-      const attackable = new Map<string, SliceEnemy>();
-      const positions = [
-        unit.position,
-        ...getReachablePlayerTiles(state, activeMap, unit.id).map((tile) => tile.position),
-      ];
-      for (const position of positions) {
-        for (const enemy of getPlayerAttackTargetsAtPosition(state, unit.id, position)) {
-          attackable.set(enemy.id, enemy);
-        }
-      }
-      return [...attackable.values()].map((enemy) => enemy.position);
     }
     if (mode === "attack" || mode === "inspect") {
       return getPlayerAttackTargets(state, unit.id).map((target) => target.position);
@@ -2028,17 +2448,6 @@ export function mountApp(root: HTMLElement): void {
           : `TURN ${state.turn} · ENEMY PHASE`
       : `BATTLE · ${state.phase.toUpperCase()}`;
     turnLabel.className = `turn-label turn-label--${state.phase}`;
-    phaseCopy.textContent = state.phase === "player"
-      ? `TURN ${state.turn} · PLAYER PHASE`
-      : state.phase === "enemy"
-        ? state.ambushFirstPhasePending
-          ? "AMBUSH · ENEMY PHASE"
-          : `TURN ${state.turn} · ENEMY PHASE`
-        : state.phase === "victory"
-          ? "BATTLE COMPLETE"
-          : "BATTLE OVER";
-    phaseObjective.textContent = objectiveTitle.textContent?.toUpperCase() ?? "";
-    phaseBanner.className = `phase-banner phase-banner--${state.phase}`;
     phaseButton.disabled =
       state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
     phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
@@ -2185,22 +2594,41 @@ export function mountApp(root: HTMLElement): void {
 
     battleMessage.textContent = message;
     battleMessage.classList.toggle("battle-message--error", message.toLowerCase().includes("failed"));
-    latestLogEntry.textContent = state.log[0] ?? "No battle events yet.";
-    battleLog.innerHTML = state.log.slice(0, 20).map((entry) => `<li>${escapeHtml(entry)}</li>`).join("");
-    battleLog.hidden = !battleLogExpanded;
-    const logToggle = requireElement<HTMLButtonElement>('[data-action="toggle-log"]');
-    logToggle.textContent = battleLogExpanded ? "Hide history" : "Show history";
-    logToggle.setAttribute("aria-expanded", String(battleLogExpanded));
+    const battleLogActors = [
+      ...state.players.map((player) => ({ name: player.name, side: "player" as const })),
+      ...state.enemies.map((enemy) => ({ name: enemy.name, side: "enemy" as const })),
+    ].sort((a, b) => b.name.length - a.name.length);
+    battleLog.innerHTML = state.log.slice(0, 20).map((entry) => {
+      const actor = battleLogActors.find(({ name }) => entry.startsWith(`${name} `));
+      const side = entry.startsWith("Player Phase")
+        ? "player"
+        : entry.startsWith("Enemy Phase") || entry.startsWith("Ambush!")
+          ? "enemy"
+          : actor?.side;
+      const className = side ? ` class="battle-log-entry--${side}"` : "";
+      return `<li${className}>${escapeHtml(entry)}</li>`;
+    }).join("");
+    battleLogPanel.hidden = !battleLogOpen;
+    battleLogToggle.setAttribute("aria-expanded", String(battleLogOpen));
 
     renderOutcome();
+    const enemyPreview = selectedEnemyId
+      ? getEnemyRangePreview(state, activeMap, selectedEnemyId)
+      : null;
+    const playerPreview = unit && mode === "move"
+      ? getPlayerRangePreview(state, activeMap, unit.id)
+      : null;
+    const previewEnemy = selectedEnemyId
+      ? visibleEnemies.find((enemy) => enemy.id === selectedEnemyId)
+      : undefined;
     view.setScene({
       playerUnits: state.players,
       enemies: visibleEnemies,
       selectedUnitId,
-      selectedTargetId,
-      selectedTargetPosition: target?.position ?? null,
-      movementTiles: movementTiles(),
-      attackTiles: targetingTiles(),
+      selectedTargetId: selectedEnemyId ?? selectedTargetId,
+      selectedTargetPosition: previewEnemy?.position ?? target?.position ?? null,
+      movementTiles: enemyPreview?.movementTiles ?? playerPreview?.movementTiles ?? movementTiles(),
+      attackTiles: enemyPreview?.attackTiles ?? playerPreview?.attackTiles ?? targetingTiles(),
       threatTiles: enemyThreatVisible ? getEnemyThreatTiles(state, activeMap) : [],
       fogTiles: getFogTiles(state, activeMap),
       chargeTiles: getPendingChargeTiles(state, activeMap),
@@ -2436,6 +2864,13 @@ export function mountApp(root: HTMLElement): void {
     const enemyAtPosition = getVisibleEnemies(state).find(
       (enemy) => !enemy.defeated && enemy.hp > 0 && samePosition(enemy.position, position),
     );
+    if (selectedEnemyId && !playerAtPosition && !enemyAtPosition) {
+      const enemy = getVisibleEnemies(state).find((candidate) => candidate.id === selectedEnemyId);
+      selectedEnemyId = null;
+      message = `${enemy?.name ?? "Enemy"} range preview is closed. Select a party member to act.`;
+      render();
+      return;
+    }
     if (playerAtPosition && mode !== "skill" && mode !== "item") {
       if (playerAtPosition.id === selectedUnitId && mode === "move") {
         mode = "inspect";
@@ -2444,6 +2879,16 @@ export function mountApp(root: HTMLElement): void {
       } else {
         selectPlayer(playerAtPosition.id);
       }
+      return;
+    }
+
+    if (
+      enemyAtPosition &&
+      mode !== "attack" &&
+      mode !== "skill" &&
+      mode !== "item"
+    ) {
+      selectEnemyForPreview(enemyAtPosition.id);
       return;
     }
 
@@ -2581,8 +3026,13 @@ export function mountApp(root: HTMLElement): void {
     }
     resolvingPhase = true;
     enemyThreatVisible = false;
+    selectedEnemyId = null;
     selectedUnitId = null;
     resetTargeting();
+    void showPhaseNotice(
+      state.ambushFirstPhasePending ? "AMBUSH · ENEMY PHASE" : "ENEMY PHASE",
+      "enemy",
+    );
     message = prepare
       ? "Player actions complete. The Enemy Phase is about to begin…"
       : state.ambushFirstPhasePending
@@ -2653,6 +3103,9 @@ export function mountApp(root: HTMLElement): void {
         resetTargeting();
         render();
         queueSave(state);
+        if (state.phase === "player") {
+          await showPhaseNotice("PLAYER PHASE", "player");
+        }
       } else {
         selectedTargetId = null;
         selectedUnitId = null;
@@ -2685,12 +3138,13 @@ export function mountApp(root: HTMLElement): void {
         );
         if (nextGuild !== guildState) {
           guildState = nextGuild;
-          await saveGuild(guildState);
+          await saveGuild(guildState, activeSaveSlot);
         }
       }
-      await deleteBattleSave(activeMap.id);
+      await deleteBattleSave(activeMap.id, activeSaveSlot);
       retreated = true;
       enemyThreatVisible = false;
+      selectedEnemyId = null;
       inspectionMode = false;
       message = "The battle save was cleared. No rewards were claimed.";
       render();
@@ -2704,11 +3158,12 @@ export function mountApp(root: HTMLElement): void {
     try {
       await saveQueue;
       await guildSaveQueue;
-      await deleteBattleSave(activeMap.id);
+      await deleteBattleSave(activeMap.id, activeSaveSlot);
       state = createGuildBattleState(activeMap);
       enemyThreatVisible = false;
+      selectedEnemyId = null;
       inspectionMode = false;
-      battleLogExpanded = false;
+      battleLogOpen = false;
       selectedUnitId = null;
       selectedTargetId = null;
       selectedSkillId = null;
@@ -2741,7 +3196,7 @@ export function mountApp(root: HTMLElement): void {
     try {
       await saveQueue;
       await guildSaveQueue;
-      const saved = await loadBattle(map.id);
+      const saved = await loadBattle(map.id, activeSaveSlot);
       activeMap = map;
       view.setMap(activeMap);
       state = saved?.state ?? createGuildBattleState(activeMap);
@@ -2752,8 +3207,9 @@ export function mountApp(root: HTMLElement): void {
       mode = "inspect";
       retreated = false;
       enemyThreatVisible = false;
+      selectedEnemyId = null;
       inspectionMode = false;
-      battleLogExpanded = false;
+      battleLogOpen = false;
       message = saved
         ? `Restored ${activeMap.title} from autosave.`
         : `${activeMap.title} is ready.`;
@@ -2806,9 +3262,7 @@ export function mountApp(root: HTMLElement): void {
     if (
       event.key.toLowerCase() !== "r" ||
       infoDialog.open ||
-      guildDialog.open ||
-      worldMapDialog.open ||
-      gameMenuDialog.open ||
+      activePage !== null ||
       outcomeDialog.open ||
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement ||
@@ -2876,11 +3330,9 @@ export function mountApp(root: HTMLElement): void {
           break;
         }
         case "guild-hall":
-          worldMapDialog.close();
           openGuildHall();
           break;
         case "guild-shop":
-          worldMapDialog.close();
           openCityMarket();
           break;
         case "event":
@@ -2933,8 +3385,8 @@ export function mountApp(root: HTMLElement): void {
     const menuAction = button.dataset.menuAction;
     if (menuAction) {
       switch (menuAction) {
-        case "close":
-          gameMenuDialog.close();
+        case "enter":
+          renderGameMenu("home");
           break;
         case "home":
           renderGameMenu("home");
@@ -2942,18 +3394,42 @@ export function mountApp(root: HTMLElement): void {
         case "new-campaign":
           renderGameMenu("character-create");
           break;
+        case "new-game":
+          gameMenuIntent = "new-game";
+          selectedGameMode = "campaign";
+          renderGameMenu("modes");
+          break;
+        case "new-campaign-mode":
+          openSaveManager("new-game");
+          break;
         case "title":
           renderGameMenu("title");
           break;
         case "continue":
-          gameMenuDialog.close();
+          setActivePage(null);
           canvas.focus({ preventScroll: true });
+          if (state.phase === "enemy") void resolveEnemyPhase(false);
+          break;
+        case "restart-chapter":
+          renderGameMenu("restart-confirm");
+          break;
+        case "confirm-restart":
+          setActivePage(null);
+          void startNewBattle();
           break;
         case "modes":
+          gameMenuIntent = "play";
           renderGameMenu("modes");
           break;
+        case "select-mode": {
+          const modeChoice = button.dataset.mode;
+          if (modeChoice === "campaign" || modeChoice === "skirmish" || modeChoice === "events") {
+            selectedGameMode = modeChoice;
+            renderGameMenu("modes");
+          }
+          break;
+        }
         case "campaign":
-          gameMenuDialog.close();
           openWorldMap();
           break;
         case "skirmish":
@@ -2967,18 +3443,130 @@ export function mountApp(root: HTMLElement): void {
             return;
           }
           chapterSelect.value = selection.value;
-          gameMenuDialog.close();
+          setActivePage(null);
           void loadSelectedChapter();
           break;
         }
         case "saves":
+          openSaveManager("manage");
+          break;
+        case "copy-data":
+          openSaveManager("copy");
+          break;
+        case "erase-data":
+          openSaveManager("erase");
+          break;
+        case "save-manager":
           renderGameMenu("saves");
+          break;
+        case "begin-new-game-slot": {
+          rememberSaveSlot(selectedSaveSlot);
+          const targetSummary = saveSlotSummaries.find((summary) => summary.id === selectedSaveSlot);
+          hasExistingCampaign = Boolean(targetSummary?.battle || targetSummary?.guild);
+          renderGameMenu("character-create");
+          break;
+        }
+        case "select-save-slot": {
+          const slot = SAVE_SLOT_IDS.find((candidate) => candidate === button.dataset.slotId);
+          if (slot) {
+            selectedSaveSlot = slot;
+            renderGameMenu("saves");
+          }
+          break;
+        }
+        case "load-selected":
+          try {
+            await loadSaveSlot(selectedSaveSlot);
+          } catch (error: unknown) {
+            const detail = error instanceof Error ? error.message : String(error);
+            saveStatus.textContent = `Unable to load ${slotLabelForUi(selectedSaveSlot)}: ${detail}`;
+            console.error("Wardfire could not load the selected save slot.", error);
+            renderGameMenu("saves");
+          }
+          break;
+        case "save-selected":
+          renderGameMenu("save-confirm");
+          break;
+        case "confirm-save":
+          try {
+            await Promise.all([saveQueue, guildSaveQueue]);
+            if (selectedSaveSlot !== activeSaveSlot && hasExistingCampaign) {
+              await copySaveSlot(activeSaveSlot, selectedSaveSlot);
+            } else {
+              if (selectedSaveSlot !== activeSaveSlot) await deleteSaveSlot(selectedSaveSlot);
+              await saveBattleAndGuild(state, guildState, selectedSaveSlot);
+            }
+            rememberSaveSlot(selectedSaveSlot);
+            hasExistingCampaign = true;
+            saveStatus.textContent = `Saved campaign to ${slotLabelForUi(selectedSaveSlot)}.`;
+            await refreshSaveSlotSummaries();
+            renderGameMenu("saves");
+          } catch (error: unknown) {
+            const detail = error instanceof Error ? error.message : String(error);
+            saveStatus.textContent = `Save failed: ${detail}`;
+            console.error("Wardfire could not save to the selected slot.", error);
+            renderGameMenu("save-confirm");
+          }
+          break;
+        case "copy-selected":
+          renderGameMenu("copy-confirm");
+          break;
+        case "confirm-copy":
+          try {
+            await Promise.all([saveQueue, guildSaveQueue]);
+            await copySaveSlot(copySourceSaveSlot, selectedSaveSlot);
+            saveStatus.textContent = `Copied ${slotLabelForUi(copySourceSaveSlot)} to ${slotLabelForUi(selectedSaveSlot)}.`;
+            if (selectedSaveSlot === activeSaveSlot) {
+              await loadSaveSlot(selectedSaveSlot);
+            }
+            await refreshSaveSlotSummaries();
+            saveManagerMode = "copy";
+            setActivePage("game-menu");
+            renderGameMenu("saves");
+          } catch (error: unknown) {
+            const detail = error instanceof Error ? error.message : String(error);
+            saveStatus.textContent = `Copy failed: ${detail}`;
+            console.error("Wardfire could not copy the selected save slot.", error);
+            renderGameMenu("copy-confirm");
+          }
+          break;
+        case "erase-selected":
+          renderGameMenu("erase-confirm");
+          break;
+        case "confirm-erase":
+          try {
+            await Promise.all([saveQueue, guildSaveQueue]);
+            await deleteSaveSlot(selectedSaveSlot);
+            if (selectedSaveSlot === activeSaveSlot) {
+              guildState = createGuildState(initialRoster);
+              activeMap = chapterOne;
+              state = createGuildBattleState(chapterOne);
+              view.setMap(activeMap);
+              chapterSelect.value = chapterOne.id;
+              hasExistingCampaign = false;
+            }
+            saveStatus.textContent = `${slotLabelForUi(selectedSaveSlot)} erased.`;
+            await refreshSaveSlotSummaries();
+            saveManagerMode = "erase";
+            setActivePage("game-menu");
+            renderGameMenu("saves");
+          } catch (error: unknown) {
+            const detail = error instanceof Error ? error.message : String(error);
+            saveStatus.textContent = `Erase failed: ${detail}`;
+            console.error("Wardfire could not erase the selected save slot.", error);
+            renderGameMenu("erase-confirm");
+          }
+          break;
+        case "extras":
+          gameMenuIntent = "play";
+          renderGameMenu("extras");
           break;
         case "save-current":
           try {
-            await saveQueue;
-            await saveBattle(state);
+            await Promise.all([saveQueue, guildSaveQueue]);
+            await saveBattleAndGuild(state, guildState, activeSaveSlot);
             saveStatus.textContent = `Saved · ${new Date().toLocaleTimeString()}`;
+            await refreshSaveSlotSummaries();
             renderGameMenu("saves");
           } catch (error: unknown) {
             const detail = error instanceof Error ? error.message : String(error);
@@ -2991,7 +3579,6 @@ export function mountApp(root: HTMLElement): void {
           void saveAndReturnHome();
           break;
         case "guild":
-          gameMenuDialog.close();
           openGuildHall();
           break;
         case "tutorial":
@@ -3053,6 +3640,7 @@ export function mountApp(root: HTMLElement): void {
     switch (button.dataset.action) {
       case "enemy-threat":
         enemyThreatVisible = !enemyThreatVisible;
+        selectedEnemyId = null;
         inspectionMode = false;
         message = enemyThreatVisible
           ? "Red danger tiles show where enemies can attack this turn."
@@ -3061,6 +3649,7 @@ export function mountApp(root: HTMLElement): void {
         break;
       case "inspect-map":
         inspectionMode = !inspectionMode;
+        selectedEnemyId = null;
         message = inspectionMode
           ? "Select any unit or terrain tile to inspect it."
           : "Map inspection closed.";
@@ -3070,7 +3659,7 @@ export function mountApp(root: HTMLElement): void {
         undoSelectedMovement();
         break;
       case "toggle-log":
-        battleLogExpanded = !battleLogExpanded;
+        battleLogOpen = !battleLogOpen;
         render();
         break;
       case "close-info":
@@ -3099,7 +3688,12 @@ export function mountApp(root: HTMLElement): void {
         break;
       }
       case "close-world-map":
-        worldMapDialog.close();
+        setActivePage(worldMapReturnPage);
+        worldMapReturnPage = null;
+        if (activePage === null) canvas.focus({ preventScroll: true });
+        break;
+      case "close-campaign-detail":
+        setActivePage("world-map");
         break;
       case "open-campaign-node": {
         const nodeId = button.dataset.nodeId;
@@ -3115,7 +3709,7 @@ export function mountApp(root: HTMLElement): void {
         const sideId = button.dataset.sideId;
         if (sideId) {
           chapterSelect.value = sideId;
-          infoDialog.close();
+          setActivePage(null);
           void loadSelectedChapter();
         }
         break;
@@ -3125,7 +3719,7 @@ export function mountApp(root: HTMLElement): void {
         const node = nodeId ? FULL_CAMPAIGN_NODES.find((candidate) => candidate.id === nodeId) : undefined;
         if (node) {
           chapterSelect.value = node.chapterId;
-          infoDialog.close();
+          setActivePage(null);
           void loadSelectedChapter();
         }
         break;
@@ -3134,7 +3728,7 @@ export function mountApp(root: HTMLElement): void {
         openGuildHall();
         break;
       case "close-guild":
-        guildDialog.close();
+        setActivePage(null);
         if (isCityLocationId(guildState.currentLocationId)) openWorldMap();
         else render();
         break;
@@ -3181,6 +3775,7 @@ export function mountApp(root: HTMLElement): void {
       case "retry":
         state = createGuildBattleState(activeMap);
         enemyThreatVisible = false;
+        selectedEnemyId = null;
         inspectionMode = false;
         selectedUnitId = null;
         selectedTargetId = null;
@@ -3218,13 +3813,16 @@ export function mountApp(root: HTMLElement): void {
       infoDialog.close();
     }
   });
-  gameMenuDialog.addEventListener("click", (event) => {
-    if (event.target === gameMenuDialog) {
-      gameMenuDialog.close();
-    }
-  });
   root.addEventListener("change", (event) => {
     const target = event.target;
+    if (target instanceof HTMLSelectElement && target.matches("[data-copy-source]")) {
+      const slot = SAVE_SLOT_IDS.find((candidate) => candidate === target.value);
+      if (slot) {
+        copySourceSaveSlot = slot;
+        renderGameMenu("saves");
+      }
+      return;
+    }
     if (!(target instanceof HTMLInputElement) || !target.matches("[data-setting-motion]")) {
       return;
     }
@@ -3246,12 +3844,7 @@ export function mountApp(root: HTMLElement): void {
     });
   });
 
-  guildDialog.addEventListener("click", (event) => {
-    if (event.target === guildDialog) {
-      guildDialog.close();
-      if (isCityLocationId(guildState.currentLocationId)) openWorldMap();
-      return;
-    }
+  guildPageView.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest<HTMLButtonElement>("button");
@@ -3449,7 +4042,16 @@ export function mountApp(root: HTMLElement): void {
     renderGuildHall();
   });
 
-  guildDialog.addEventListener("change", (event) => {
+  guildPageView.addEventListener("input", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.matches("[data-guild-roster-search-input]")) {
+      return;
+    }
+    guildRosterSearch = target.value;
+    applyGuildRosterFilter();
+  });
+
+  guildPageView.addEventListener("change", (event) => {
     const target = event.target;
     if (target instanceof HTMLInputElement && target.matches("[data-dispatch-unit]")) {
       const controls = target.closest<HTMLElement>(".guild-dispatch-unit");
@@ -3508,6 +4110,7 @@ export function mountApp(root: HTMLElement): void {
   requireElement<HTMLButtonElement>('[data-camera="reset"]').addEventListener("click", () => view.resetCamera());
 
   render();
+  openGameMenu("title");
   void view.start().then(() => {
     mapStatus.textContent = "Map artwork loaded.";
   }).catch((error: unknown) => {
@@ -3515,17 +4118,14 @@ export function mountApp(root: HTMLElement): void {
     mapStatus.textContent = `Map artwork failed: ${detail}`;
     mapStatus.classList.add("map-status--error");
   });
-  void Promise.all([loadGuild(), loadBattle()]).then(([savedGuild, saved]) => {
+  void listSaveSlots().then((summaries) => {
+    saveSlotSummaries = summaries;
+    const activeSummary = summaries.find((summary) => summary.id === activeSaveSlot);
+    const savedGuild = activeSummary?.guild ?? null;
+    const saved = activeSummary?.battle ?? null;
     hasExistingCampaign = Boolean(savedGuild || saved);
     if (savedGuild) guildState = savedGuild;
     selectedWorldLocationId = guildState.currentLocationId;
-    if (!savedGuild && !saved) {
-      state = createGuildBattleState(chapterOne);
-      saveStatus.textContent = "Create a guild to begin Chapter 1.";
-      render();
-      openGameMenu("character-create");
-      return;
-    }
     if (saved) {
       state = saved.state;
       const savedMap = chapterById.get(state.chapterId);
@@ -3537,21 +4137,25 @@ export function mountApp(root: HTMLElement): void {
       message = `Battle restored from autosave (${new Date(saved.savedAt).toLocaleString()}).`;
       saveStatus.textContent = `Restored · ${new Date(saved.savedAt).toLocaleString()}`;
     } else {
+      activeMap = chapterOne;
       state = createGuildBattleState(activeMap);
-      saveStatus.textContent = "Autosave ready · no previous battle";
+      view.setMap(activeMap);
+      saveStatus.textContent = savedGuild ? "Guild loaded · no battle autosave" : "No campaign in this save slot.";
     }
+    chapterSelect.value = activeMap.id;
     render();
     if (!saved) {
-      queueSave(state);
+      if (savedGuild) queueSave(state);
     }
-    if (state.phase === "enemy") {
-      void resolveEnemyPhase(false);
-    }
+    saveDataReady = true;
+    renderGameMenu("title");
   }).catch((error: unknown) => {
     const detail = error instanceof Error ? error.message : String(error);
     saveStatus.textContent = `Unable to load battle save: ${detail}`;
     message = `Battle save could not be loaded: ${detail}`;
     console.error("Wardfire battle save could not be loaded.", error);
     render();
+    saveDataReady = true;
+    renderGameMenu("title");
   });
 }

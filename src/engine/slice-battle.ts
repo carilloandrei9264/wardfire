@@ -2332,6 +2332,88 @@ function getEnemyReachableTiles(
   );
 }
 
+export function getEnemyRangePreview(
+  state: SliceBattleState,
+  map: ChapterMap,
+  enemyId: string,
+): { movementTiles: GridPosition[]; attackTiles: GridPosition[] } {
+  if (state.phase !== "player") {
+    return { movementTiles: [], attackTiles: [] };
+  }
+  const enemy = getVisibleEnemies(state).find(
+    (candidate) => candidate.id === enemyId && isAlive(candidate),
+  );
+  if (!enemy) {
+    return { movementTiles: [], attackTiles: [] };
+  }
+  const reachable = getEnemyReachableTiles(state, map, enemy);
+  return {
+    movementTiles: reachable.map((tile) => tile.position),
+    attackTiles: getEnemyAttackTiles(state, map, enemy, reachable),
+  };
+}
+
+function getEnemyAttackTiles(
+  state: SliceBattleState,
+  map: ChapterMap,
+  enemy: SliceEnemy,
+  reachable = getEnemyReachableTiles(state, map, enemy),
+): GridPosition[] {
+  const abilities = enemy.abilities
+    .map((id) => {
+      const ability = data.enemyAbilities[id];
+      if (!ability) {
+        throw new Error(`Enemy ability "${id}" has no runtime definition.`);
+      }
+      return { id, ability };
+    })
+    .filter(
+      ({ id, ability }) =>
+        ability.kind !== "heal" &&
+        ability.kind !== "regen" &&
+        ability.kind !== "buff" &&
+        isEnemyAbilityUnlocked(enemy, ability) &&
+        (enemy.cooldowns[id] ?? 0) === 0,
+    );
+  if (abilities.length === 0) {
+    return [];
+  }
+
+  const attackOrigins = [enemy.position, ...reachable.map((tile) => tile.position)];
+  const attackTiles: GridPosition[] = [];
+  for (let y = 0; y < map.height; y += 1) {
+    for (let x = 0; x < map.width; x += 1) {
+      const terrain = map.grid[y]?.[x];
+      if (
+        !terrain ||
+        terrain === "#" ||
+        state.enemies.some(
+          (blocker) =>
+            isAlive(blocker) &&
+            blocker.position.x === x &&
+            blocker.position.y === y,
+        )
+      ) {
+        continue;
+      }
+      const position = { x, y };
+      const canBeAttacked = attackOrigins.some((origin) =>
+        abilities.some(({ ability }) => {
+          const distance = manhattanDistance(origin, position);
+          return (
+            (distance >= ability.range.min && distance <= ability.range.max) ||
+            (ability.leapRange !== undefined && distance <= ability.leapRange)
+          );
+        }),
+      );
+      if (canBeAttacked) {
+        attackTiles.push(position);
+      }
+    }
+  }
+  return attackTiles;
+}
+
 export function getEnemyThreatTiles(
   state: SliceBattleState,
   map: ChapterMap,
@@ -2341,57 +2423,8 @@ export function getEnemyThreatTiles(
   }
   const threatened = new Map<string, GridPosition>();
   for (const enemy of getVisibleEnemies(state).filter((candidate) => isAlive(candidate))) {
-    const abilities = enemy.abilities
-      .map((id) => {
-        const ability = data.enemyAbilities[id];
-        if (!ability) {
-          throw new Error(`Enemy ability "${id}" has no runtime definition.`);
-        }
-        return { id, ability };
-      })
-      .filter(
-        ({ id, ability }) =>
-          ability.kind !== "heal" &&
-          ability.kind !== "regen" &&
-          ability.kind !== "buff" &&
-          isEnemyAbilityUnlocked(enemy, ability) &&
-          (enemy.cooldowns[id] ?? 0) === 0,
-      );
-    if (abilities.length === 0) {
-      continue;
-    }
-
-    const reachable = getEnemyReachableTiles(state, map, enemy);
-    const attackOrigins = [enemy.position, ...reachable.map((tile) => tile.position)];
-    for (let y = 0; y < map.height; y += 1) {
-      for (let x = 0; x < map.width; x += 1) {
-        const terrain = map.grid[y]?.[x];
-        if (
-          !terrain ||
-          terrain === "#" ||
-          state.enemies.some(
-            (blocker) =>
-              isAlive(blocker) &&
-              blocker.position.x === x &&
-              blocker.position.y === y,
-          )
-        ) {
-          continue;
-        }
-        const position = { x, y };
-        const canBeAttacked = attackOrigins.some((origin) =>
-          abilities.some(({ ability }) => {
-            const distance = manhattanDistance(origin, position);
-            return (
-              (distance >= ability.range.min && distance <= ability.range.max) ||
-              (ability.leapRange !== undefined && distance <= ability.leapRange)
-            );
-          }),
-        );
-        if (canBeAttacked) {
-          threatened.set(`${x},${y}`, position);
-        }
-      }
+    for (const position of getEnemyAttackTiles(state, map, enemy)) {
+      threatened.set(`${position.x},${position.y}`, position);
     }
   }
   return [...threatened.values()];
@@ -3172,6 +3205,58 @@ export function getPlayerAttackTargetsAtPosition(
       distance <= attacker.basicAttack!.range.max
     );
   });
+}
+
+export function getPlayerRangePreview(
+  state: SliceBattleState,
+  map: ChapterMap,
+  unitId: string,
+): { movementTiles: GridPosition[]; attackTiles: GridPosition[] } {
+  const attacker = getPlayer(state, unitId);
+  const reachable = getReachablePlayerTiles(state, map, unitId);
+  const attackTiles: GridPosition[] = [];
+  if (
+    state.phase === "player" &&
+    isAlive(attacker) &&
+    !attacker.turnEnded &&
+    !attacker.mainActionBlocked &&
+    attacker.basicAttack &&
+    attacker.stm >= BASIC_ATTACK_STM_COST
+  ) {
+    const attackOrigins = [attacker.position, ...reachable.map((tile) => tile.position)];
+    for (let y = 0; y < map.height; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        const terrain = map.grid[y]?.[x];
+        if (
+          !terrain ||
+          terrain === "#" ||
+          state.players.some(
+            (blocker) =>
+              (blocker.hp > 0 || isFallen(blocker)) &&
+              blocker.position.x === x &&
+              blocker.position.y === y,
+          )
+        ) {
+          continue;
+        }
+        const position = { x, y };
+        const canBeAttacked = attackOrigins.some((origin) => {
+          const distance = manhattanDistance(origin, position);
+          return (
+            distance >= attacker.basicAttack!.range.min &&
+            distance <= attacker.basicAttack!.range.max
+          );
+        });
+        if (canBeAttacked) {
+          attackTiles.push(position);
+        }
+      }
+    }
+  }
+  return {
+    movementTiles: reachable.map((tile) => tile.position),
+    attackTiles,
+  };
 }
 
 export interface TargetOption {

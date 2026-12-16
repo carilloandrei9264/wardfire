@@ -540,11 +540,16 @@ export class BattleMapView {
 
     this.context.save();
     this.context.globalAlpha = 0.72 + this.overlayPulse * 0.2;
+    const movementTileKeys = new Set(
+      this.scene.movementTiles.map((tile) => `${tile.x},${tile.y}`),
+    );
+    for (const tile of this.scene.attackTiles) {
+      if (!movementTileKeys.has(`${tile.x},${tile.y}`)) {
+        drawOverlay(tile, this.assets.overlays.attack);
+      }
+    }
     for (const tile of this.scene.movementTiles) {
       drawOverlay(tile, this.assets.overlays.movement);
-    }
-    for (const tile of this.scene.attackTiles) {
-      drawOverlay(tile, this.assets.overlays.attack);
     }
     this.context.restore();
     if (this.scene.selectedUnitId) {

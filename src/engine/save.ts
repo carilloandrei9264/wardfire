@@ -51,6 +51,9 @@ const STORE_NAME = "battle-saves";
 const GUILD_STORE_NAME = "guild-saves";
 const BATTLE_SCHEMA_VERSION = 1;
 
+export const SAVE_SLOT_IDS = ["slot-1", "slot-2", "slot-3"] as const;
+export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
+
 function isGuildDispatchType(
   value: string,
 ): value is GuildState["dispatches"][number]["type"] {
@@ -486,13 +489,35 @@ function getLegacyWorldLocationId(clearedNodeIds: readonly string[]): WorldLocat
     : "hollow-brook";
 }
 
-function saveKeyForChapter(chapterId: string): string {
-  return chapterId === "ch01" ? "chapter-1" : `chapter-${chapterId}`;
+function saveKeyForChapter(chapterId: string, slotId: SaveSlotId = "slot-1"): string {
+  const chapterKey = chapterId === "ch01" ? "chapter-1" : `chapter-${chapterId}`;
+  return slotId === "slot-1" ? chapterKey : `${slotId}:${chapterKey}`;
+}
+
+function guildSaveKey(slotId: SaveSlotId): string {
+  return slotId === "slot-1" ? "guild" : `guild:${slotId}`;
+}
+
+function chapterIdForSaveKey(key: string, slotId: SaveSlotId): string | null {
+  const prefix = slotId === "slot-1" ? "" : `${slotId}:`;
+  const chapterKey = key.startsWith(prefix) ? key.slice(prefix.length) : "";
+  if (!chapterKey.startsWith("chapter-")) return null;
+  return chapterKey === "chapter-1" ? "ch01" : chapterKey.slice("chapter-".length);
+}
+
+function saveKeyBelongsToSlot(key: string, slotId: SaveSlotId): boolean {
+  return chapterIdForSaveKey(key, slotId) !== null;
 }
 
 export interface SavedBattle {
   state: SliceBattleState;
   savedAt: number;
+}
+
+export interface SaveSlotSummary {
+  id: SaveSlotId;
+  battle: SavedBattle | null;
+  guild: GuildState | null;
 }
 
 interface StoredBattle extends SavedBattle {
@@ -551,6 +576,7 @@ function isBattleState(value: unknown): value is SliceBattleState {
 export function parseSavedBattle(
   value: unknown,
   expectedChapterId = "ch01",
+  slotId: SaveSlotId = "slot-1",
 ): SavedBattle {
   if (typeof value !== "object" || value === null) {
     throw new Error("The saved battle record is malformed.");
@@ -558,7 +584,7 @@ export function parseSavedBattle(
   const record = value as Partial<StoredBattle>;
   if (
     record.schemaVersion !== BATTLE_SCHEMA_VERSION ||
-    record.key !== saveKeyForChapter(expectedChapterId) ||
+    record.key !== saveKeyForChapter(expectedChapterId, slotId) ||
     typeof record.savedAt !== "number" ||
     !isBattleState(record.state)
   ) {
@@ -611,9 +637,9 @@ export function parseSavedBattle(
   return { state, savedAt: record.savedAt };
 }
 
-export async function saveBattle(state: SliceBattleState): Promise<void> {
+export async function saveBattle(state: SliceBattleState, slotId: SaveSlotId = "slot-1"): Promise<void> {
   const chapterId = state.chapterId || "ch01";
-  const key = saveKeyForChapter(chapterId);
+  const key = saveKeyForChapter(chapterId, slotId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readwrite");
@@ -633,8 +659,8 @@ export async function saveBattle(state: SliceBattleState): Promise<void> {
   }).finally(() => database.close());
 }
 
-export async function loadBattle(chapterId = "ch01"): Promise<SavedBattle | null> {
-  const key = saveKeyForChapter(chapterId);
+export async function loadBattle(chapterId = "ch01", slotId: SaveSlotId = "slot-1"): Promise<SavedBattle | null> {
+  const key = saveKeyForChapter(chapterId, slotId);
   const database = await openDatabase();
   try {
     return await new Promise<SavedBattle | null>((resolve, reject) => {
@@ -646,7 +672,7 @@ export async function loadBattle(chapterId = "ch01"): Promise<SavedBattle | null
           return;
         }
         try {
-          resolve(parseSavedBattle(request.result, chapterId));
+          resolve(parseSavedBattle(request.result, chapterId, slotId));
         } catch (error: unknown) {
           reject(error);
         }
@@ -666,8 +692,8 @@ export async function loadBattle(chapterId = "ch01"): Promise<SavedBattle | null
   }
 }
 
-export async function deleteBattleSave(chapterId = "ch01"): Promise<void> {
-  const key = saveKeyForChapter(chapterId);
+export async function deleteBattleSave(chapterId = "ch01", slotId: SaveSlotId = "slot-1"): Promise<void> {
+  const key = saveKeyForChapter(chapterId, slotId);
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, "readwrite");
@@ -698,12 +724,132 @@ export async function clearGameSaves(): Promise<void> {
   }).finally(() => database.close());
 }
 
-export async function saveGuild(state: GuildState): Promise<void> {
+export async function loadLatestBattle(slotId: SaveSlotId): Promise<SavedBattle | null> {
+  const database = await openDatabase();
+  try {
+    const records = await new Promise<StoredBattle[]>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readonly");
+      const request = transaction.objectStore(STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result as StoredBattle[]);
+      request.onerror = () => reject(request.error ?? new Error("Unable to read saved battles."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Reading saved battles was aborted."));
+    });
+    const savedBattles = records
+      .map((record) => {
+        const chapterId = chapterIdForSaveKey(record.key, slotId);
+        return chapterId ? parseSavedBattle(record, chapterId, slotId) : null;
+      })
+      .filter((saved): saved is SavedBattle => saved !== null)
+      .sort((left, right) => right.savedAt - left.savedAt);
+    return savedBattles[0] ?? null;
+  } finally {
+    database.close();
+  }
+}
+
+export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
+  return Promise.all(SAVE_SLOT_IDS.map(async (id) => ({
+    id,
+    battle: await loadLatestBattle(id),
+    guild: await loadGuild(id),
+  })));
+}
+
+export async function copySaveSlot(source: SaveSlotId, target: SaveSlotId): Promise<void> {
+  if (source === target) {
+    throw new Error("Choose a different destination save slot.");
+  }
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction([STORE_NAME, GUILD_STORE_NAME], "readwrite");
+      const battleStore = transaction.objectStore(STORE_NAME);
+      const guildStore = transaction.objectStore(GUILD_STORE_NAME);
+      const battleRequest = battleStore.getAll();
+      const guildRequest = guildStore.getAll();
+      let battleRecords: StoredBattle[] | undefined;
+      let guildRecords: Array<{ key: string; schemaVersion: number; savedAt: number; state: GuildState }> | undefined;
+      let failed = false;
+      const abortWith = (error: Error) => {
+        if (failed) return;
+        failed = true;
+        reject(error);
+        transaction.abort();
+      };
+      const copyWhenReady = () => {
+        if (!battleRecords || !guildRecords || failed) return;
+        const sourceBattles = battleRecords.filter((record) => saveKeyBelongsToSlot(record.key, source));
+        const sourceGuild = guildRecords.find((record) => record.key === guildSaveKey(source));
+        if (sourceBattles.length === 0 && !sourceGuild) {
+          abortWith(new Error("There is no saved campaign to copy from that slot."));
+          return;
+        }
+        battleRecords
+          .filter((record) => saveKeyBelongsToSlot(record.key, target))
+          .forEach((record) => battleStore.delete(record.key));
+        guildStore.delete(guildSaveKey(target));
+        sourceBattles.forEach((record) => {
+          const chapterId = chapterIdForSaveKey(record.key, source);
+          if (chapterId) {
+            battleStore.put({ ...record, key: saveKeyForChapter(chapterId, target) });
+          }
+        });
+        if (sourceGuild) {
+          guildStore.put({ ...sourceGuild, key: guildSaveKey(target) });
+        }
+      };
+      battleRequest.onsuccess = () => {
+        battleRecords = battleRequest.result as StoredBattle[];
+        copyWhenReady();
+      };
+      guildRequest.onsuccess = () => {
+        guildRecords = guildRequest.result as Array<{ key: string; schemaVersion: number; savedAt: number; state: GuildState }>;
+        copyWhenReady();
+      };
+      battleRequest.onerror = () => abortWith(battleRequest.error ?? new Error("Unable to read source battle saves."));
+      guildRequest.onerror = () => abortWith(guildRequest.error ?? new Error("Unable to read source guild save."));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => {
+        if (!failed) reject(transaction.error ?? new Error("Unable to copy the save slot."));
+      };
+      transaction.onabort = () => {
+        if (!failed) reject(transaction.error ?? new Error("Copying the save slot was aborted."));
+      };
+    });
+  } finally {
+    database.close();
+  }
+}
+
+export async function deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction([STORE_NAME, GUILD_STORE_NAME], "readwrite");
+      const battleStore = transaction.objectStore(STORE_NAME);
+      const request = battleStore.getAll();
+      request.onsuccess = () => {
+        (request.result as StoredBattle[])
+          .filter((record) => saveKeyBelongsToSlot(record.key, slotId))
+          .forEach((record) => battleStore.delete(record.key));
+        transaction.objectStore(GUILD_STORE_NAME).delete(guildSaveKey(slotId));
+      };
+      request.onerror = () => reject(request.error ?? new Error("Unable to read saves for deletion."));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Unable to erase the save slot."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Erasing the save slot was aborted."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+export async function saveGuild(state: GuildState, slotId: SaveSlotId = "slot-1"): Promise<void> {
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(GUILD_STORE_NAME, "readwrite");
     transaction.objectStore(GUILD_STORE_NAME).put({
-      key: "guild",
+      key: guildSaveKey(slotId),
       schemaVersion: 1,
       savedAt: Date.now(),
       state,
@@ -716,18 +862,19 @@ export async function saveGuild(state: GuildState): Promise<void> {
 export async function saveBattleAndGuild(
   state: SliceBattleState,
   guild: GuildState,
+  slotId: SaveSlotId = "slot-1",
 ): Promise<void> {
   const database = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction([STORE_NAME, GUILD_STORE_NAME], "readwrite");
     transaction.objectStore(STORE_NAME).put({
-      key: saveKeyForChapter(state.chapterId),
+      key: saveKeyForChapter(state.chapterId, slotId),
       schemaVersion: BATTLE_SCHEMA_VERSION,
       savedAt: Date.now(),
       state,
     } satisfies StoredBattle);
     transaction.objectStore(GUILD_STORE_NAME).put({
-      key: "guild",
+      key: guildSaveKey(slotId),
       schemaVersion: 1,
       savedAt: Date.now(),
       state: guild,
@@ -979,19 +1126,20 @@ export function parseGuildState(value: unknown): GuildState {
   } as GuildState;
 }
 
-export async function loadGuild(): Promise<GuildState | null> {
+export async function loadGuild(slotId: SaveSlotId = "slot-1"): Promise<GuildState | null> {
   const database = await openDatabase();
   try {
     return await new Promise<GuildState | null>((resolve, reject) => {
       const transaction = database.transaction(GUILD_STORE_NAME, "readonly");
-      const request = transaction.objectStore(GUILD_STORE_NAME).get("guild");
+      const key = guildSaveKey(slotId);
+      const request = transaction.objectStore(GUILD_STORE_NAME).get(key);
       request.onsuccess = () => {
         const record = request.result as { key?: string; schemaVersion?: number; state?: unknown } | undefined;
         if (!record) {
           resolve(null);
           return;
         }
-        if (record.key !== "guild" || record.schemaVersion !== 1 || !record.state) {
+        if (record.key !== key || record.schemaVersion !== 1 || !record.state) {
           reject(new Error("The guild save is invalid or uses an unsupported version."));
           return;
         }

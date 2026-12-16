@@ -131,6 +131,19 @@ describe("battle save records", () => {
     expect(saved.state.chapterId).toBe("ch03");
   });
 
+  it("keeps the same chapter isolated across campaign save slots", () => {
+    const state = createSliceBattleState(chapterThree);
+    const record = {
+      key: "slot-2:chapter-ch03",
+      schemaVersion: 1,
+      savedAt: 456,
+      state,
+    };
+
+    expect(parseSavedBattle(record, "ch03", "slot-2").state.chapterId).toBe("ch03");
+    expect(() => parseSavedBattle(record, "ch03", "slot-1")).toThrow("invalid or uses an unsupported version");
+  });
+
   it("fills M3 state defaults when loading a legacy Chapter 1 save", () => {
     const state = createSliceBattleState(chapterOne);
     const legacyState = {

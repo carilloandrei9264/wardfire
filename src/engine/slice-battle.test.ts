@@ -8,7 +8,7 @@ import chapterSixData from "../data/ch06.json";
 import chapterSevenData from "../data/ch07.json";
 import chapterEightData from "../data/ch08.json";
 import mechanicsLabData from "../data/m3-mechanics-lab.json";
-import { parseChapterMap } from "./map";
+import { parseChapterMap, type GridPosition } from "./map";
 import { getPromotionSkillKit } from "./promotions";
 import { PLAYER_CLASSES } from "./character-catalog";
 import {
@@ -18,11 +18,13 @@ import {
   endPlayerPhase,
   finishEnemyPhase,
   getEffectiveSpeed,
+  getEnemyRangePreview,
   getEnemyTurnOrder,
   getEnemyThreatTiles,
   getPendingChargeTiles,
   getPlayerAttackTargets,
   getPlayerAttackTargetsAtPosition,
+  getPlayerRangePreview,
   getReachablePlayerTiles,
   getPlayerSkills,
   getPlayerItemCleansableStatuses,
@@ -886,6 +888,30 @@ describe("M3 chapter objectives and battle mechanics", () => {
     )).toEqual([]);
   });
 
+  it("previews movement and attack ranges for a selected enemy", () => {
+    const state = createSliceBattleState(chapterOne);
+    const enemy = state.enemies[0];
+    if (!enemy) {
+      throw new Error("The Chapter 1 test map is missing enemies.");
+    }
+
+    const preview = getEnemyRangePreview(state, chapterOne, enemy.id);
+    expect(preview.movementTiles.length).toBeGreaterThan(0);
+    expect(preview.attackTiles.length).toBeGreaterThan(0);
+    const enemyAfterMoving = {
+      ...state,
+      enemies: state.enemies.map((candidate) =>
+        candidate.id === enemy.id ? { ...candidate, hasMoved: true } : candidate,
+      ),
+    };
+    expect(getEnemyRangePreview(enemyAfterMoving, chapterOne, enemy.id).movementTiles).toEqual([]);
+    expect(getEnemyRangePreview(
+      prepareEnemyPhase(state, chapterOne, missRolls),
+      chapterOne,
+      enemy.id,
+    )).toEqual({ movementTiles: [], attackTiles: [] });
+  });
+
   it("previews attack targets reachable from legal movement positions", () => {
     const map = {
       ...chapterOne,
@@ -906,6 +932,26 @@ describe("M3 chapter objectives and battle mechanics", () => {
     expect(getPlayerAttackTargetsAtPosition(state, "bran", { x: 6, y: 3 })
       .map((enemy) => enemy.id))
       .toContain("wolf-3");
+  });
+
+  it("includes attack range reachable after player movement", () => {
+    const state = createSliceBattleState(chapterOne);
+    const attacker = state.players.find((player) => player.id === "bran");
+    if (!attacker?.basicAttack) {
+      throw new Error("Bran is missing a basic attack in the Chapter 1 test map.");
+    }
+
+    const preview = getPlayerRangePreview(state, chapterOne, attacker.id);
+    const { min, max } = attacker.basicAttack.range;
+    const isInRange = (origin: GridPosition, target: GridPosition): boolean => {
+      const distance = Math.abs(origin.x - target.x) + Math.abs(origin.y - target.y);
+      return distance >= min && distance <= max;
+    };
+    expect(preview.movementTiles.length).toBeGreaterThan(0);
+    expect(preview.attackTiles.some((tile) =>
+      !isInRange(attacker.position, tile) &&
+      preview.movementTiles.some((origin) => isInRange(origin, tile)),
+    )).toBe(true);
   });
 
   it("allows undoing movement before the unit takes its main action", () => {
