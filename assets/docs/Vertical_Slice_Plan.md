@@ -1,11 +1,11 @@
 # Vertical Slice Plan (Web)
 
-**Version:** 1.1 (implementation update, 2026-12-16)
+**Version:** 1.2 (implementation update, 2026-12-16)
 **Focus:** The web platform decision, the placeholder art direction (pixel sprites and emblems), the technical architecture, the data formats, the scope of the first playable slice, and milestones.  
 **Status:** The platform is **[LOCKED]**: **Web**. The Slice 1 stack, Markdown source of truth, hard-disable policy, and save policy are **[LOCKED FOR SLICE 1]**; other proposed rules remain provisional and do not finalize the full game.  
 **Depends on:** every system document. This file turns them into a build plan.
 
-**Implementation status (2026-12-16):** Milestones M0–M7 are complete. The browser prototype has the full 32-chapter catalog, both route branches, 19 side missions, a world map, city services, a Guild Hall, a limited Field Camp, campaign saves, and playable procedural late-campaign encounters. Fine-authored late maps, exact named enemy abilities, trait effects, detailed character/terrain references, pinch-to-zoom, and physical-device mobile validation remain follow-up work. This document preserves the original slice plan; its scope tables describe the initial plan, not an unimplemented product roadmap.
+**Implementation status (2026-12-16):** Milestones M0–M7 are complete. The browser prototype has the full 32-chapter catalog, both route branches, 19 side missions, a world map, city services, a Guild Hall, a limited Field Camp, campaign saves, and playable procedural late-campaign encounters. The current UI also has a title/home flow, game modes, a three-slot save manager, live character-creation preview, discovery-based Extras, and a categorized Field Guide. Fine-authored late maps, exact named enemy abilities, trait effects, detailed character/terrain references, pinch-to-zoom, and physical-device mobile validation remain follow-up work. This document preserves the original slice plan and milestone history; §6.1–6.2 summarize current battle UI behavior, while other scope tables remain historical planning context.
 
 ---
 
@@ -267,22 +267,24 @@ The design documents describe intended system rules and campaign content; runtim
 
 ## 6. User Interface
 
+The layout below describes the current prototype. Proposed HUD details are in `UI_System_Specification.md`.
+
 ### 6.1 Battle layout
 
 | Zone | Content |
 |---|---|
-| **Center** | The grid with tokens and overlays |
-| **Top bar** | Turn counter, phase banner, objective, morale state |
-| **Left panel** | Selected unit card: sprite, class emblem, name, class, level, HP, STM, MP, statuses, facing |
-| **Right panel** | **Forecast** while targeting: hit chance, damage range, crit chance, counter, follow-up |
-| **Bottom** | Action menu (Attack, Skill, Item, Guard, Wait) and the battle log |
+| **Top bar** | Chapter title; current turn/phase and objective controls; Battle Log |
+| **Squad strip** | Selectable unit cards with name, class, HP, STM, MP, and turn state |
+| **Map toolbar** | Map size, zoom/Fit map, Enemy Threat, Field Options, legend, and battle supplies |
+| **Map canvas** | Tactical grid and overlays; contextual unit actions and combat forecast appear over the map |
+| **Map footer** | Map-art loading status and brief control hints |
 
 ### 6.2 Controls
 
-- **Desktop:** select a ready unit to show blue movement tiles and red attack targets. Click a blue tile to move; click an in-range enemy to review its forecast, then confirm. Undo a move before taking the unit's main action. Use **Enemy Threat** to show enemy attack danger tiles. Right-click a map tile or enable **Inspect Map** and click to inspect a unit or terrain; info buttons open unit details.
+- **Desktop:** select a ready unit to show blue movement tiles and red attack targets. Click a blue tile to move; click an in-range enemy to review its forecast, then confirm. Undo a move before taking the unit's main action. Use **Enemy Threat** to show enemy danger tiles. Right-click a map tile or press `R` to inspect a unit or terrain; the **Inspect Map** mode was removed. The selected-unit action panel dismisses on terrain or other-unit map clicks outside of action targeting; clicks on units beneath the panel are forwarded to map selection. Select the current unit again or use its squad card to reopen the panel.
 - **Mobile (landscape):** tap the same controls. Use the on-screen zoom buttons and drag to pan; pinch-to-zoom is not implemented yet.
-- **Forecast first:** the player always sees the result of an action before confirming it.
-- The phase banner identifies Player Phase and Enemy Phase; enemy actions animate one at a time. A recent-event log stays visible and can be expanded.
+- **Forecast first:** attacks, skills, and items show a target forecast before confirmation.
+- The phase banner identifies Player Phase and Enemy Phase; enemy actions animate one at a time. The recent-event log is opened from the **Battle Log** button in the turn controls.
 
 ### 6.3 Information rules
 

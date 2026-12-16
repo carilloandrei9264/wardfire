@@ -3,7 +3,7 @@
 **Working title:** Wardfire\
 **Genre:** Solo, turn-based, grid tactical RPG\
 **Last updated:** December 16, 2026\
-**Status:** The browser prototype has completed milestones M0–M7, including the 32-chapter catalog, both route branches, 19 side missions, world map, city services, Guild Hall, and Field Camp. Late-campaign encounters remain procedural prototypes; detailed content and other deferred work are listed in `Vertical_Slice_Plan.md`.
+**Status:** The browser prototype has completed milestones M0–M7, including the 32-chapter catalog, both route branches, 19 side missions, world map, city services, Guild Hall, and Field Camp. The current interface also includes campaign save management, a live character-creation preview, discovery-based Extras references, and a categorized Field Guide. Late-campaign encounters remain procedural prototypes; detailed content and other deferred work are listed in `Vertical_Slice_Plan.md`. See `UI_System_Specification.md` for implemented screen flows and the distinction between current behavior and proposed UI.
 
 ---
 

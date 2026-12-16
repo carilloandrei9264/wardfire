@@ -1,11 +1,11 @@
 # UI System Specification
 
-**Version:** 1.1 (implementation update, 2026-12-16)\
-**Focus:** In-battle HUD, movement/terrain previews, directional facing confirmation, pre-action combat forecast, charge/cooldown trackers, unit inspection sheets, and location-based world-map and hub flows.\
+**Version:** 1.2 (implementation update, 2026-12-16)\
+**Focus:** Implemented screen flows and battle controls, plus proposed HUD, forecast, inspection, and campaign UI designs.\
 **Style Direction:** Use broad readability ideas from tactical RPGs such as *Fire Emblem: The Sacred Stones* and *Final Fantasy Tactics*—not their layouts or assets. Wardfire uses its own visual language and original compositions.\
 **Depends on:** `Battle_System.md`, `Stat_System.md`, `Skill_System.md`, `Guild_System.md`.
 
-**Implementation status (2026-12-16):** The world map, location menus, city services, Guild Hall, and limited Field Camp are implemented. The detailed HUD and interaction descriptions below are design targets; treat them as proposed unless the implementation notes explicitly confirm them.
+**Implementation status (2026-12-16):** The browser prototype includes the title/home flow, game modes, three-slot save manager, character creation, discovery-based Extras, categorized Field Guide, world map, location menus, city services, Guild Hall, and limited Field Camp. Sections 1–5 remain design targets except where a current behavior is explicitly noted; Section 6 records implemented screen flows and separates them from planned screens.
 
 ---
 
@@ -161,9 +161,13 @@ The world map is fixed and authored: cities and named wilderness places are conn
 
 **Prototype implementation note:** The current UI has eight connected locations (four cities and four wilderness areas), gates later regions behind chapter clears, and renders local encounters within wilderness locations. City event and recruit offers refresh on completed-battle cycles. The map, city services, Guild Hall, and camp are implemented as original Wardfire screens. Out-of-combat navigation, campaign setup, settings, and save management use full-page views; modal dialogs are reserved for combat details and outcomes.
 
-The application opens on a title page with an **Enter** action, followed by a home menu for resuming/restarting a chapter, copying/erasing data, starting a new game, and opening Extras. Game modes use a left-side choice list with a right-side description. Save management provides three independent campaign slots; each slot keeps its own guild state and chapter autosaves, and supports loading, copying, overwriting, or erasing that slot without affecting the others. The existing autosave format is retained as Save 1 for compatibility.
+The app opens on a title page with **Enter**, then a home menu with **Resume Chapter** (disabled when no campaign is available), **New Game**, **Load Game**, **Settings**, **Field Guide**, **Extras**, and **Quit**. **New Game** opens the Campaign / Skirmish / Events selector; the campaign flow continues through save-slot selection into character creation. Save-slot operations are in **Load Game**, not the home menu. The save manager has three independent campaign slots, each with guild state and chapter autosaves, and supports loading, copying, overwriting, restarting, and erasing a slot. The existing autosave format is retained as Save 1 for compatibility.
 
-In battle, squad cards show each member's name, class, HP, Stamina, Mana, and turn state; use right-click for the full character sheet. Terrain hover shows its preview, while right-click or `R` opens detailed information. The redundant **Inspect Map** mode is removed; **Field Options** remains available from the map toolbar.
+Character creation keeps the form inputs on the left and a live preview on the right. Changing race, class, or leader name updates the race sprite, class emblem, and displayed name; the layout stacks on narrow screens.
+
+**Extras** contains the Bestiary, Equipment, Classes, and Subclasses references. Entries are discovery-gated and undiscovered content is shown as locked. **Field Guide** has eight categories in a left-hand list and the selected instructions in a right-hand panel: Battle Basics; Turn Flow & Actions; Movement & Terrain; Attacks & Combat Forecast; Skills, Resources & Items; Status Effects & Fallen Units; Objectives & Battle Conditions; and Guild, Progression & Saves.
+
+In battle, squad cards show each member's name, class, HP, Stamina, Mana, and turn state. The map toolbar contains zoom and fit controls, Enemy Threat, Field Options, the legend, and battle supplies; **Battle Log** remains in the turn controls. The selected-unit action panel overlays the map. Outside attack, skill, and item targeting, clicking terrain or another map unit dismisses it while still processing the map click; selecting the current unit again or using its squad card reopens it. During targeting, the panel stays available so the player can confirm. Clicks on a different unit beneath the panel are routed to the map. Terrain hover shows its preview, while right-click or `R` opens detailed information. The **Inspect Map** mode is removed; **Field Options** remains available from the map toolbar.
 
 ### 6.1 Selecting a location
 
@@ -198,9 +202,9 @@ The Field Camp can be opened at wilderness locations outside battle. Its compact
 
 Members left at the Guild Hall, the full roster, dispatch board, membership controls, and Guild Inventory are unavailable at camp. Show expedition supplies already carried by the party, but do not imply that camp can withdraw items from Guild Hall storage.
 
-### 6.5 Battle preparation handoff
+### 6.5 Planned battle preparation handoff (not implemented)
 
-After selecting a battle, manage the squad through the existing preparation flow. The player's city Guild Hall is the full-management path; a wilderness battle may use only the expedition party and available camp support.
+The following is a design target, not a description of a currently implemented preparation screen. The current prototype does not yet provide the complete formation, recon, deployment, meal, and supply-assignment flow described here.
 
 1. **Squad & Formation:** Select up to the map's squad limit (graying out `Wounded` units with a `"Recovers Next Battle"` tag or a **Maid/Butler** `"Cure Wound (1/Camp)"` button). Choose between **Vanguard**, **Bulwark**, or **Swift** formations (showing doubled bonuses if a **Tactician** is deployed).
 2. **Battle Pouch:** Equip up to **3 consumables** per deployed unit from supplies available to the party.
