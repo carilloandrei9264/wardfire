@@ -163,6 +163,8 @@ The world map is fixed and authored: cities and named wilderness places are conn
 
 The application opens on a title page with an **Enter** action, followed by a home menu for resuming/restarting a chapter, copying/erasing data, starting a new game, and opening Extras. Game modes use a left-side choice list with a right-side description. Save management provides three independent campaign slots; each slot keeps its own guild state and chapter autosaves, and supports loading, copying, overwriting, or erasing that slot without affecting the others. The existing autosave format is retained as Save 1 for compatibility.
 
+In battle, squad cards show each member's name, class, HP, Stamina, Mana, and turn state; use right-click for the full character sheet. Terrain hover shows its preview, while right-click or `R` opens detailed information. The redundant **Inspect Map** mode is removed; **Field Options** remains available from the map toolbar.
+
 ### 6.1 Selecting a location
 
 * Selecting a **city** opens a location card/menu instead of immediately launching a battle. Show the city's name, a short description, and only the services currently available there.

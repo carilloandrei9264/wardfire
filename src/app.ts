@@ -269,9 +269,9 @@ export function mountApp(root: HTMLElement): void {
               <button type="button" data-camera="in" aria-label="Zoom in">+</button>
               <button type="button" data-camera="reset" aria-label="Fit the complete map in view" title="Fit the complete map in view">Fit map</button>
             </div>
-            <div class="map-tools" aria-label="Map inspection tools">
+            <div class="map-tools" aria-label="Map tools">
               <button type="button" data-action="enemy-threat" aria-pressed="false">Enemy Threat</button>
-              <button type="button" data-action="inspect-map" aria-pressed="false">Inspect Map</button>
+              <button type="button" data-action="field-options">Field Options</button>
             </div>
             <details class="map-legend-disclosure">
               <summary>Legend</summary>
@@ -300,7 +300,7 @@ export function mountApp(root: HTMLElement): void {
               data-battle-map
               tabindex="0"
               role="img"
-              aria-label="Interactive tactical map. Select an ally to act or an enemy to preview its movement and attack range. Hover to inspect; press R or right-click for details. Drag to pan; use the mouse wheel to zoom."
+              aria-label="Interactive tactical map. Select an ally to act or an enemy to preview its movement and attack range. Hover for previews, press R or right-click for details. Drag to pan; use the mouse wheel to zoom."
             ></canvas>
             <div class="phase-banner" data-phase-banner role="status" aria-live="polite" aria-atomic="true" hidden>
               <strong data-phase-copy></strong>
@@ -331,7 +331,7 @@ export function mountApp(root: HTMLElement): void {
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
             <span data-battle-message class="battle-message" role="status" aria-live="polite">Loading battle save…</span>
-            <span>Click an ally to act or an enemy to preview range <b>·</b> Hover to inspect <b>·</b> R / right-click for details <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
+            <span>Click an ally to act or an enemy to preview range <b>·</b> Hover for previews <b>·</b> R / right-click for details <b>·</b> Field Options opens pause/settings <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
           </div>
         </section>
       </section>
@@ -592,7 +592,6 @@ export function mountApp(root: HTMLElement): void {
   let retreated = false;
   let selectedEnemyId: string | null = null;
   let enemyThreatVisible = false;
-  let inspectionMode = false;
   let battleLogOpen = false;
   let hoveredPosition: GridPosition | null = null;
   let saveQueue = Promise.resolve();
@@ -1108,7 +1107,7 @@ export function mountApp(root: HTMLElement): void {
                               <ul class="game-menu-guide">
                                 <li><b>Select an ally</b><span>Blue tiles show legal movement; red tiles show basic-attack range from current and reachable positions.</span></li>
                                 <li><b>Choose an action</b><span>Attack, Skills, Defend, or Item. Review the forecast before confirming.</span></li>
-                                <li><b>Inspect the field</b><span>Left-click an enemy to preview its movement and attack range. Right-click units for details or open terrain for field options.</span></li>
+                                <li><b>Inspect the field</b><span>Hover over terrain for a preview, left-click an enemy to preview its range, and right-click a unit or terrain tile for details. Use Field Options for pause and settings.</span></li>
                                 <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
                               </ul>
                               <button class="game-menu-back" type="button" data-menu-action="extras">Back to extras</button>`
@@ -2049,7 +2048,7 @@ export function mountApp(root: HTMLElement): void {
       showEnemyInfo(enemy);
       return;
     }
-    openGameMenu("options");
+    showTerrainInfo(position);
   }
 
   function handleTileHover(position: GridPosition | null): void {
@@ -2454,36 +2453,45 @@ export function mountApp(root: HTMLElement): void {
     chapterSelect.disabled = resolvingPhase || interactionLocked;
     requireElement<HTMLButtonElement>('[data-action="enemy-threat"]')
       .setAttribute("aria-pressed", String(enemyThreatVisible));
-    requireElement<HTMLButtonElement>('[data-action="inspect-map"]')
-      .setAttribute("aria-pressed", String(inspectionMode));
-
     unitList.innerHTML = state.players.map((player) => {
-      const healthPercent = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
       const selected = player.id === selectedUnitId ? " unit-button--selected" : "";
       const knockedOut = player.fallCountdown !== null ? " unit-button--fallen" : "";
-      const statuses = player.statuses.map((status) => status.type).join(", ");
       const stateLabel = player.defeated
         ? "Defeated"
         : player.fallCountdown !== null
-          ? `Fallen · ${player.fallCountdown} turns`
-          : player.turnEnded
-            ? "Turn complete"
-            : player.turnStarted
-              ? "Ready"
-              : "Unactivated";
+          ? `Fallen · ${player.fallCountdown}`
+          : player.turnStarted && !player.turnEnded
+            ? "Ready"
+            : "Waiting";
+      const stateClass = player.defeated
+        ? "defeated"
+        : player.fallCountdown !== null
+          ? "fallen"
+          : stateLabel.toLowerCase();
+      const resources = [
+        { label: "HP", current: player.hp, maximum: player.maxHp, type: "hp" },
+        { label: "STM", current: player.stm, maximum: player.maxStm, type: "stm" },
+        { label: "MP", current: player.mp, maximum: player.maxMp, type: "mp" },
+      ].map(({ label, current, maximum, type }) => {
+        const percent = Math.max(0, Math.min(100, current / maximum * 100));
+        return `<span class="squad-vital squad-vital--${type}">
+          <span><small>${label}</small><b>${current}/${maximum}</b></span>
+          <i><span style="width:${percent}%"></span></i>
+        </span>`;
+      }).join("");
       return `
         <li class="unit-list__item">
           <button class="unit-button${selected}${knockedOut}" type="button" data-select-unit="${escapeHtml(player.id)}">
             <span class="unit-marker unit-marker--${escapeHtml(player.race)}"></span>
             <span class="unit-copy">
-              <strong>${escapeHtml(player.name)}</strong>
-              <span>${escapeHtml(player.classId.replaceAll("_", " "))} · ${escapeHtml(stateLabel)}</span>
-              <span class="health-bar"><span style="width:${healthPercent}%"></span></span>
-              <small>${player.hp}/${player.maxHp} HP · ${player.stm}/${player.maxStm} STM · ${player.mp}/${player.maxMp} MP${statuses ? ` · ${escapeHtml(statuses)}` : ""}</small>
+              <span class="squad-unit-heading">
+                <strong>${escapeHtml(player.name)}</strong>
+                <span class="squad-status squad-status--${stateClass}">${escapeHtml(stateLabel)}</span>
+              </span>
+              <span class="squad-class">${escapeHtml(player.className)}</span>
+              <span class="squad-vitals">${resources}</span>
             </span>
-            <span class="level">Lv ${player.level}</span>
           </button>
-          <button type="button" class="info-trigger" data-info-player="${escapeHtml(player.id)}" aria-label="Inspect ${escapeHtml(player.name)}">i</button>
         </li>
       `;
     }).join("");
@@ -2852,12 +2860,6 @@ export function mountApp(root: HTMLElement): void {
     if (resolvingPhase || interactionLocked || retreated) {
       return;
     }
-    if (inspectionMode) {
-      inspectionMode = false;
-      inspectTileAtPosition(position);
-      render();
-      return;
-    }
     const playerAtPosition = state.players.find(
       (player) => !player.defeated && samePosition(player.position, position),
     );
@@ -3145,7 +3147,6 @@ export function mountApp(root: HTMLElement): void {
       retreated = true;
       enemyThreatVisible = false;
       selectedEnemyId = null;
-      inspectionMode = false;
       message = "The battle save was cleared. No rewards were claimed.";
       render();
     } catch (error: unknown) {
@@ -3162,7 +3163,6 @@ export function mountApp(root: HTMLElement): void {
       state = createGuildBattleState(activeMap);
       enemyThreatVisible = false;
       selectedEnemyId = null;
-      inspectionMode = false;
       battleLogOpen = false;
       selectedUnitId = null;
       selectedTargetId = null;
@@ -3208,7 +3208,6 @@ export function mountApp(root: HTMLElement): void {
       retreated = false;
       enemyThreatVisible = false;
       selectedEnemyId = null;
-      inspectionMode = false;
       battleLogOpen = false;
       message = saved
         ? `Restored ${activeMap.title} from autosave.`
@@ -3596,14 +3595,6 @@ export function mountApp(root: HTMLElement): void {
       selectPlayer(unitId);
       return;
     }
-    const infoPlayerId = button.dataset.infoPlayer;
-    if (infoPlayerId) {
-      const player = state.players.find((unit) => unit.id === infoPlayerId);
-      if (player) {
-        showPlayerInfo(player);
-      }
-      return;
-    }
     const infoEnemyId = button.dataset.infoEnemy;
     if (infoEnemyId) {
       const enemy = state.enemies.find((unit) => unit.id === infoEnemyId);
@@ -3641,19 +3632,13 @@ export function mountApp(root: HTMLElement): void {
       case "enemy-threat":
         enemyThreatVisible = !enemyThreatVisible;
         selectedEnemyId = null;
-        inspectionMode = false;
         message = enemyThreatVisible
           ? "Red danger tiles show where enemies can attack this turn."
           : "Enemy danger range hidden.";
         render();
         break;
-      case "inspect-map":
-        inspectionMode = !inspectionMode;
-        selectedEnemyId = null;
-        message = inspectionMode
-          ? "Select any unit or terrain tile to inspect it."
-          : "Map inspection closed.";
-        render();
+      case "field-options":
+        openGameMenu("options");
         break;
       case "undo-movement":
         undoSelectedMovement();
@@ -3776,7 +3761,6 @@ export function mountApp(root: HTMLElement): void {
         state = createGuildBattleState(activeMap);
         enemyThreatVisible = false;
         selectedEnemyId = null;
-        inspectionMode = false;
         selectedUnitId = null;
         selectedTargetId = null;
         selectedSkillId = null;

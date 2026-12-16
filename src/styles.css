@@ -651,7 +651,6 @@ button {
 
 .camera-controls button:focus-visible,
 .map-tools button:focus-visible,
-.info-trigger:focus-visible,
 .action-menu button:focus-visible,
 .canvas-viewport:focus-within {
   outline: 2px solid rgba(198, 219, 150, 0.55);
@@ -2363,24 +2362,6 @@ body.app-page-active {
   outline-offset: 2px;
 }
 
-.info-trigger {
-  width: 25px;
-  height: 25px;
-  flex: 0 0 25px;
-  border: 1px solid rgba(220, 235, 224, 0.12);
-  border-radius: 50%;
-  color: #c6db96;
-  background: rgba(255, 255, 255, 0.03);
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 11px;
-}
-
-.info-trigger:hover {
-  border-color: rgba(198, 219, 150, 0.5);
-  background: rgba(198, 219, 150, 0.1);
-}
-
 .battle-message--error {
   color: #f09a87;
 }
@@ -3630,21 +3611,21 @@ button.game-menu-card:hover {
 
 .squad-strip .unit-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px;
   min-width: 0;
 }
 
 .squad-strip .unit-list__item {
   align-items: stretch;
-  gap: 4px;
+  gap: 0;
 }
 
 .squad-strip .unit-button {
   align-items: center;
-  gap: 7px;
-  min-height: 48px;
-  padding: 5px 7px;
+  gap: 5px;
+  min-height: 0;
+  padding: 3px 5px;
 }
 
 .squad-strip .unit-copy {
@@ -3653,27 +3634,113 @@ button.game-menu-card:hover {
   gap: 2px;
 }
 
-.squad-strip .unit-copy > span:not(.health-bar) {
+.squad-unit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+}
+
+.squad-unit-heading strong {
+  min-width: 0;
+}
+
+.squad-unit-heading .squad-status {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 1px solid rgba(198, 219, 150, 0.16);
+  border-radius: 5px;
+  color: #b6cba3;
+  background: rgba(122, 154, 87, 0.08);
+  font-size: 8px;
+  line-height: 1.4;
+  text-transform: none;
+}
+
+.squad-unit-heading .squad-status--ready {
+  color: #9ce0b8;
+}
+
+.squad-unit-heading .squad-status--waiting {
+  color: #c1c9bd;
+}
+
+.squad-unit-heading .squad-status--fallen,
+.squad-unit-heading .squad-status--defeated {
+  border-color: rgba(224, 138, 117, 0.35);
+  color: #f0a08d;
+  background: rgba(150, 65, 53, 0.12);
+}
+
+.squad-strip .squad-class {
   overflow: hidden;
+  color: #89978d;
+  font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.squad-strip .health-bar {
-  margin-top: 1px;
+.squad-vitals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
 }
 
-.squad-strip .unit-copy small {
+.squad-vital {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.squad-vital > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: 0;
+  color: #a8b6a8;
+  font-size: 8px;
+  line-height: 1.2;
+  text-transform: none;
+}
+
+.squad-vital small {
+  color: #829287;
+  font-size: inherit;
+}
+
+.squad-vital b {
   overflow: hidden;
+  color: #dce5d8;
+  font-family: var(--mono);
+  font-size: inherit;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.squad-strip .info-trigger {
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+.squad-vital i {
+  display: block;
+  height: 1px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #29352e;
+}
+
+.squad-vital i span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #71d4a0;
+}
+
+.squad-vital--stm i span {
+  background: #72b8df;
+}
+
+.squad-vital--mp i span {
+  background: #a78bea;
 }
 
 .map-toolbar .inventory-disclosure {
@@ -3791,7 +3858,7 @@ button.game-menu-card:hover {
 
 @media (max-width: 900px) {
   .squad-strip .unit-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   }
 }
 
@@ -3881,18 +3948,8 @@ button.game-menu-card:hover {
 }
 
 .squad-strip .unit-button {
-  min-height: 42px;
-  padding: 4px 6px;
-}
-
-.squad-strip .unit-copy small {
-  display: none;
-}
-
-.squad-strip .info-trigger {
-  width: 24px;
-  height: 24px;
-  flex-basis: 24px;
+  min-height: 0;
+  padding: 3px 5px;
 }
 
 @media (min-width: 761px) and (max-width: 1120px) {
@@ -3923,8 +3980,8 @@ button.game-menu-card:hover {
   }
 
   .squad-strip .unit-list {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 3px;
   }
 
   .canvas-viewport {
