@@ -225,7 +225,7 @@ export interface SkillDefinition {
   testOnly?: boolean;
 }
 
-interface EnemyAbility {
+export interface EnemyAbilityDefinition {
   name: string;
   power: number;
   range: NumericRange;
@@ -259,7 +259,7 @@ interface ConsumableDefinition {
   maxStatusesToCleanse?: number;
 }
 
-interface DropDefinition {
+export interface EnemyDropDefinition {
   chance: number;
   materials: string[];
 }
@@ -270,12 +270,12 @@ interface SliceData {
     { maxStm: number; maxMp: number; stmRegen: number; mpRegen: number }
   >;
   playerSkills: Record<string, SkillDefinition>;
-  enemyAbilities: Record<string, EnemyAbility>;
+  enemyAbilities: Record<string, EnemyAbilityDefinition>;
   enemyLoadouts: Record<string, string[]>;
   statuses: Record<StatusType, StatusDefinition>;
   items: Record<string, ConsumableDefinition>;
   startingInventory: Record<string, number>;
-  drops: Record<string, DropDefinition>;
+  drops: Record<string, EnemyDropDefinition>;
   rewards: { gold: number; xpBase: number; xpPerEnemyLevel: number };
 }
 
@@ -540,6 +540,29 @@ function loadoutKey(enemy: EnemyUnit): string {
   if (enemy.role === "Caster") return "gale_harpy_queen";
   if (enemy.role === "Tank") return "elder_treant";
   return "wolf";
+}
+
+export function getPlayerSkillCatalog(): { id: string; skill: SkillDefinition }[] {
+  return Object.entries(data.playerSkills)
+    .filter(([, skill]) => !skill.testOnly)
+    .map(([id, skill]) => ({ id, skill }));
+}
+
+export function getEnemyAbilities(
+  enemy: EnemyUnit,
+): { id: string; ability: EnemyAbilityDefinition }[] {
+  const abilityIds = data.enemyLoadouts[loadoutKey(enemy)] ?? [];
+  return abilityIds.map((id) => {
+    const ability = data.enemyAbilities[id];
+    if (!ability) {
+      throw new Error(`Enemy loadout "${loadoutKey(enemy)}" references missing ability "${id}".`);
+    }
+    return { id, ability };
+  });
+}
+
+export function getEnemyDrops(name: string): EnemyDropDefinition | undefined {
+  return data.drops[name];
 }
 
 function getUnlockedSkills(unit: PlayerUnit): string[] {
@@ -2566,7 +2589,7 @@ function moveEnemy(
 function selectEnemyAbility(
   enemy: SliceEnemy,
   target: SlicePlayer,
-): { id: string; ability: EnemyAbility } | undefined {
+): { id: string; ability: EnemyAbilityDefinition } | undefined {
   const distance = manhattanDistance(enemy.position, target.position);
   const available = enemy.abilities
     .map((id) => {
@@ -2600,7 +2623,7 @@ function selectEnemyAbility(
 
 function isEnemyAbilityUnlocked(
   enemy: SliceEnemy,
-  ability: EnemyAbility,
+  ability: EnemyAbilityDefinition,
 ): boolean {
   return ability.unlockAtHpPercent === undefined ||
     (enemy.hp / enemy.maxHp) * 100 <= ability.unlockAtHpPercent;
@@ -2609,7 +2632,7 @@ function isEnemyAbilityUnlocked(
 function chooseEnemyHeal(
   state: SliceBattleState,
   enemy: SliceEnemy,
-): { id: string; ability: EnemyAbility; targets: SliceEnemy[] } | undefined {
+): { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] } | undefined {
   const options = enemy.abilities
     .map((id) => {
       const ability = data.enemyAbilities[id];
@@ -2646,7 +2669,7 @@ function chooseEnemyHeal(
     .filter(
       (
         candidate,
-      ): candidate is { id: string; ability: EnemyAbility; targets: SliceEnemy[] } =>
+      ): candidate is { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] } =>
         candidate !== undefined,
     )
     .sort(
@@ -2661,7 +2684,7 @@ function chooseEnemyHeal(
 function executeEnemyHeal(
   state: SliceBattleState,
   enemy: SliceEnemy,
-  action: { id: string; ability: EnemyAbility; targets: SliceEnemy[] },
+  action: { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] },
 ): SliceBattleState {
   let next = storeCombatant(state, {
     ...enemy,
@@ -2708,7 +2731,7 @@ function executeEnemyHeal(
 function chooseEnemyBuff(
   state: SliceBattleState,
   enemy: SliceEnemy,
-): { id: string; ability: EnemyAbility; targets: SliceEnemy[] } | undefined {
+): { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] } | undefined {
   const options = enemy.abilities
     .map((id) => {
       const ability = data.enemyAbilities[id];
@@ -2732,7 +2755,7 @@ function chooseEnemyBuff(
     .filter(
       (
         candidate,
-      ): candidate is { id: string; ability: EnemyAbility; targets: SliceEnemy[] } =>
+      ): candidate is { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] } =>
         candidate !== undefined,
     )
     .sort(
@@ -2746,7 +2769,7 @@ function chooseEnemyBuff(
 function executeEnemyBuff(
   state: SliceBattleState,
   enemy: SliceEnemy,
-  action: { id: string; ability: EnemyAbility; targets: SliceEnemy[] },
+  action: { id: string; ability: EnemyAbilityDefinition; targets: SliceEnemy[] },
 ): SliceBattleState {
   let next = storeCombatant(state, {
     ...enemy,

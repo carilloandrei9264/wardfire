@@ -12,6 +12,27 @@ import {
   getCombatTerrainBonuses,
   getTerrainMovementCost,
 } from "./engine/combat";
+import {
+  formatCompendiumId,
+  getCompendiumBestiary,
+  getCompendiumClasses,
+  getCompendiumEquipment,
+  getCompendiumSubclasses,
+  getDefeatedBestiaryEntryIds,
+  getPromotionEntryId,
+  type CompendiumClass,
+  type CompendiumEnemy,
+  type CompendiumEquipment,
+  type CompendiumPromotion,
+  type CompendiumSkill,
+  type CompendiumSubclass,
+} from "./engine/compendium";
+import {
+  mergeCompendiumDiscoveries,
+  readGlobalCompendiumDiscoveries,
+  writeGlobalCompendiumDiscoveries,
+  type CompendiumDiscoveries,
+} from "./engine/compendium-state";
 import { parseChapterMap, type ChapterMap, type GridPosition, type PlayerUnit, type TerrainCode } from "./engine/map";
 import {
   buyGuildItem,
@@ -113,6 +134,7 @@ import {
   getPendingChargeTiles,
   getVisibleEnemies,
   getBattleInventory,
+  getPlayerSkillCatalog,
   getPlayerAttackTargets,
   getPlayerItemCleansableStatuses,
   getPlayerItemTargets,
@@ -454,7 +476,7 @@ export function mountApp(root: HTMLElement): void {
       console.error("Wardfire could not remember the selected save slot.", error);
     }
   }
-  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "copy-confirm" | "erase-confirm" | "save-confirm" | "restart-confirm" | "extras" | "options" | "tutorial" | "settings" | "character-create";
+  type GameMenuPage = "title" | "home" | "modes" | "skirmish" | "saves" | "copy-confirm" | "erase-confirm" | "save-confirm" | "restart-confirm" | "options" | "tutorial" | "settings" | "character-create" | "extras" | "compendium";
   type SaveManagerMode = "manage" | "copy" | "erase" | "new-game";
   let activeSaveSlot: SaveSlotId = getInitialSaveSlot();
   let selectedSaveSlot: SaveSlotId = activeSaveSlot;
@@ -579,6 +601,49 @@ export function mountApp(root: HTMLElement): void {
 
   let state = createGuildBattleState(activeMap);
   let reducedInterfaceMotion = false;
+  const compendiumClasses = getCompendiumClasses();
+  const compendiumSubclasses = getCompendiumSubclasses();
+  const compendiumEquipment = getCompendiumEquipment();
+  const compendiumBestiary = getCompendiumBestiary(chapterMaps);
+  const discoveredSkillIds = new Set(getPlayerSkillCatalog().map(({ id }) => id));
+  const promotionEntries = new Map<string, {
+    promotion: CompendiumPromotion;
+    baseClassNames: string[];
+  }>();
+  for (const playerClass of compendiumClasses) {
+    for (const promotion of playerClass.promotions) {
+      const current = promotionEntries.get(promotion.id);
+      if (current) {
+        if (!current.baseClassNames.includes(playerClass.name)) {
+          current.baseClassNames.push(playerClass.name);
+        }
+      } else {
+        promotionEntries.set(promotion.id, {
+          promotion,
+          baseClassNames: [playerClass.name],
+        });
+      }
+    }
+  }
+  const compendiumClassEntries = [
+    ...compendiumClasses.map((classEntry) => ({
+      id: classEntry.id,
+      name: classEntry.name,
+      kind: "base" as const,
+      classEntry,
+    })),
+    ...[...promotionEntries.values()].map(({ promotion, baseClassNames }) => ({
+      id: promotion.id,
+      name: promotion.name,
+      kind: "promotion" as const,
+      promotion,
+      baseClassNames,
+    })),
+  ];
+  let compendiumDiscoveries = readGlobalCompendiumDiscoveries();
+  let compendiumCategory: "bestiary" | "equipment" | "classes" = "bestiary";
+  let compendiumClassSection: "classes" | "subclasses" = "classes";
+  let selectedCompendiumEntryId: string | null = null;
   let selectedUnitId: string | null = null;
   let selectedTargetId: string | null = null;
   let selectedSkillId: string | null = null;
@@ -629,6 +694,35 @@ export function mountApp(root: HTMLElement): void {
         saveStatus.textContent = `Guild save failed: ${detail}`;
         console.error("Wardfire guild save failed.", error);
       });
+  }
+
+  function syncCompendiumDiscoveries(): void {
+    const additions: CompendiumDiscoveries = {
+      bestiary: getDefeatedBestiaryEntryIds(state.enemies),
+      classes: guildState.roster.flatMap((unit) => [
+        unit.classId,
+        ...(unit.promotion ? [getPromotionEntryId(unit.promotion.promotedClassName)] : []),
+      ]),
+      subclasses: guildState.roster.map((unit) => unit.subclass.toLowerCase()),
+      skills: state.players.flatMap((player) =>
+        player.skills.filter((skillId) => discoveredSkillIds.has(skillId)),
+      ),
+      equipment: [
+        ...guildState.ownedEquipment,
+        ...guildState.roster.flatMap((unit) => unit.equipment),
+      ],
+    };
+    const merged = mergeCompendiumDiscoveries(compendiumDiscoveries, additions);
+    const changed = ([
+      "bestiary",
+      "classes",
+      "subclasses",
+      "skills",
+      "equipment",
+    ] as const).some((key) => merged[key].length !== compendiumDiscoveries[key].length);
+    if (!changed) return;
+    compendiumDiscoveries = merged;
+    writeGlobalCompendiumDiscoveries(merged);
   }
 
   function persistBattleAndGuild(snapshot: SliceBattleState): void {
@@ -890,7 +984,338 @@ export function mountApp(root: HTMLElement): void {
     setActivePage("world-map");
   }
 
+  function renderMetricGrid(metrics: [string, string | number][]): string {
+    return `<dl class="compendium-metrics">${metrics.map(([label, value]) => `
+      <div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value))}</dd></div>`).join("")}</dl>`;
+  }
+
+  function formatCompendiumNumber(value: number): string {
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  }
+
+  function formatCompendiumPercentage(value: number): string {
+    return `${formatCompendiumNumber(value)}%`;
+  }
+
+  function renderSkillFacts(skill: CompendiumSkill["definition"]): string {
+    const facts = [
+      skill.kind,
+      `Unlocks at level ${skill.unlockLevel}`,
+      `${formatCompendiumId(skill.target)} · Range ${skill.range.min}–${skill.range.max}`,
+      [
+        skill.cost.stm ? `${skill.cost.stm} STM` : "",
+        skill.cost.mp ? `${skill.cost.mp} MP` : "",
+      ].filter(Boolean).join(" / ") ? `Cost ${[
+        skill.cost.stm ? `${skill.cost.stm} STM` : "",
+        skill.cost.mp ? `${skill.cost.mp} MP` : "",
+      ].filter(Boolean).join(" / ")}` : "No resource cost",
+      `Cooldown ${skill.cooldown}`,
+      skill.power !== undefined ? `Power ${skill.power}` : "",
+      skill.scaling ? `Scaling ${formatCompendiumId(skill.scaling)}` : "",
+      skill.element ? `Element ${formatCompendiumId(skill.element)}` : "",
+      skill.shape ? `Shape ${formatCompendiumId(skill.shape)}` : "",
+      skill.radius !== undefined ? `Radius ${skill.radius}` : "",
+      skill.status ? `${formatCompendiumId(skill.status.type)} · ${Math.round(skill.status.chance * 100)}% · ${skill.status.duration} turns` : "",
+      skill.accuracyBonus !== undefined ? `Accuracy ${skill.accuracyBonus >= 0 ? "+" : ""}${skill.accuracyBonus}` : "",
+      skill.healPercent !== undefined ? `Healing ${Math.round(skill.healPercent * 100)}%` : "",
+      skill.duration !== undefined ? `Duration ${skill.duration} turns` : "",
+      skill.modifiers ? `Modifiers ${Object.entries(skill.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${value}`).join(", ")}` : "",
+      skill.debuff ? `${formatCompendiumId(skill.debuff.stat)} ${skill.debuff.amount >= 0 ? "+" : ""}${skill.debuff.amount} · ${skill.debuff.duration} turns` : "",
+      skill.tauntRadius !== undefined ? `Taunt radius ${skill.tauntRadius}` : "",
+      skill.damagePercent !== undefined ? `Damage ${Math.round(skill.damagePercent * 100)}%` : "",
+      skill.chargeTurns !== undefined ? `Charge ${skill.chargeTurns} turns` : "",
+      skill.usesPerBattle !== undefined ? `${skill.usesPerBattle} uses per battle` : "",
+      skill.spirit ? `Spirit ${formatCompendiumId(skill.spirit)}` : "",
+    ].filter(Boolean);
+    return facts.map((fact) => escapeHtml(fact)).join(" · ");
+  }
+
+  function renderCompendiumSkills(skills: readonly CompendiumSkill[]): string {
+    if (!skills.length) return "<p class=\"compendium-empty-note\">No skills are defined for this entry yet.</p>";
+    return `<ul class="compendium-skill-list">${skills.map(({ id, definition }) => {
+      const discovered = compendiumDiscoveries.skills.includes(id);
+      return `<li class="compendium-skill${discovered ? "" : " is-locked"}">
+        <strong>${discovered ? escapeHtml(definition.name) : "Unknown skill"}</strong>
+        <small>${discovered
+          ? renderSkillFacts(definition)
+          : `Locked · learn this skill at class level ${definition.unlockLevel}.`}</small>
+      </li>`;
+    }).join("")}</ul>`;
+  }
+
+  function renderClassStats(classEntry: CompendiumClass): string {
+    const stats = classEntry.stats;
+    return renderMetricGrid([
+      ["HP", stats.maxHp],
+      ["Attack", stats.attack],
+      ["Magic", stats.magic],
+      ["Faith power", stats.faithPower],
+      ["Defense", stats.defense],
+      ["Magic resistance", stats.magicRes],
+      ["Status resistance", formatCompendiumPercentage(stats.statusResistance)],
+      ["Accuracy", formatCompendiumPercentage(stats.accuracy)],
+      ["Critical rate", formatCompendiumPercentage(stats.critRate)],
+      ["Evasion", formatCompendiumPercentage(stats.evasion)],
+      ["Speed", stats.speed],
+      ["Movement", stats.movement],
+      ["Resource pool", stats.resourcePool.toUpperCase()],
+      ["Max STM", stats.maxStm],
+      ["Max MP", stats.maxMp],
+      ["STM regeneration", stats.stmRegen],
+      ["MP regeneration", stats.mpRegen],
+      ["Basic attack", stats.basicAttack?.weaponName ?? "None"],
+      ["Attack range", stats.basicAttack
+        ? `${stats.basicAttack.range.min}–${stats.basicAttack.range.max}`
+        : "—"],
+    ]);
+  }
+
+  function renderPromotionDetails(promotion: CompendiumPromotion, baseClassNames: string[]): string {
+    return `<p class="compendium-detail-lede">Promotion paths from ${baseClassNames.map(escapeHtml).join(" / ")} · ${escapeHtml(formatCompendiumId(promotion.path))} path · available from level ${PROMOTION_LEVEL}${promotion.requiresElement ? " with a matching elemental item" : ""}.</p>
+      <p class="compendium-detail-lede">The current combat data does not define a separate advanced-class stat profile; promoted units retain their base-class profile.</p>
+      <h4>Promotion skills</h4>
+      ${renderCompendiumSkills(promotion.skills)}`;
+  }
+
+  function renderClassDetails(classEntry: CompendiumClass): string {
+    const promotions = classEntry.promotions.map((promotion) => {
+      const discovered = compendiumDiscoveries.classes.includes(promotion.id);
+      return `<article class="compendium-promotion">
+        <strong>${discovered ? escapeHtml(promotion.name) : "Unknown promotion"}</strong>
+        <small>${discovered
+          ? `${escapeHtml(formatCompendiumId(promotion.path))} path · level ${PROMOTION_LEVEL}${promotion.requiresElement ? " · elemental item required" : ""}`
+          : `Locked · promote a ${escapeHtml(classEntry.name)} to reveal this path.`}</small>
+        ${discovered ? renderCompendiumSkills(promotion.skills) : ""}
+      </article>`;
+    }).join("");
+    return `<p class="compendium-detail-lede">Reference profile · level 1 Human · stats reflect the current combat rules.</p>
+      ${renderClassStats(classEntry)}
+      <h4>Class skills</h4>
+      ${renderCompendiumSkills(classEntry.skills)}
+      <h4>Promotion paths</h4>
+      <div class="compendium-promotion-list">${promotions}</div>`;
+  }
+
+  function renderSubclassDetails(subclass: CompendiumSubclass): string {
+    const recipes = subclass.recipes.length
+      ? `<h4>Available recipes</h4>
+        <ul class="compendium-recipe-list">${subclass.recipes.map((recipe) => `
+          <li><strong>${escapeHtml(recipe.name)}</strong>
+            <small>${Object.entries(recipe.materials).map(([id, count]) =>
+              `${count} ${formatCompendiumId(id)}`,
+            ).map(escapeHtml).join(" · ")} · ${recipe.goldFee} gold${recipe.blueprints
+              ? ` · ${Object.entries(recipe.blueprints).map(([id, count]) => `${count} ${formatCompendiumId(id)}`).map(escapeHtml).join(" · ")}`
+              : ""}</small>
+          </li>`).join("")}</ul>`
+      : "<p class=\"compendium-empty-note\">No recipes currently use this profession.</p>";
+    return `<p class="compendium-detail-lede">${escapeHtml(subclass.description)}</p>${recipes}`;
+  }
+
+  function renderEquipmentDetails(equipment: CompendiumEquipment): string {
+    const bonuses = Object.entries(equipment.bonuses);
+    const recipe = equipment.recipe;
+    return `<p class="compendium-detail-lede">${escapeHtml(formatCompendiumId(equipment.rarity))} ${escapeHtml(equipment.slot)} · ${equipment.shopAvailable ? "Available from the guild shop" : "Not sold in the guild shop"} · ${equipment.price} gold</p>
+      <h4>Bonuses</h4>
+      ${bonuses.length
+        ? renderMetricGrid(bonuses.map(([label, value]) => [label, `+${formatCompendiumNumber(value)}`]))
+        : "<p class=\"compendium-empty-note\">No stat bonuses.</p>"}
+      <h4>Class compatibility</h4>
+      <p class="compendium-detail-lede">${equipment.classIds.map(escapeHtml).join(" · ")}</p>
+      ${equipment.passiveDescription
+        ? `<h4>Passive effect</h4><p class="compendium-detail-lede">${escapeHtml(equipment.passiveDescription)}</p>`
+        : ""}
+      ${recipe
+        ? `<h4>Crafting recipe</h4>
+          <p class="compendium-detail-lede">Crafter: ${recipe.crafterSubclasses.map(formatCompendiumId).map(escapeHtml).join(" · ")} · ${recipe.goldFee} gold</p>
+          <ul class="compendium-recipe-list">${[
+            ...Object.entries(recipe.materials).map(([id, count]) => `${count} ${formatCompendiumId(id)}`),
+            ...Object.entries(recipe.blueprints ?? {}).map(([id, count]) => `${count} ${formatCompendiumId(id)}`),
+          ].map((material) => `<li>${escapeHtml(material)}</li>`).join("")}</ul>`
+        : "<p class=\"compendium-empty-note\">No crafting recipe is currently defined.</p>"}`;
+  }
+
+  function renderEnemyAbilityFacts(ability: CompendiumEnemy["abilities"][number]["definition"]): string {
+    return [
+      ability.kind ? formatCompendiumId(ability.kind) : "",
+      `Power ${ability.power}`,
+      ability.scaling ? `Scaling ${formatCompendiumId(ability.scaling)}` : "",
+      `Range ${ability.range.min}–${ability.range.max}`,
+      `Cooldown ${ability.cooldown}`,
+      ability.element ? `Element ${formatCompendiumId(ability.element)}` : "",
+      ability.status ? `${formatCompendiumId(ability.status.type)} · ${Math.round(ability.status.chance * 100)}% · ${ability.status.duration} turns` : "",
+      ability.shape ? `Shape ${formatCompendiumId(ability.shape)}` : "",
+      ability.radius !== undefined ? `Radius ${ability.radius}` : "",
+      ability.healPercent !== undefined ? `Healing ${Math.round(ability.healPercent * 100)}%` : "",
+      ability.duration !== undefined ? `Duration ${ability.duration} turns` : "",
+      ability.modifiers ? `Modifiers ${Object.entries(ability.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${value}`).join(", ")}` : "",
+      ability.movementPenalty !== undefined ? `Movement penalty ${ability.movementPenalty}` : "",
+      ability.chargeTurns !== undefined ? `Charge ${ability.chargeTurns} turns` : "",
+      ability.leapRange !== undefined ? `Leap range ${ability.leapRange}` : "",
+      ability.bonusPerTile !== undefined ? `Bonus per tile ${ability.bonusPerTile}` : "",
+      ability.maxBonusTiles !== undefined ? `Maximum bonus tiles ${ability.maxBonusTiles}` : "",
+      ability.unlockAtHpPercent !== undefined ? `Used below ${Math.round(ability.unlockAtHpPercent * 100)}% HP` : "",
+      ability.centerOnSelf ? "Centered on self" : "",
+    ].filter(Boolean).map(escapeHtml).join(" · ");
+  }
+
+  function renderEnemyDetails(enemy: CompendiumEnemy): string {
+    const stats = enemy.stats;
+    const drops = enemy.drops;
+    const abilities = enemy.abilities.length
+      ? `<h4>Abilities</h4><ul class="compendium-skill-list">${enemy.abilities.map(({ definition }) => `
+          <li class="compendium-skill"><strong>${escapeHtml(definition.name)}</strong><small>${renderEnemyAbilityFacts(definition)}</small></li>`).join("")}</ul>`
+      : "<p class=\"compendium-empty-note\">No special abilities are listed for this enemy.</p>";
+    const dropDetails = drops
+      ? `<h4>Drops</h4><p class="compendium-detail-lede">${drops.chance}% chance · ${drops.materials.map(escapeHtml).join(" · ")}</p>`
+      : "<p class=\"compendium-empty-note\">No drops are currently listed for this enemy.</p>";
+    return `<p class="compendium-detail-lede">${escapeHtml(enemy.tag)} · ${escapeHtml(enemy.role)} · ${escapeHtml(formatCompendiumId(enemy.ai))} AI · ${enemy.ranks.map(formatCompendiumId).map(escapeHtml).join(" / ")}</p>
+      <p class="compendium-detail-lede">Encounter levels ${enemy.levelRange[0]}–${enemy.levelRange[1]} · reference stats at level ${enemy.referenceLevel} (${escapeHtml(formatCompendiumId(enemy.referenceRank))})${enemy.weaknesses.length ? ` · Weak to ${enemy.weaknesses.map(formatCompendiumId).map(escapeHtml).join(", ")}` : " · No listed weaknesses"}.</p>
+      ${renderMetricGrid([
+        ["HP", stats.maxHp],
+        ["Offense", stats.offense],
+        ["Defense", stats.defense],
+        ["Magic resistance", stats.magicRes],
+        ["Status resistance", formatCompendiumPercentage(stats.statusResistance)],
+        ["Accuracy", formatCompendiumPercentage(stats.accuracy)],
+        ["Critical rate", formatCompendiumPercentage(stats.critRate)],
+        ["Evasion", formatCompendiumPercentage(stats.evasion)],
+        ["Speed", stats.speed],
+        ["Movement", stats.movement],
+        ["Attack range", `${stats.range.min}–${stats.range.max}`],
+      ])}
+      ${abilities}${dropDetails}`;
+  }
+
+  function renderCompendiumHub(): string {
+    const cards = [
+      {
+        id: "bestiary",
+        title: "Bestiary",
+        description: "Record enemies and their abilities, weaknesses, stats, and drops by defeating them.",
+        count: `${compendiumDiscoveries.bestiary.length} / ${compendiumBestiary.length}`,
+      },
+      {
+        id: "equipment",
+        title: "Equipment",
+        description: "Review discovered gear, bonuses, passive effects, class compatibility, and recipes.",
+        count: `${compendiumDiscoveries.equipment.length} / ${compendiumEquipment.length}`,
+      },
+      {
+        id: "classes",
+        title: "Classes & Subclasses",
+        description: "Browse discovered classes, promotion paths, skills, stats, and guild professions.",
+        count: `${compendiumDiscoveries.classes.length + compendiumDiscoveries.subclasses.length} / ${compendiumClassEntries.length + compendiumSubclasses.length}`,
+      },
+    ];
+    return `<p class="eyebrow">EXTRAS · FIELD LIBRARY</p>
+      <h2 id="game-menu-title">Extras</h2>
+      <p class="game-menu-lede">Discover information through play. Entries are shared across all save slots; unknown details stay hidden until encountered or acquired.</p>
+      <div class="compendium-hub">${cards.map((card) => `
+        <button type="button" class="compendium-hub-card" data-menu-action="open-compendium" data-category="${card.id}">
+          <span class="compendium-count">${escapeHtml(card.count)} DISCOVERED</span>
+          <strong>${escapeHtml(card.title)}</strong>
+          <small>${escapeHtml(card.description)}</small>
+        </button>`).join("")}</div>
+      <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`;
+  }
+
+  function renderCompendiumBrowser(): string {
+    syncCompendiumDiscoveries();
+    const listEntries = compendiumCategory === "bestiary"
+      ? compendiumBestiary.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        kind: "bestiary" as const,
+        known: compendiumDiscoveries.bestiary.includes(entry.id),
+      }))
+      : compendiumCategory === "equipment"
+        ? compendiumEquipment.map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          kind: "equipment" as const,
+          known: compendiumDiscoveries.equipment.includes(entry.id),
+        }))
+        : compendiumClassSection === "subclasses"
+          ? compendiumSubclasses.map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            kind: "subclass" as const,
+            known: compendiumDiscoveries.subclasses.includes(entry.id),
+          }))
+          : compendiumClassEntries.map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            kind: entry.kind,
+            known: compendiumDiscoveries.classes.includes(entry.id),
+          }));
+    if (!listEntries.some((entry) => entry.id === selectedCompendiumEntryId)) {
+      selectedCompendiumEntryId = listEntries[0]?.id ?? null;
+    }
+    const selected = listEntries.find((entry) => entry.id === selectedCompendiumEntryId);
+    let details = "<p class=\"compendium-empty-note\">No entries are available.</p>";
+    if (selected && !selected.known) {
+      const instruction = selected.kind === "bestiary"
+        ? "Defeat an enemy to record its entry."
+        : selected.kind === "equipment"
+          ? "Acquire or equip this item to reveal its entry."
+          : selected.kind === "subclass"
+            ? "Meet a guild member with this profession to reveal its entry."
+            : selected.kind === "promotion"
+              ? `Promote a guild member to reveal this class. Promotions become available at level ${PROMOTION_LEVEL}.`
+              : "Recruit or create a guild member with this class to reveal its entry.";
+      details = `<p class="eyebrow">LOCKED ENTRY</p>
+        <h3>Unknown entry</h3>
+        <p class="compendium-detail-lede">${escapeHtml(instruction)}</p>`;
+    } else if (selected?.kind === "bestiary") {
+      const enemy = compendiumBestiary.find((entry) => entry.id === selected.id);
+      if (enemy) details = `<p class="eyebrow">BESTIARY ENTRY</p><h3>${escapeHtml(enemy.name)}</h3>${renderEnemyDetails(enemy)}`;
+    } else if (selected?.kind === "equipment") {
+      const equipment = compendiumEquipment.find((entry) => entry.id === selected.id);
+      if (equipment) details = `<p class="eyebrow">EQUIPMENT ENTRY</p><h3>${escapeHtml(equipment.name)}</h3>${renderEquipmentDetails(equipment)}`;
+    } else if (selected?.kind === "subclass") {
+      const subclass = compendiumSubclasses.find((entry) => entry.id === selected.id);
+      if (subclass) details = `<p class="eyebrow">GUILD PROFESSION</p><h3>${escapeHtml(subclass.name)}</h3>${renderSubclassDetails(subclass)}`;
+    } else if (selected?.kind === "base") {
+      const classEntry = compendiumClasses.find((entry) => entry.id === selected.id);
+      if (classEntry) details = `<p class="eyebrow">CLASS ENTRY</p><h3>${escapeHtml(classEntry.name)}</h3>${renderClassDetails(classEntry)}`;
+    } else if (selected?.kind === "promotion") {
+      const entry = promotionEntries.get(selected.id);
+      if (entry) details = `<p class="eyebrow">PROMOTED CLASS</p><h3>${escapeHtml(entry.promotion.name)}</h3>${renderPromotionDetails(entry.promotion, entry.baseClassNames)}`;
+    }
+    const count = listEntries.filter((entry) => entry.known).length;
+    const title = compendiumCategory === "bestiary"
+      ? "Bestiary"
+      : compendiumCategory === "equipment"
+        ? "Equipment"
+        : compendiumClassSection === "classes" ? "Classes" : "Subclasses";
+    return `<p class="eyebrow">EXTRAS · COMPENDIUM</p>
+      <h2 id="game-menu-title">${title}</h2>
+      <nav class="compendium-category-tabs" aria-label="Compendium categories">
+        <button type="button" data-menu-action="compendium-category" data-category="bestiary" aria-pressed="${compendiumCategory === "bestiary"}">Bestiary</button>
+        <button type="button" data-menu-action="compendium-category" data-category="equipment" aria-pressed="${compendiumCategory === "equipment"}">Equipment</button>
+        <button type="button" data-menu-action="compendium-category" data-category="classes" aria-pressed="${compendiumCategory === "classes"}">Classes &amp; Subclasses</button>
+      </nav>
+      ${compendiumCategory === "classes" ? `<nav class="compendium-section-tabs" aria-label="Class directory">
+        <button type="button" data-menu-action="compendium-section" data-section="classes" aria-pressed="${compendiumClassSection === "classes"}">Classes</button>
+        <button type="button" data-menu-action="compendium-section" data-section="subclasses" aria-pressed="${compendiumClassSection === "subclasses"}">Subclasses</button>
+      </nav>` : ""}
+      <p class="compendium-progress">${count} of ${listEntries.length} entries discovered</p>
+      <div class="compendium-layout">
+        <nav class="compendium-entry-list" aria-label="${escapeHtml(title)} entries">
+          ${listEntries.map((entry, index) => `
+            <button type="button" class="compendium-entry${entry.known ? "" : " is-locked"}${selected?.id === entry.id ? " is-selected" : ""}" data-menu-action="select-compendium-entry" data-entry-id="${escapeHtml(entry.id)}" aria-pressed="${selected?.id === entry.id}">
+              <span>${String(index + 1).padStart(2, "0")}</span>
+              <strong>${entry.known ? escapeHtml(entry.name) : "Unknown entry"}</strong>
+              <small>${entry.known ? "Discovered" : "Locked"}</small>
+            </button>`).join("")}
+        </nav>
+        <section class="compendium-detail" aria-live="polite">${details}</section>
+      </div>
+      <button class="game-menu-back" type="button" data-menu-action="extras">Back to Extras</button>`;
+  }
+
   function renderGameMenu(page: GameMenuPage): void {
+    syncCompendiumDiscoveries();
     const selectableBattles = chapterMaps
       .filter((map) => map.id !== "m3-mechanics-lab")
       .map((map) => `<option value="${escapeHtml(map.id)}"${map.id === activeMap.id ? " selected" : ""}>${escapeHtml(map.title)}</option>`)
@@ -899,7 +1324,14 @@ export function mountApp(root: HTMLElement): void {
     const selectedHasData = Boolean(selectedSummary?.battle || selectedSummary?.guild);
     const copySourceSummary = saveSlotSummaries.find((summary) => summary.id === copySourceSaveSlot);
     const copySourceHasData = Boolean(copySourceSummary?.battle || copySourceSummary?.guild);
+    const hasAlternateCopySource = saveSlotSummaries.some((summary) =>
+      summary.id !== selectedSaveSlot && Boolean(summary.battle || summary.guild),
+    );
     const slotLabel = (slot: SaveSlotId): string => `Save ${SAVE_SLOT_IDS.indexOf(slot) + 1}`;
+    const slotManagementActions = `
+      <button type="button" data-menu-action="restart-chapter" ${selectedSaveSlot !== activeSaveSlot || !hasExistingCampaign ? "disabled" : ""}>Restart active chapter</button>
+      <button type="button" data-menu-action="copy-data" ${!hasAlternateCopySource ? "disabled" : ""}>Copy data</button>
+      <button type="button" data-menu-action="erase-data" ${!selectedHasData ? "disabled" : ""}>Erase data</button>`;
     const slotDescription = (slot: SaveSlotId): string => {
       const summary = saveSlotSummaries.find((candidate) => candidate.id === slot);
       if (!summary?.battle && !summary?.guild) return "— No data —";
@@ -951,12 +1383,19 @@ export function mountApp(root: HTMLElement): void {
           <button class="game-menu-back" type="button" data-menu-action="save-manager">Back to save slots</button>`
         : saveManagerMode === "new-game"
           ? `<p class="save-slot-note">Choose where this new campaign will be stored. Existing data in that slot will require confirmation before it is replaced.</p>
-            <button class="game-menu-primary" type="button" data-menu-action="begin-new-game-slot">Continue with ${escapeHtml(slotLabel(selectedSaveSlot))}</button>`
+              <div class="game-menu-actions">
+                <button class="game-menu-primary" type="button" data-menu-action="begin-new-game-slot">Continue with ${escapeHtml(slotLabel(selectedSaveSlot))}</button>
+                ${slotManagementActions}
+              </div>
+              <button class="game-menu-back" type="button" data-menu-action="new-game">Back to game modes</button>`
         : `<div class="game-menu-actions">
             <button class="game-menu-primary" type="button" data-menu-action="load-selected" ${!selectedHasData ? "disabled" : ""}>Load this data</button>
             <button type="button" data-menu-action="save-selected" ${!hasExistingCampaign ? "disabled" : ""}>Save current progress here</button>
+              ${slotManagementActions}
+              <button type="button" data-menu-action="guild" ${selectedSaveSlot !== activeSaveSlot || !selectedHasData ? "disabled" : ""}>Open Guild Hall</button>
+              <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>
           </div>
-          <p class="save-slot-note">Each slot stores its own guild and chapter autosaves.</p>`;
+            <p class="save-slot-note">Each slot stores its own guild and chapter autosaves. Restart is available for the active save slot.</p>`;
     const content = page === "title"
       ? `
         <p class="eyebrow">A TACTICAL FANTASY PROTOTYPE</p>
@@ -973,22 +1412,29 @@ export function mountApp(root: HTMLElement): void {
             <button class="game-menu-home-option" type="button" data-menu-action="continue" ${!hasExistingCampaign ? "disabled" : ""}>
               <span>01</span><strong>Resume Chapter</strong><small>${hasExistingCampaign ? `Continue ${escapeHtml(activeMap.title)} from ${escapeHtml(slotLabel(activeSaveSlot))}.` : "No campaign is saved in the selected slot."}</small>
             </button>
-            <button class="game-menu-home-option" type="button" data-menu-action="restart-chapter" ${!hasExistingCampaign ? "disabled" : ""}>
-              <span>02</span><strong>Restart Chapter</strong><small>Start ${escapeHtml(activeMap.title)} over from the beginning.</small>
-            </button>
-            <button class="game-menu-home-option" type="button" data-menu-action="copy-data">
-              <span>03</span><strong>Copy Data</strong><small>Copy a campaign into another save slot.</small>
-            </button>
-            <button class="game-menu-home-option" type="button" data-menu-action="erase-data">
-              <span>04</span><strong>Erase Data</strong><small>Erase one selected save slot.</small>
-            </button>
             <button class="game-menu-home-option" type="button" data-menu-action="new-game">
-              <span>05</span><strong>New Game</strong><small>Start a new campaign in ${escapeHtml(slotLabel(activeSaveSlot))}.</small>
+              <span>02</span><strong>New Game</strong><small>Start a new campaign.</small>
+            </button>
+            <button class="game-menu-home-option" type="button" data-menu-action="saves">
+              <span>03</span><strong>Load Game</strong><small>Load or manage a campaign save.</small>
+            </button>
+            <button class="game-menu-home-option" type="button" data-menu-action="settings">
+              <span>04</span><strong>Settings</strong><small>Adjust interface motion.</small>
+            </button>
+            <button class="game-menu-home-option" type="button" data-menu-action="tutorial">
+              <span>05</span><strong>Field Guide</strong><small>Review controls and battle basics.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="extras">
-              <span>06</span><strong>Extras</strong><small>Settings, field guide, guild hall, and save data.</small>
+              <span>06</span><strong>Extras</strong><small>Browse the Bestiary, Equipment, Classes, and Subclasses.</small>
+            </button>
+            <button class="game-menu-home-option" type="button" data-menu-action="quit">
+              <span>07</span><strong>Quit</strong><small>Return to the title screen.</small>
             </button>
           </div>`
+        : page === "extras"
+          ? renderCompendiumHub()
+          : page === "compendium"
+            ? renderCompendiumBrowser()
         : page === "modes"
           ? `
             <p class="eyebrow">CHOOSE YOUR PATH</p>
@@ -1022,7 +1468,7 @@ export function mountApp(root: HTMLElement): void {
             : page === "saves"
               ? `
                 <p class="eyebrow">CAMPAIGN RECORDS · ${saveManagerMode.toUpperCase()}</p>
-                <h2 id="game-menu-title">${saveManagerMode === "copy" ? "Copy Data" : saveManagerMode === "erase" ? "Erase Data" : saveManagerMode === "new-game" ? "New Game · Choose a Slot" : "Save &amp; Load"}</h2>
+                <h2 id="game-menu-title">${saveManagerMode === "copy" ? "Copy Data" : saveManagerMode === "erase" ? "Erase Data" : saveManagerMode === "new-game" ? "New Game · Choose a Slot" : "Load Game"}</h2>
                 <div class="save-manager-layout">
                   <div class="save-slot-list" role="group" aria-label="Save slots">${saveSlotChoices}</div>
                   <section class="save-slot-detail" aria-live="polite">
@@ -1075,21 +1521,9 @@ export function mountApp(root: HTMLElement): void {
                         <p class="game-menu-lede">The current battle progress in ${escapeHtml(slotLabel(activeSaveSlot))} will be replaced with a fresh start.</p>
                         <div class="game-menu-actions">
                           <button class="game-menu-primary" type="button" data-menu-action="confirm-restart">Restart chapter</button>
-                          <button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>
+                          <button class="game-menu-back" type="button" data-menu-action="save-manager">Cancel</button>
                         </div>`
-                      : page === "extras"
-                        ? `
-                          <p class="eyebrow">FIELD GUIDE · COMPANY · PREFERENCES</p>
-                          <h2 id="game-menu-title">Extras</h2>
-                          <div class="game-menu-home-list">
-                            <button class="game-menu-home-option" type="button" data-menu-action="modes"><span>00</span><strong>Game Modes</strong><small>Choose campaign or skirmish.</small></button>
-                            <button class="game-menu-home-option" type="button" data-menu-action="saves"><span>01</span><strong>Save &amp; Load</strong><small>Choose, copy, or manage campaign slots.</small></button>
-                            <button class="game-menu-home-option" type="button" data-menu-action="guild" ${!hasExistingCampaign ? "disabled" : ""}><span>02</span><strong>Guild Hall</strong><small>Review your roster, supplies, and dispatches.</small></button>
-                            <button class="game-menu-home-option" type="button" data-menu-action="tutorial"><span>03</span><strong>Field Guide</strong><small>Quick controls and battle basics.</small></button>
-                            <button class="game-menu-home-option" type="button" data-menu-action="settings"><span>04</span><strong>Settings</strong><small>Adjust interface motion.</small></button>
-                          </div>
-                          <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`
-                        : page === "options"
+                      : page === "options"
                           ? `
                             <p class="eyebrow">FIELD OPTIONS</p>
                             <h2 id="game-menu-title">Pause &amp; options</h2>
@@ -1110,7 +1544,7 @@ export function mountApp(root: HTMLElement): void {
                                 <li><b>Inspect the field</b><span>Hover over terrain for a preview, left-click an enemy to preview its range, and right-click a unit or terrain tile for details. Use Field Options for pause and settings.</span></li>
                                 <li><b>Move the map</b><span>Drag to pan, scroll to zoom, or use Fit map to reset the view.</span></li>
                               </ul>
-                              <button class="game-menu-back" type="button" data-menu-action="extras">Back to extras</button>`
+                              <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`
                             : page === "character-create"
                               ? `
                                 <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
@@ -1148,14 +1582,9 @@ export function mountApp(root: HTMLElement): void {
                                   <span><strong>Reduce interface motion</strong><small>Limit decorative transitions in menus and panels.</small></span>
                                 </label>
                                 <p class="game-menu-footnote">This preference applies for the current session.</p>
-                                <button class="game-menu-back" type="button" data-menu-action="extras">Back to extras</button>`;
+                                <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`;
     gameMenuContent.innerHTML = `
       <section class="game-menu-page game-menu-page--${page}">
-        ${page !== "title" && page !== "character-create"
-          ? page === "options"
-            ? `<p class="game-menu-home-link game-menu-home-link--static">WARDFIRE <span>· MAIN MENU</span></p>`
-            : `<button class="game-menu-home-link" type="button" data-menu-action="home">WARDFIRE <span>· MAIN MENU</span></button>`
-          : ""}
         ${content}
       </section>`;
   }
@@ -1173,9 +1602,9 @@ export function mountApp(root: HTMLElement): void {
     hasExistingCampaign = Boolean(activeSummary?.battle || activeSummary?.guild);
   }
 
-  function openSaveManager(mode: SaveManagerMode): void {
+  function openSaveManager(mode: SaveManagerMode, initialSlot = activeSaveSlot): void {
     saveManagerMode = mode;
-    selectedSaveSlot = activeSaveSlot;
+    selectedSaveSlot = initialSlot;
     copySourceSaveSlot = activeSaveSlot;
     openGameMenu("saves");
     void refreshSaveSlotSummaries()
@@ -2429,6 +2858,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function render(): void {
+    syncCompendiumDiscoveries();
     updateChapterHeading();
     const unit = selectedPlayer();
     const canAct = !!unit && isPlayerReady(unit) && !resolvingPhase && !retreated;
@@ -3390,6 +3820,42 @@ export function mountApp(root: HTMLElement): void {
         case "home":
           renderGameMenu("home");
           break;
+        case "extras":
+          renderGameMenu("extras");
+          break;
+        case "open-compendium": {
+          const category = button.dataset.category;
+          if (category === "bestiary" || category === "equipment" || category === "classes") {
+            compendiumCategory = category;
+            compendiumClassSection = "classes";
+            selectedCompendiumEntryId = null;
+            renderGameMenu("compendium");
+          }
+          break;
+        }
+        case "compendium-category": {
+          const category = button.dataset.category;
+          if (category === "bestiary" || category === "equipment" || category === "classes") {
+            compendiumCategory = category;
+            selectedCompendiumEntryId = null;
+            renderGameMenu("compendium");
+          }
+          break;
+        }
+        case "compendium-section": {
+          const section = button.dataset.section;
+          if (section === "classes" || section === "subclasses") {
+            compendiumCategory = "classes";
+            compendiumClassSection = section;
+            selectedCompendiumEntryId = null;
+            renderGameMenu("compendium");
+          }
+          break;
+        }
+        case "select-compendium-entry":
+          selectedCompendiumEntryId = button.dataset.entryId ?? null;
+          renderGameMenu("compendium");
+          break;
         case "new-campaign":
           renderGameMenu("character-create");
           break;
@@ -3402,6 +3868,9 @@ export function mountApp(root: HTMLElement): void {
           openSaveManager("new-game");
           break;
         case "title":
+          renderGameMenu("title");
+          break;
+        case "quit":
           renderGameMenu("title");
           break;
         case "continue":
@@ -3450,10 +3919,10 @@ export function mountApp(root: HTMLElement): void {
           openSaveManager("manage");
           break;
         case "copy-data":
-          openSaveManager("copy");
+          openSaveManager("copy", selectedSaveSlot);
           break;
         case "erase-data":
-          openSaveManager("erase");
+          openSaveManager("erase", selectedSaveSlot);
           break;
         case "save-manager":
           renderGameMenu("saves");
@@ -3555,10 +4024,6 @@ export function mountApp(root: HTMLElement): void {
             console.error("Wardfire could not erase the selected save slot.", error);
             renderGameMenu("erase-confirm");
           }
-          break;
-        case "extras":
-          gameMenuIntent = "play";
-          renderGameMenu("extras");
           break;
         case "save-current":
           try {
