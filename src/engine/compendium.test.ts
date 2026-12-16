@@ -9,6 +9,7 @@ import {
   getCompendiumEquipment,
   getCompendiumSubclasses,
   getDefeatedBestiaryEntryIds,
+  formatCompendiumNumber,
 } from "./compendium";
 import {
   emptyCompendiumDiscoveries,
@@ -57,6 +58,11 @@ describe("global compendium discoveries", () => {
 });
 
 describe("compendium catalogs", () => {
+  it("rounds displayed numeric values to at most two decimal places", () => {
+    expect(formatCompendiumNumber(15.200000000000001)).toBe("15.2");
+    expect(formatCompendiumNumber(1.236)).toBe("1.24");
+  });
+
   it("builds a level-one combat reference and promotion paths for every base class", () => {
     const classes = getCompendiumClasses();
 

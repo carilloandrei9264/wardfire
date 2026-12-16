@@ -14,6 +14,7 @@ import {
 } from "./engine/combat";
 import {
   formatCompendiumId,
+  formatCompendiumNumber,
   getCompendiumBestiary,
   getCompendiumClasses,
   getCompendiumEquipment,
@@ -986,11 +987,7 @@ export function mountApp(root: HTMLElement): void {
 
   function renderMetricGrid(metrics: [string, string | number][]): string {
     return `<dl class="compendium-metrics">${metrics.map(([label, value]) => `
-      <div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value))}</dd></div>`).join("")}</dl>`;
-  }
-
-  function formatCompendiumNumber(value: number): string {
-    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+      <div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(typeof value === "number" ? formatCompendiumNumber(value) : value)}</dd></div>`).join("")}</dl>`;
   }
 
   function formatCompendiumPercentage(value: number): string {
@@ -1000,31 +997,31 @@ export function mountApp(root: HTMLElement): void {
   function renderSkillFacts(skill: CompendiumSkill["definition"]): string {
     const facts = [
       skill.kind,
-      `Unlocks at level ${skill.unlockLevel}`,
-      `${formatCompendiumId(skill.target)} · Range ${skill.range.min}–${skill.range.max}`,
+      `Unlocks at level ${formatCompendiumNumber(skill.unlockLevel)}`,
+      `${formatCompendiumId(skill.target)} · Range ${formatCompendiumNumber(skill.range.min)}–${formatCompendiumNumber(skill.range.max)}`,
       [
-        skill.cost.stm ? `${skill.cost.stm} STM` : "",
-        skill.cost.mp ? `${skill.cost.mp} MP` : "",
+        skill.cost.stm ? `${formatCompendiumNumber(skill.cost.stm)} STM` : "",
+        skill.cost.mp ? `${formatCompendiumNumber(skill.cost.mp)} MP` : "",
       ].filter(Boolean).join(" / ") ? `Cost ${[
-        skill.cost.stm ? `${skill.cost.stm} STM` : "",
-        skill.cost.mp ? `${skill.cost.mp} MP` : "",
+        skill.cost.stm ? `${formatCompendiumNumber(skill.cost.stm)} STM` : "",
+        skill.cost.mp ? `${formatCompendiumNumber(skill.cost.mp)} MP` : "",
       ].filter(Boolean).join(" / ")}` : "No resource cost",
-      `Cooldown ${skill.cooldown}`,
-      skill.power !== undefined ? `Power ${skill.power}` : "",
+      `Cooldown ${formatCompendiumNumber(skill.cooldown)}`,
+      skill.power !== undefined ? `Power ${formatCompendiumNumber(skill.power)}` : "",
       skill.scaling ? `Scaling ${formatCompendiumId(skill.scaling)}` : "",
       skill.element ? `Element ${formatCompendiumId(skill.element)}` : "",
       skill.shape ? `Shape ${formatCompendiumId(skill.shape)}` : "",
-      skill.radius !== undefined ? `Radius ${skill.radius}` : "",
+      skill.radius !== undefined ? `Radius ${formatCompendiumNumber(skill.radius)}` : "",
       skill.status ? `${formatCompendiumId(skill.status.type)} · ${Math.round(skill.status.chance * 100)}% · ${skill.status.duration} turns` : "",
-      skill.accuracyBonus !== undefined ? `Accuracy ${skill.accuracyBonus >= 0 ? "+" : ""}${skill.accuracyBonus}` : "",
+      skill.accuracyBonus !== undefined ? `Accuracy ${skill.accuracyBonus >= 0 ? "+" : ""}${formatCompendiumNumber(skill.accuracyBonus)}` : "",
       skill.healPercent !== undefined ? `Healing ${Math.round(skill.healPercent * 100)}%` : "",
       skill.duration !== undefined ? `Duration ${skill.duration} turns` : "",
-      skill.modifiers ? `Modifiers ${Object.entries(skill.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${value}`).join(", ")}` : "",
-      skill.debuff ? `${formatCompendiumId(skill.debuff.stat)} ${skill.debuff.amount >= 0 ? "+" : ""}${skill.debuff.amount} · ${skill.debuff.duration} turns` : "",
-      skill.tauntRadius !== undefined ? `Taunt radius ${skill.tauntRadius}` : "",
+      skill.modifiers ? `Modifiers ${Object.entries(skill.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${formatCompendiumNumber(value)}`).join(", ")}` : "",
+      skill.debuff ? `${formatCompendiumId(skill.debuff.stat)} ${skill.debuff.amount >= 0 ? "+" : ""}${formatCompendiumNumber(skill.debuff.amount)} · ${formatCompendiumNumber(skill.debuff.duration)} turns` : "",
+      skill.tauntRadius !== undefined ? `Taunt radius ${formatCompendiumNumber(skill.tauntRadius)}` : "",
       skill.damagePercent !== undefined ? `Damage ${Math.round(skill.damagePercent * 100)}%` : "",
-      skill.chargeTurns !== undefined ? `Charge ${skill.chargeTurns} turns` : "",
-      skill.usesPerBattle !== undefined ? `${skill.usesPerBattle} uses per battle` : "",
+      skill.chargeTurns !== undefined ? `Charge ${formatCompendiumNumber(skill.chargeTurns)} turns` : "",
+      skill.usesPerBattle !== undefined ? `${formatCompendiumNumber(skill.usesPerBattle)} uses per battle` : "",
       skill.spirit ? `Spirit ${formatCompendiumId(skill.spirit)}` : "",
     ].filter(Boolean);
     return facts.map((fact) => escapeHtml(fact)).join(" · ");
@@ -1137,22 +1134,22 @@ export function mountApp(root: HTMLElement): void {
   function renderEnemyAbilityFacts(ability: CompendiumEnemy["abilities"][number]["definition"]): string {
     return [
       ability.kind ? formatCompendiumId(ability.kind) : "",
-      `Power ${ability.power}`,
+      `Power ${formatCompendiumNumber(ability.power)}`,
       ability.scaling ? `Scaling ${formatCompendiumId(ability.scaling)}` : "",
-      `Range ${ability.range.min}–${ability.range.max}`,
-      `Cooldown ${ability.cooldown}`,
+      `Range ${formatCompendiumNumber(ability.range.min)}–${formatCompendiumNumber(ability.range.max)}`,
+      `Cooldown ${formatCompendiumNumber(ability.cooldown)}`,
       ability.element ? `Element ${formatCompendiumId(ability.element)}` : "",
       ability.status ? `${formatCompendiumId(ability.status.type)} · ${Math.round(ability.status.chance * 100)}% · ${ability.status.duration} turns` : "",
       ability.shape ? `Shape ${formatCompendiumId(ability.shape)}` : "",
-      ability.radius !== undefined ? `Radius ${ability.radius}` : "",
+      ability.radius !== undefined ? `Radius ${formatCompendiumNumber(ability.radius)}` : "",
       ability.healPercent !== undefined ? `Healing ${Math.round(ability.healPercent * 100)}%` : "",
       ability.duration !== undefined ? `Duration ${ability.duration} turns` : "",
-      ability.modifiers ? `Modifiers ${Object.entries(ability.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${value}`).join(", ")}` : "",
-      ability.movementPenalty !== undefined ? `Movement penalty ${ability.movementPenalty}` : "",
-      ability.chargeTurns !== undefined ? `Charge ${ability.chargeTurns} turns` : "",
-      ability.leapRange !== undefined ? `Leap range ${ability.leapRange}` : "",
-      ability.bonusPerTile !== undefined ? `Bonus per tile ${ability.bonusPerTile}` : "",
-      ability.maxBonusTiles !== undefined ? `Maximum bonus tiles ${ability.maxBonusTiles}` : "",
+      ability.modifiers ? `Modifiers ${Object.entries(ability.modifiers).map(([key, value]) => `${formatCompendiumId(key)} ${value >= 0 ? "+" : ""}${formatCompendiumNumber(value)}`).join(", ")}` : "",
+      ability.movementPenalty !== undefined ? `Movement penalty ${formatCompendiumNumber(ability.movementPenalty)}` : "",
+      ability.chargeTurns !== undefined ? `Charge ${formatCompendiumNumber(ability.chargeTurns)} turns` : "",
+      ability.leapRange !== undefined ? `Leap range ${formatCompendiumNumber(ability.leapRange)}` : "",
+      ability.bonusPerTile !== undefined ? `Bonus per tile ${formatCompendiumNumber(ability.bonusPerTile)}` : "",
+      ability.maxBonusTiles !== undefined ? `Maximum bonus tiles ${formatCompendiumNumber(ability.maxBonusTiles)}` : "",
       ability.unlockAtHpPercent !== undefined ? `Used below ${Math.round(ability.unlockAtHpPercent * 100)}% HP` : "",
       ability.centerOnSelf ? "Centered on self" : "",
     ].filter(Boolean).map(escapeHtml).join(" · ");
@@ -1290,11 +1287,6 @@ export function mountApp(root: HTMLElement): void {
         : compendiumClassSection === "classes" ? "Classes" : "Subclasses";
     return `<p class="eyebrow">EXTRAS · COMPENDIUM</p>
       <h2 id="game-menu-title">${title}</h2>
-      <nav class="compendium-category-tabs" aria-label="Compendium categories">
-        <button type="button" data-menu-action="compendium-category" data-category="bestiary" aria-pressed="${compendiumCategory === "bestiary"}">Bestiary</button>
-        <button type="button" data-menu-action="compendium-category" data-category="equipment" aria-pressed="${compendiumCategory === "equipment"}">Equipment</button>
-        <button type="button" data-menu-action="compendium-category" data-category="classes" aria-pressed="${compendiumCategory === "classes"}">Classes &amp; Subclasses</button>
-      </nav>
       ${compendiumCategory === "classes" ? `<nav class="compendium-section-tabs" aria-label="Class directory">
         <button type="button" data-menu-action="compendium-section" data-section="classes" aria-pressed="${compendiumClassSection === "classes"}">Classes</button>
         <button type="button" data-menu-action="compendium-section" data-section="subclasses" aria-pressed="${compendiumClassSection === "subclasses"}">Subclasses</button>
@@ -3828,15 +3820,6 @@ export function mountApp(root: HTMLElement): void {
           if (category === "bestiary" || category === "equipment" || category === "classes") {
             compendiumCategory = category;
             compendiumClassSection = "classes";
-            selectedCompendiumEntryId = null;
-            renderGameMenu("compendium");
-          }
-          break;
-        }
-        case "compendium-category": {
-          const category = button.dataset.category;
-          if (category === "bestiary" || category === "equipment" || category === "classes") {
-            compendiumCategory = category;
             selectedCompendiumEntryId = null;
             renderGameMenu("compendium");
           }

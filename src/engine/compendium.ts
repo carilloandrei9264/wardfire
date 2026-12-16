@@ -333,3 +333,7 @@ function createBestiaryEntry(enemy: EnemyUnit, level: number): CompendiumEnemy {
 export function formatCompendiumId(value: string): string {
   return toDisplayName(value);
 }
+
+export function formatCompendiumNumber(value: number): string {
+  return String(Number(value.toFixed(2)));
+}

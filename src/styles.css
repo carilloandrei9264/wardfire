@@ -1053,23 +1053,6 @@ button {
   .canvas-viewport {
     height: min(86vh, 800px);
   }
-
-  .compendium-hub {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .compendium-layout {
-    height: auto;
-    min-height: 0;
-  }
-
-  .compendium-entry-list {
-    max-height: 16rem;
-  }
-
-  .compendium-detail {
-    max-height: 35rem;
-  }
 }
 
 @media (max-width: 1120px) {
@@ -3478,7 +3461,6 @@ button.game-menu-card:hover {
 }
 
 .compendium-hub-card:focus-visible,
-.compendium-category-tabs button:focus-visible,
 .compendium-section-tabs button:focus-visible,
 .compendium-entry:focus-visible {
   outline: 2px solid var(--accent);
@@ -3505,16 +3487,16 @@ button.game-menu-card:hover {
   line-height: 1.5;
 }
 
-.compendium-category-tabs,
 .compendium-section-tabs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
+  width: 100%;
   margin-top: var(--space-2);
 }
 
-.compendium-category-tabs button,
 .compendium-section-tabs button {
+  width: 100%;
   min-height: 2.5rem;
   padding: 0 var(--space-2);
   border: 1px solid rgba(215, 232, 218, 0.18);
@@ -3526,7 +3508,6 @@ button.game-menu-card:hover {
   cursor: pointer;
 }
 
-.compendium-category-tabs button[aria-pressed="true"],
 .compendium-section-tabs button[aria-pressed="true"] {
   border-color: rgba(198, 219, 150, 0.72);
   color: #f0f3e8;
@@ -3541,7 +3522,9 @@ button.game-menu-card:hover {
 .compendium-layout {
   display: grid;
   grid-template-columns: var(--detail-grid-columns);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--layout-gap);
+  align-items: stretch;
   height: clamp(21rem, 52vh, 36rem);
   min-height: 21rem;
   margin: 0 0 var(--space-2);
@@ -3551,6 +3534,8 @@ button.game-menu-card:hover {
 .compendium-detail {
   min-width: 0;
   min-height: 0;
+  height: 100%;
+  max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid rgba(198, 219, 150, 0.2);
@@ -3909,6 +3894,22 @@ button.game-menu-card:hover {
     min-height: 3.5rem;
     padding-inline: var(--space-1);
     text-align: center;
+  }
+
+  .compendium-hub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compendium-layout {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: repeat(2, 16rem);
+  }
+
+  .compendium-entry-list,
+  .compendium-detail {
+    height: 16rem;
+    max-height: 16rem;
   }
 }
 
