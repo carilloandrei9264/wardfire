@@ -168,6 +168,14 @@ export class BattleMapView {
     this.draw();
   }
 
+  getPositionAtClientPoint(clientX: number, clientY: number): GridPosition | null {
+    const bounds = this.canvas.getBoundingClientRect();
+    return this.getPositionAtPoint({
+      x: clientX - bounds.left,
+      y: clientY - bounds.top,
+    });
+  }
+
   private installInputHandlers(): void {
     this.canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) {

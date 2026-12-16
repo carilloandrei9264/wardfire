@@ -519,18 +519,6 @@ button {
   color: #f0c4aa;
 }
 
-.battle-message {
-  min-height: 34px;
-  margin: 10px 0 0;
-  color: #a4b09f;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.battle-message--error {
-  color: #f09a87;
-}
-
 .unit-marker {
   width: 10px;
   height: 24px;
@@ -2391,10 +2379,6 @@ body.app-page-active {
   outline-offset: 2px;
 }
 
-.battle-message--error {
-  color: #f09a87;
-}
-
 @media (max-width: 760px) {
   .unit-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2508,8 +2492,7 @@ body {
 
 .app-shell .chapter-heading .eyebrow,
 .app-shell .phase-help,
-.app-shell .turn-label,
-.app-shell .battle-message {
+.app-shell .turn-label {
   font-size: 0.875rem;
 }
 
@@ -4436,6 +4419,10 @@ button.game-menu-card:hover {
   display: none;
 }
 
+.battle-actions-popover button:disabled {
+  pointer-events: none;
+}
+
 .battle-actions-popover .unit-detail {
   margin: 0 0 8px;
   padding: 8px;
@@ -4476,16 +4463,28 @@ button.game-menu-card:hover {
   flex-wrap: wrap;
 }
 
-.map-footer .battle-message {
-  flex: 1 1 240px;
+.map-toolbar {
   min-height: 0;
-  margin: 0;
-  color: #a4b09f;
+  gap: 8px;
+  padding: 6px 12px;
+}
+
+.app-shell .map-toolbar .camera-controls button,
+.app-shell .map-toolbar .map-tools button {
+  min-height: 32px;
   font-size: 0.8rem;
 }
 
-.map-footer .battle-message--error {
-  color: #f09a87;
+.app-shell .map-toolbar .camera-controls button {
+  height: 32px;
+}
+
+.app-shell .map-toolbar .camera-controls button:last-child {
+  font-size: 0.8rem;
+}
+
+.app-shell .map-toolbar .map-tools button {
+  padding-inline: 10px;
 }
 
 @media (min-width: 1121px) {

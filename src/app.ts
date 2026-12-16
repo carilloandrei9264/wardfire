@@ -547,7 +547,6 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
-            <span data-battle-message class="battle-message" role="status" aria-live="polite">Loading battle save…</span>
             <span>Click an ally to act or an enemy to preview range <b>·</b> Hover for previews <b>·</b> R / right-click for details <b>·</b> Field Options opens pause/settings <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
           </div>
         </section>
@@ -609,7 +608,6 @@ export function mountApp(root: HTMLElement): void {
   const battleActions = requireElement<HTMLElement>("[data-battle-actions]");
   const skillList = requireElement<HTMLElement>("[data-skill-list]");
   const itemList = requireElement<HTMLElement>("[data-item-list]");
-  const battleMessage = requireElement<HTMLElement>("[data-battle-message]");
   const forecastPanel = requireElement<HTMLElement>("[data-forecast]");
   const inventoryPanel = requireElement<HTMLElement>("[data-inventory]");
   const mapUnitHud = requireElement<HTMLElement>("[data-map-unit-hud]");
@@ -852,6 +850,7 @@ export function mountApp(root: HTMLElement): void {
   let interactionLocked = false;
   let retreated = false;
   let selectedEnemyId: string | null = null;
+  let battleActionsDismissed = false;
   let enemyThreatVisible = false;
   let battleLogOpen = false;
   let hoveredPosition: GridPosition | null = null;
@@ -867,6 +866,43 @@ export function mountApp(root: HTMLElement): void {
       zoomLevel.textContent = `${zoom}×`;
     },
   );
+
+  function hasDifferentUnitAtPosition(position: GridPosition): boolean {
+    return state.players.some(
+      (player) =>
+        !player.defeated &&
+        player.id !== selectedUnitId &&
+        samePosition(player.position, position),
+    ) || getVisibleEnemies(state).some(
+      (enemy) =>
+        enemy.hp > 0 &&
+        !enemy.defeated &&
+        enemy.id !== selectedUnitId &&
+        samePosition(enemy.position, position),
+    );
+  }
+
+  battleActions.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+
+    const position = view.getPositionAtClientPoint(event.clientX, event.clientY);
+    if (!position) {
+      return;
+    }
+
+    const isDifferentUnit = hasDifferentUnitAtPosition(position);
+    const isActionControl = target.closest("button, summary, input, select, textarea");
+    if (isActionControl && !isDifferentUnit) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    handleTileClick(position);
+  });
 
   function escapeHtml(value: string): string {
     return value.replace(/[&<>"']/g, (character) => {
@@ -3009,11 +3045,12 @@ export function mountApp(root: HTMLElement): void {
     render();
   }
 
-  function selectPlayer(unitId: string): void {
+  function selectPlayer(unitId: string, showActions = true): void {
     const player = state.players.find((candidate) => candidate.id === unitId);
     if (!player) {
       return;
     }
+    battleActionsDismissed = !showActions;
     selectedEnemyId = null;
     let revertedUnitName: string | null = null;
     const previousUnit = selectedPlayer();
@@ -3226,7 +3263,7 @@ export function mountApp(root: HTMLElement): void {
       skillList.innerHTML = "";
       itemList.innerHTML = `<small>No unit selected.</small>`;
     } else {
-      battleActions.hidden = false;
+      battleActions.hidden = battleActionsDismissed;
       const skills = getPlayerSkills(state, unit.id);
       const skillButtons = skills.map(({ id, skill, available, reason }) => `
         <button type="button" class="skill-button" data-skill="${escapeHtml(id)}" ${!canAct || !available ? "disabled" : ""} title="${escapeHtml(reason ?? `${skill.name} · ${skill.cooldown} turn cooldown`)}">
@@ -3321,8 +3358,6 @@ export function mountApp(root: HTMLElement): void {
       ${state.materials.length ? `<p class="detail-prompt">Materials: ${state.materials.map(escapeHtml).join(", ")}</p>` : ""}
     `;
 
-    battleMessage.textContent = message;
-    battleMessage.classList.toggle("battle-message--error", message.toLowerCase().includes("failed"));
     const battleLogActors = [
       ...state.players.map((player) => ({ name: player.name, side: "player" as const })),
       ...state.enemies.map((enemy) => ({ name: enemy.name, side: "enemy" as const })),
@@ -3581,6 +3616,9 @@ export function mountApp(root: HTMLElement): void {
     if (resolvingPhase || interactionLocked || retreated) {
       return;
     }
+    if (mode !== "attack" && mode !== "skill" && mode !== "item") {
+      battleActionsDismissed = true;
+    }
     const playerAtPosition = state.players.find(
       (player) => !player.defeated && samePosition(player.position, position),
     );
@@ -3595,12 +3633,14 @@ export function mountApp(root: HTMLElement): void {
       return;
     }
     if (playerAtPosition && mode !== "skill" && mode !== "item") {
+      const showActions = selectedUnitId === null || selectedUnitId === playerAtPosition.id;
+      battleActionsDismissed = !showActions;
       if (playerAtPosition.id === selectedUnitId && mode === "move") {
         mode = "inspect";
         message = `${playerAtPosition.name}'s movement preview is closed. Select them again to reopen it.`;
         render();
       } else {
-        selectPlayer(playerAtPosition.id);
+        selectPlayer(playerAtPosition.id, showActions);
       }
       return;
     }
