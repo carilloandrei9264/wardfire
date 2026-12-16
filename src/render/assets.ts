@@ -6,7 +6,28 @@ import beastkinSpriteUrl from "/assets/arts/character-art/sprites/beastkin.png?u
 import dwarfSpriteUrl from "/assets/arts/character-art/sprites/dwarf.png?url";
 import elfSpriteUrl from "/assets/arts/character-art/sprites/elf.png?url";
 import humanSpriteUrl from "/assets/arts/character-art/sprites/human.png?url";
+import beastkinPreviewUrl from "/assets/arts/character-art/sprites/x4/beastkin.png?url";
+import dwarfPreviewUrl from "/assets/arts/character-art/sprites/x4/dwarf.png?url";
+import elfPreviewUrl from "/assets/arts/character-art/sprites/x4/elf.png?url";
+import humanPreviewUrl from "/assets/arts/character-art/sprites/x4/human.png?url";
+import type { PlayerClassId, PlayerRaceId } from "../engine/character-catalog";
 import type { PlayerRace } from "../engine/map";
+
+const characterPreviewUrls: Record<PlayerRaceId, string> = {
+  human: humanPreviewUrl,
+  elf: elfPreviewUrl,
+  dwarf: dwarfPreviewUrl,
+  beastkin: beastkinPreviewUrl,
+};
+
+const classEmblemUrls = import.meta.glob<string>(
+  "/assets/arts/character-art/emblems/*.svg",
+  {
+    eager: true,
+    import: "default",
+    query: "?url",
+  },
+);
 
 const tileUrls = import.meta.glob<string>(
   "/assets/arts/terrain-art/tiles/*.png",
@@ -90,6 +111,19 @@ function loadFlexibleImage(
     image.onerror = () => reject(new Error(`Unable to load ${description} from "${url}".`));
     image.src = url;
   });
+}
+
+export function getCharacterPreviewUrl(raceId: PlayerRaceId): string {
+  return characterPreviewUrls[raceId];
+}
+
+export function getClassEmblemUrl(classId: PlayerClassId): string {
+  const path = `/assets/arts/character-art/emblems/${classId}.svg`;
+  const url = classEmblemUrls[path];
+  if (!url) {
+    throw new Error(`Missing class emblem asset for "${classId}".`);
+  }
+  return url;
 }
 
 export async function loadMapAssets(): Promise<MapAssets> {

@@ -95,7 +95,10 @@ import {
   PERSONALITY_TRAITS,
   PLAYER_CLASSES,
   PLAYER_RACES,
+  type PlayerClassId,
+  type PlayerRaceId,
 } from "./engine/character-catalog";
+import { getCharacterPreviewUrl, getClassEmblemUrl } from "./render/assets";
 import {
   getPromotionOptions,
   isPromotionElement,
@@ -1525,6 +1528,75 @@ export function mountApp(root: HTMLElement): void {
       <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`;
   }
 
+  function renderCharacterPreview(
+    raceId: PlayerRaceId,
+    classId: PlayerClassId,
+  ): string {
+    const race = PLAYER_RACES.find((candidate) => candidate.id === raceId);
+    const playerClass = PLAYER_CLASSES.find(
+      (candidate) => candidate.id === classId,
+    );
+    if (!race || !playerClass) {
+      throw new Error("Cannot render a character preview for an unknown race or class.");
+    }
+    return `
+      <aside class="character-preview" data-character-preview aria-label="Character preview">
+        <div class="character-preview-stage">
+          <p class="eyebrow">LEADER PREVIEW</p>
+          <img class="character-preview-race-art" data-preview-race-art src="${escapeHtml(getCharacterPreviewUrl(race.id))}" alt="${escapeHtml(`${race.name} character preview`)}">
+          <div class="character-preview-emblem">
+            <img data-preview-class-emblem src="${escapeHtml(getClassEmblemUrl(playerClass.id))}" alt="${escapeHtml(`${playerClass.name} class emblem`)}">
+          </div>
+        </div>
+        <div class="character-preview-caption">
+          <div class="character-preview-name">
+            <span class="eyebrow">LEADER</span>
+            <strong data-preview-leader-name>Your leader</strong>
+          </div>
+          <div class="character-preview-details">
+            <div><span>Race</span><strong data-preview-race-name>${escapeHtml(race.name)}</strong></div>
+            <div><span>Class</span><strong data-preview-class-name>${escapeHtml(playerClass.name)}</strong></div>
+          </div>
+        </div>
+      </aside>`;
+  }
+
+  function updateCharacterPreviewName(form: HTMLFormElement): void {
+    const nameInput = form.querySelector<HTMLInputElement>('input[name="leader-name"]');
+    const previewName = gameMenuContent.querySelector<HTMLElement>("[data-preview-leader-name]");
+    if (!nameInput || !previewName) {
+      throw new Error("The character preview is missing its leader-name field.");
+    }
+    previewName.textContent = nameInput.value.trim() || "Your leader";
+  }
+
+  function updateCharacterPreview(form: HTMLFormElement): void {
+    const raceSelect = form.querySelector<HTMLSelectElement>('select[name="race"]');
+    const classSelect = form.querySelector<HTMLSelectElement>('select[name="class"]');
+    const race = PLAYER_RACES.find((candidate) => candidate.id === raceSelect?.value);
+    const playerClass = PLAYER_CLASSES.find(
+      (candidate) => candidate.id === classSelect?.value,
+    );
+    if (!race || !playerClass) {
+      console.error("Wardfire could not resolve the selected character race or class.");
+      return;
+    }
+    const preview = gameMenuContent.querySelector<HTMLElement>("[data-character-preview]");
+    const raceArt = preview?.querySelector<HTMLImageElement>("[data-preview-race-art]");
+    const classEmblem = preview?.querySelector<HTMLImageElement>("[data-preview-class-emblem]");
+    const previewRaceName = preview?.querySelector<HTMLElement>("[data-preview-race-name]");
+    const previewClassName = preview?.querySelector<HTMLElement>("[data-preview-class-name]");
+    if (!preview || !raceArt || !classEmblem || !previewRaceName || !previewClassName) {
+      throw new Error("The character preview markup is incomplete.");
+    }
+    raceArt.src = getCharacterPreviewUrl(race.id);
+    raceArt.alt = `${race.name} character preview`;
+    classEmblem.src = getClassEmblemUrl(playerClass.id);
+    classEmblem.alt = `${playerClass.name} class emblem`;
+    previewRaceName.textContent = race.name;
+    previewClassName.textContent = playerClass.name;
+  }
+
   function renderGameMenu(page: GameMenuPage): void {
     syncCompendiumDiscoveries();
     const selectableBattles = chapterMaps
@@ -1755,30 +1827,33 @@ export function mountApp(root: HTMLElement): void {
                                 <p class="eyebrow">THE FIRST DAY · CHARACTER CREATION</p>
                                 <h2 id="game-menu-title">Found your guild</h2>
                                 <p class="game-menu-lede">Your leader travels with four established companions. Pick a race, one of the 17 documented classes, and a guild profession.</p>
-                                <form class="character-creation-form" data-character-creation>
-                                  <label>Leader name
-                                    <input name="leader-name" type="text" maxlength="24" autocomplete="off" required placeholder="Name your character">
-                                  </label>
-                                  <label>Guild name
-                                    <input name="guild-name" type="text" maxlength="32" autocomplete="off" required placeholder="Name your guild">
-                                  </label>
-                                  <label>Race
-                                    <select name="race" required>${PLAYER_RACES.map((race) => `<option value="${race.id}">${race.name}</option>`).join("")}</select>
-                                  </label>
-                                  <label>Class
-                                    <select name="class" required>${PLAYER_CLASSES.map((playerClass) => `<option value="${playerClass.id}">${playerClass.name}</option>`).join("")}</select>
-                                  </label>
-                                  <label>Subclass
-                                    <select name="subclass" required>${GUILD_SUBCLASSES.map((subclass) => `<option value="${escapeHtml(subclass)}">${escapeHtml(subclass)}</option>`).join("")}</select>
-                                  </label>
-                                  ${hasExistingCampaign ? `<label class="character-creation-overwrite"><input name="confirm-overwrite" type="checkbox" required><span>This replaces the campaign in ${escapeHtml(slotLabel(activeSaveSlot))} only.</span></label>` : ""}
-                                  <p class="character-creation-note">New recruits receive a random name, race, class, subclass, and two traits. Trait effects are planned but not yet active.</p>
-                                  <p class="character-creation-error" data-creation-error role="alert"></p>
-                                  <div class="game-menu-actions">
-                                    <button class="game-menu-primary" type="submit">Begin Chapter 1</button>
-                                    <button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>
-                                  </div>
-                                </form>`
+                                <div class="character-creation-layout">
+                                  <form class="character-creation-form" data-character-creation>
+                                    <label>Leader name
+                                      <input name="leader-name" type="text" maxlength="24" autocomplete="off" required placeholder="Name your character">
+                                    </label>
+                                    <label>Guild name
+                                      <input name="guild-name" type="text" maxlength="32" autocomplete="off" required placeholder="Name your guild">
+                                    </label>
+                                    <label>Race
+                                      <select name="race" required>${PLAYER_RACES.map((race) => `<option value="${race.id}">${race.name}</option>`).join("")}</select>
+                                    </label>
+                                    <label>Class
+                                      <select name="class" required>${PLAYER_CLASSES.map((playerClass) => `<option value="${playerClass.id}">${playerClass.name}</option>`).join("")}</select>
+                                    </label>
+                                    <label>Subclass
+                                      <select name="subclass" required>${GUILD_SUBCLASSES.map((subclass) => `<option value="${escapeHtml(subclass)}">${escapeHtml(subclass)}</option>`).join("")}</select>
+                                    </label>
+                                    ${hasExistingCampaign ? `<label class="character-creation-overwrite"><input name="confirm-overwrite" type="checkbox" required><span>This replaces the campaign in ${escapeHtml(slotLabel(activeSaveSlot))} only.</span></label>` : ""}
+                                    <p class="character-creation-note">New recruits receive a random name, race, class, subclass, and two traits. Trait effects are planned but not yet active.</p>
+                                    <p class="character-creation-error" data-creation-error role="alert"></p>
+                                    <div class="game-menu-actions">
+                                      <button class="game-menu-primary" type="submit">Begin Chapter 1</button>
+                                      <button class="game-menu-back" type="button" data-menu-action="home">Cancel</button>
+                                    </div>
+                                  </form>
+                                  ${renderCharacterPreview(PLAYER_RACES[0].id, PLAYER_CLASSES[0].id)}
+                                </div>`
                               : `
                                 <p class="eyebrow">PREFERENCES</p>
                                 <h2 id="game-menu-title">Settings</h2>
@@ -1936,6 +2011,17 @@ export function mountApp(root: HTMLElement): void {
       console.error("Wardfire could not create the campaign.", caught);
     }
   }
+
+  gameMenuContent.addEventListener("input", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.name !== "leader-name") {
+      return;
+    }
+    const form = input.closest<HTMLFormElement>("[data-character-creation]");
+    if (form) {
+      updateCharacterPreviewName(form);
+    }
+  });
 
   gameMenuContent.addEventListener("submit", (event) => {
     const form = event.target;
@@ -4477,6 +4563,16 @@ export function mountApp(root: HTMLElement): void {
   });
   root.addEventListener("change", (event) => {
     const target = event.target;
+    if (
+      target instanceof HTMLSelectElement &&
+      (target.name === "race" || target.name === "class")
+    ) {
+      const form = target.closest<HTMLFormElement>("[data-character-creation]");
+      if (form) {
+        updateCharacterPreview(form);
+      }
+      return;
+    }
     if (target instanceof HTMLSelectElement && target.matches("[data-copy-source]")) {
       const slot = SAVE_SLOT_IDS.find((candidate) => candidate === target.value);
       if (slot) {
