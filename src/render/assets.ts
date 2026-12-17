@@ -150,10 +150,10 @@ export async function loadMapAssets(): Promise<MapAssets> {
     loadImage(moveOverlayUrl, "movement overlay"),
     loadImage(attackOverlayUrl, "attack overlay"),
     loadImage(selectedOverlayUrl, "selected-tile overlay"),
-    loadImage(humanSpriteUrl, "human sprite"),
-    loadImage(elfSpriteUrl, "elf sprite"),
-    loadImage(dwarfSpriteUrl, "dwarf sprite"),
-    loadImage(beastkinSpriteUrl, "beastkin sprite"),
+    loadFlexibleImage(humanSpriteUrl, "human sprite"),
+    loadFlexibleImage(elfSpriteUrl, "elf sprite"),
+    loadFlexibleImage(dwarfSpriteUrl, "dwarf sprite"),
+    loadFlexibleImage(beastkinSpriteUrl, "beastkin sprite"),
     Promise.all(
       enemyEntries.map(([path, url]) =>
         loadFlexibleImage(url, `enemy sprite "${assetName(path)}"`),

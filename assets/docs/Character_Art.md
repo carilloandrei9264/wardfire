@@ -1,8 +1,8 @@
 # Character Art
 
-**Version:** 1.0 (placeholder art)  
+**Version:** 2.0 (updated pixel art)
 **Focus:** The pixel character sprites (one per race), the class emblems (one per class), and how they appear on the map and on character cards.  
-**Status:** The decision below is **[LOCKED]**. Sizes, colors, and layouts are **[PROPOSED]** placeholder art, made so it can be replaced later without code changes.  
+**Status:** The art assets have been updated; the game uses the race sprites and class emblems described below.
 **Replaces:** the earlier dot-icon concept with 68 race-and-class icons.  
 **Related:** `Vertical_Slice_Plan.md` §2, `Class_System.md`, `NPC_System.md`, `Enemy_Art.md`.
 
@@ -31,12 +31,12 @@ Each race has its own tunic color so the four stay easy to tell apart at a glanc
 
 | Item | Value |
 |---|---|
-| Size | **16 × 16 pixels**, transparent background |
+| Size | **24 × 24 pixels**, transparent background |
 | Outline | 1 pixel, dark (`#181820`) |
 | Facing | One front-facing sprite. **Flip horizontally** for left or right. Facing is also shown by the facing triangle |
 | Anchor | Bottom center (the feet touch the tile's center line) |
-| Scale | **Whole-number scaling only** (2× = 32 px, 3× = 48 px, 4× = 64 px) with nearest-neighbor, never smoothed (`image-rendering: pixelated`) |
-| Files | `assets/arts/character-art/sprites/<race>.png` (16 px) and `assets/arts/character-art/sprites/x4/<race>.png` (64 px preview) |
+| Scale | **Whole-number scaling only** (2× = 48 px, 3× = 72 px, 4× = 96 px) with nearest-neighbor, never smoothed (`image-rendering: pixelated`) |
+| Files | `assets/arts/character-art/sprites/<race>.png` (24 px) and `assets/arts/character-art/sprites/x4/<race>.png` (192 px preview) |
 
 ### 2.2 Animation (done in code, no extra frames)
 
@@ -54,7 +54,7 @@ Each race has its own tunic color so the four stay easy to tell apart at a glanc
 
 ## 3. Class Emblems
 
-17 emblems, one per base class. They are flat vector badges (a class-colored circle with a simple symbol), so they stay crisp at any size. Paths in the table are relative to `assets/arts/character-art/`.
+17 pixel-art emblems, one per base class, are available as 24 × 24 SVGs and 192 × 192 PNG previews. Paths in the table are relative to `assets/arts/character-art/`.
 
 | Class | Code | Color | Symbol | File |
 |---|---|---|---|---|
@@ -141,10 +141,10 @@ The battle unit panel, the squad picker, the roster in the Guild Hall, dispatch 
 
 ```
 assets/arts/character-art/
-  sprites/          human.png  elf.png  dwarf.png  beastkin.png        (16 x 16)
-  sprites/x4/       the same four at 64 x 64 (preview)
-  emblems/          17 SVG files (64 x 64 viewBox), one per class id
-  emblems/png/      the same 17 at 96 x 96 (preview)
+  sprites/          human.png  elf.png  dwarf.png  beastkin.png        (24 x 24)
+  sprites/x4/       the same four at 192 x 192 (preview)
+  emblems/          17 SVG files (24 x 24 viewBox), one per class id
+  emblems/png/      the same 17 at 192 x 192 (preview)
   previews/         Sprites_Sheet.png  Emblems_Sheet.png  Map_Token_Mockup.png  Character_Card_Mockup.png
 ```
 
@@ -160,7 +160,6 @@ Class ids: `warrior`, `axeman`, `swordsman`, `lancer`, `monk`, `thief`, `archer`
 |---|---|
 | Enemy sprites (the slice uses colored squares until then) | **[OPEN]** |
 | Four-direction sprites and walk frames | **[OPEN]** (later) |
-| Pixel-art versions of the emblems, to match the sprites | **[OPEN]** |
 | Per-recruit variation (hair or tunic tint) and unique portraits for the lead | **[OPEN]** |
 | Larger sprites for bosses | **[OPEN]** |
 | Hand-drawn replacement art | **[OPEN]** |
