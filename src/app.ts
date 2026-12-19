@@ -1032,7 +1032,7 @@ export function mountApp(root: HTMLElement): void {
         location.id,
         guildState.clearedCampaignNodeIds,
       );
-      return `<button type="button" class="world-map-node world-map-node--${location.type}${current ? " is-current" : ""}${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}" style="--map-column:${location.column};--map-row:${location.row}" data-world-location="${location.id}" aria-pressed="${selected}" ${!unlocked ? "disabled" : ""}>
+      return `<button type="button" class="world-map-node world-map-node--${location.type}${current ? " is-current" : ""}${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}" style="--map-x:${location.x};--map-y:${location.y}" data-world-location="${location.id}" aria-pressed="${selected}" ${!unlocked ? "disabled" : ""}>
         <span>${location.type === "city" ? "CITY" : "WILD"}</span><strong>${escapeHtml(location.name)}</strong>
         ${current ? "<small>Current location</small>" : !reachable ? "<small>Not yet reachable</small>" : ""}
       </button>`;

@@ -22,8 +22,8 @@ export interface WorldLocation {
   type: "city" | "wilderness";
   region: GuildRegion;
   description: string;
-  column: number;
-  row: number;
+  x: number;
+  y: number;
   connections: WorldLocationId[];
   unlocksAfter?: string;
 }
@@ -35,8 +35,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "city",
     region: "whispering-forest",
     description: "A riverside town and the guild's first safe harbor.",
-    column: 1,
-    row: 1,
+    x: 40,
+    y: 176,
     connections: ["whispering-forest"],
   },
   {
@@ -45,8 +45,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "wilderness",
     region: "whispering-forest",
     description: "Old roads wind between blighted groves, caves, and the Elder Treant.",
-    column: 2,
-    row: 1,
+    x: 92,
+    y: 148,
     connections: ["hollow-brook", "tidewatch-harbor"],
   },
   {
@@ -55,8 +55,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "city",
     region: "sunken-dungeon",
     description: "A harbor settlement built above the flooded dungeon routes.",
-    column: 3,
-    row: 1,
+    x: 142,
+    y: 172,
     connections: ["whispering-forest", "sunken-dungeon"],
     unlocksAfter: "ch08",
   },
@@ -66,8 +66,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "wilderness",
     region: "sunken-dungeon",
     description: "Flooded halls and sealed vaults lie beneath the harbor roads.",
-    column: 4,
-    row: 1,
+    x: 208,
+    y: 148,
     connections: ["tidewatch-harbor", "emberhold-outpost"],
     unlocksAfter: "ch08",
   },
@@ -77,8 +77,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "city",
     region: "ember-caverns",
     description: "A frontier outpost at the edge of the volcanic passes.",
-    column: 5,
-    row: 1,
+    x: 228,
+    y: 112,
     connections: ["sunken-dungeon", "ember-caverns"],
     unlocksAfter: "ch16",
   },
@@ -88,8 +88,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "wilderness",
     region: "ember-caverns",
     description: "A branching network of ash trails, lava chambers, and hidden routes.",
-    column: 6,
-    row: 1,
+    x: 286,
+    y: 68,
     connections: ["emberhold-outpost", "dawnrest-chapel"],
     unlocksAfter: "ch16",
   },
@@ -99,8 +99,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "city",
     region: "fallen-citadel",
     description: "A sanctuary that shelters travelers approaching the fallen capital.",
-    column: 7,
-    row: 1,
+    x: 334,
+    y: 96,
     connections: ["ember-caverns", "fallen-citadel"],
     unlocksAfter: "ch24",
   },
@@ -110,8 +110,8 @@ export const WORLD_LOCATIONS: readonly WorldLocation[] = [
     type: "wilderness",
     region: "fallen-citadel",
     description: "A ruined royal road leads through the citadel's divided routes.",
-    column: 8,
-    row: 1,
+    x: 312,
+    y: 194,
     connections: ["dawnrest-chapel"],
     unlocksAfter: "ch24",
   },
