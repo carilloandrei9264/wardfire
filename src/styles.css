@@ -1357,16 +1357,16 @@ button {
 
 .outcome-dialog[open] {
   display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  width: min(var(--modal-width), calc(100vw - 2rem));
+  gap: var(--space-2);
+  width: min(36rem, calc(100vw - 2rem));
   max-height: var(--modal-max-height);
   overflow-y: auto;
-  padding: var(--space-3);
-  border: 1px solid rgba(215, 232, 218, 0.12);
+  padding: clamp(20px, 4vw, 30px);
+  border: 1px solid rgba(215, 232, 218, 0.18);
   border-radius: var(--radius-dialog);
   color: #e9eee8;
   background: var(--surface);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 }
 
 .outcome-dialog::backdrop {
@@ -1382,10 +1382,56 @@ button {
   border-color: rgba(224, 138, 117, 0.35);
 }
 
+.outcome-dialog__header {
+  display: grid;
+  gap: 5px;
+}
+
+.outcome-dialog__header .eyebrow {
+  margin: 0;
+}
+
 .outcome-dialog h2 {
   margin: 0;
   font-size: var(--text-xl);
   line-height: 1.2;
+}
+
+.outcome-dialog__rewards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(145, 201, 121, 0.2);
+  border-radius: var(--radius-card);
+  background: rgba(122, 154, 87, 0.08);
+}
+
+.outcome-dialog__rewards .eyebrow {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.outcome-dialog__rewards > div {
+  display: grid;
+  gap: 2px;
+}
+
+.outcome-dialog__rewards strong {
+  color: #e9f1dc;
+  font-size: var(--text-lg);
+}
+
+.outcome-dialog__rewards span,
+.outcome-dialog__rewards > p {
+  color: #a4b09f;
+  font-size: var(--text-sm);
+}
+
+.outcome-dialog__rewards > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 1.5;
 }
 
 .outcome-dialog p:not(.eyebrow) {
@@ -1395,21 +1441,46 @@ button {
   line-height: 1.5;
 }
 
+.outcome-dialog .outcome-dialog__note {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid rgba(198, 219, 150, 0.42);
+}
+
+.outcome-dialog__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .outcome-dialog button {
-  min-height: 36px;
-  margin-top: 12px;
-  padding: 0 14px;
+  min-height: 42px;
+  margin: 0;
+  padding: 8px 12px;
   border: 1px solid rgba(198, 219, 150, 0.28);
   border-radius: 6px;
   color: #e4eed0;
-  background: rgba(122, 154, 87, 0.16);
+  background: rgba(122, 154, 87, 0.08);
   cursor: pointer;
-  font-size: 10px;
+  font-size: 12px;
+}
+
+.outcome-dialog .outcome-dialog__primary {
+  grid-column: 1 / -1;
+  border-color: rgba(198, 219, 150, 0.58);
+  color: #101714;
+  background: var(--accent);
+  font-weight: 700;
 }
 
 .outcome-dialog button:hover {
   border-color: rgba(198, 219, 150, 0.58);
   background: rgba(122, 154, 87, 0.26);
+}
+
+.outcome-dialog .outcome-dialog__primary:hover {
+  background: #d7e8b3;
 }
 
 .app-shell.app-shell--page {
@@ -1422,6 +1493,15 @@ button {
   padding: 0 clamp(16px, 3vw, 42px);
 }
 
+.app-shell.app-shell--contained-page {
+  height: 100vh;
+  max-height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .app-shell--page > :not(.app-page-view) {
   display: none !important;
 }
@@ -1431,6 +1511,13 @@ body.app-page-active {
   min-height: 100vh;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+body.app-page-active.app-page-contained {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .app-page-view {
@@ -1462,13 +1549,37 @@ body.app-page-active {
 }
 
 .guild-page-view {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   padding: 0;
 }
 
+.guild-page-view > [data-guild-content] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .world-map-page-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   color: #dce6d4;
+}
+
+.world-map-page-view > [data-world-map-content] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .world-map-page-view h2 {
@@ -1478,9 +1589,10 @@ body.app-page-active {
 
 .world-map-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.618fr);
+  flex: 1;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: var(--layout-gap);
-  align-items: start;
+  min-height: 0;
   margin-top: var(--space-2);
 }
 
@@ -1561,7 +1673,48 @@ body.app-page-active {
 }
 
 .world-location-detail {
-  min-height: var(--detail-panel-min-height);
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.world-location-detail,
+.guild-roster-inspector,
+.guild-overview,
+.guild-roster-list,
+.guild-tab-scroll {
+  scrollbar-color: rgba(198, 219, 150, 0.34) rgba(16, 23, 20, 0.5);
+  scrollbar-width: thin;
+}
+
+.world-location-detail::-webkit-scrollbar,
+.guild-roster-inspector::-webkit-scrollbar,
+.guild-overview::-webkit-scrollbar,
+.guild-roster-list::-webkit-scrollbar,
+.guild-tab-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.world-location-detail::-webkit-scrollbar-track,
+.guild-roster-inspector::-webkit-scrollbar-track,
+.guild-overview::-webkit-scrollbar-track,
+.guild-roster-list::-webkit-scrollbar-track,
+.guild-tab-scroll::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: rgba(16, 23, 20, 0.5);
+}
+
+.world-location-detail::-webkit-scrollbar-thumb,
+.guild-roster-inspector::-webkit-scrollbar-thumb,
+.guild-overview::-webkit-scrollbar-thumb,
+.guild-roster-list::-webkit-scrollbar-thumb,
+.guild-tab-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(16, 23, 20, 0.5);
+  border-radius: 8px;
+  background: rgba(198, 219, 150, 0.34);
 }
 
 .world-location-detail > h3,
@@ -1830,8 +1983,18 @@ body.app-page-active {
 
 .guild-page-view .guild-page,
 .guild-page-view .guild-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   max-height: none;
-  overflow: visible;
+  overflow: hidden;
+}
+
+.guild-page-view .guild-page.guild-side {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .guild-summary {
@@ -1976,19 +2139,286 @@ body.app-page-active {
 }
 
 @media (max-width: 1100px) and (min-width: 761px) {
-  .world-map-layout {
-    grid-template-columns: 1fr;
-  }
-
   .world-map-board {
     min-width: 0;
   }
 }
 
 .guild-section {
-  max-height: 64vh;
-  overflow: auto;
-  padding-right: 4px;
+  min-width: 0;
+  padding-right: 0;
+}
+
+.guild-roster-workspace,
+.guild-workspace {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(250px, 0.78fr) minmax(0, 1.22fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+.guild-roster-inspector,
+.guild-overview,
+.guild-roster-column,
+.guild-tab-scroll {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: rgba(15, 23, 19, 0.38);
+}
+
+.guild-roster-inspector,
+.guild-overview {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.guild-roster-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.guild-roster-column .guild-roster-toolbar {
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+}
+
+.guild-roster-column .guild-roster-toolbar .eyebrow {
+  line-height: 1.4;
+}
+
+.guild-roster-column .guild-roster-search {
+  width: 100%;
+}
+
+.guild-roster-column .guild-roster-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.guild-roster-option {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: #e7eedf;
+  background: #1c2923;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guild-roster-option:hover,
+.guild-roster-option.is-selected {
+  border-color: rgba(198, 219, 150, 0.55);
+  background: rgba(122, 154, 87, 0.14);
+}
+
+.guild-roster-option[hidden] {
+  display: none;
+}
+
+.guild-roster-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.guild-roster-option > img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.guild-roster-option > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.guild-roster-option strong,
+.guild-roster-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guild-roster-option small {
+  color: #9fb0a1;
+  font-size: 11px;
+}
+
+.guild-roster-option .guild-roster-option-state {
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: center;
+}
+
+.guild-roster-profile {
+  display: grid;
+  gap: 14px;
+  min-height: 100%;
+  padding: 16px;
+}
+
+.guild-roster-profile-header {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.guild-roster-profile-header h3 {
+  margin: 0;
+  color: #f0f3e8;
+  font-size: 20px;
+}
+
+.guild-roster-profile-header p:last-child {
+  margin: 4px 0 0;
+  color: #aab8aa;
+}
+
+.guild-roster-portrait {
+  position: relative;
+  display: grid;
+  width: 104px;
+  height: 112px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(198, 219, 150, 0.2);
+  border-radius: 9px;
+  background:
+    radial-gradient(ellipse at 50% 70%, rgba(122, 154, 87, 0.22), transparent 60%),
+    #111a16;
+}
+
+.guild-roster-portrait > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.guild-roster-portrait > span {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(198, 219, 150, 0.4);
+  border-radius: 50%;
+  background: rgba(15, 23, 19, 0.9);
+}
+
+.guild-roster-portrait > span img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.guild-roster-profile-facts {
+  display: grid;
+  gap: 7px;
+}
+
+.guild-roster-profile-facts p {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border);
+  color: #9fb0a1;
+  font-size: 12px;
+}
+
+.guild-roster-profile-facts strong {
+  color: #dce6d4;
+  font-weight: 500;
+}
+
+.guild-roster-profile .guild-card-actions {
+  max-width: none;
+  min-width: 0;
+}
+
+.guild-workspace {
+  grid-template-columns: minmax(210px, 0.68fr) minmax(0, 1.32fr);
+}
+
+.guild-overview {
+  align-content: start;
+  padding: 16px;
+}
+
+.guild-overview h3 {
+  margin: 0 0 8px;
+  color: #e7eedf;
+  font-size: 18px;
+}
+
+.guild-overview > p:last-child {
+  color: #aab8aa;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.guild-overview dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.guild-overview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.guild-overview dt {
+  color: #9fb0a1;
+}
+
+.guild-overview dd {
+  margin: 0;
+  color: #e7eedf;
+  font-weight: 600;
+}
+
+.guild-tab-scroll {
+  overflow-y: auto;
+  padding: 12px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.guild-tab-scroll .guild-resource-grid .guild-materials,
+.guild-tab-scroll .guild-storage-items,
+.guild-tab-scroll .guild-recipe-list {
+  max-height: none;
+  overflow: visible;
 }
 
 .guild-roster-toolbar {
@@ -2020,90 +2450,9 @@ body.app-page-active {
   color: #859389;
 }
 
-.guild-roster-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 8px;
-}
-
-.guild-roster-card[hidden] {
-  display: none;
-}
-
 .guild-roster-empty {
   grid-column: 1 / -1;
   margin: 8px 0;
-  color: #9fb0a1;
-  font-size: 12px;
-}
-
-.guild-roster-card {
-  min-width: 0;
-  overflow: hidden;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #1c2923;
-}
-
-.guild-roster-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.guild-roster-summary::-webkit-details-marker {
-  display: none;
-}
-
-.guild-roster-summary > span {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.guild-roster-summary .eyebrow {
-  margin: 0;
-}
-
-.guild-roster-summary strong {
-  color: #e7eedf;
-  font-size: 15px;
-}
-
-.guild-roster-summary small {
-  color: #9fb0a1;
-  font-size: 11px;
-}
-
-.guild-roster-expand-hint {
-  flex: 0 0 auto;
-  color: #c6db96 !important;
-}
-
-.guild-roster-card[open] .guild-roster-expand-hint {
-  font-size: 0;
-}
-
-.guild-roster-card[open] .guild-roster-expand-hint::after {
-  content: "Hide details";
-  font-size: 11px;
-}
-
-.guild-roster-details {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(170px, 220px);
-  gap: 12px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.guild-roster-card p {
-  margin: 3px 0;
   color: #9fb0a1;
   font-size: 12px;
 }
@@ -2379,24 +2728,54 @@ body.app-page-active {
 
   .world-map-layout {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .world-map-board {
     min-width: 0;
+    max-height: 30dvh;
   }
 
   .world-map-node {
-    width: 18%;
-    padding: 4px;
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    gap: 0;
+    padding: 0;
+    border-radius: 50%;
   }
 
   .world-map-node span,
+  .world-map-node strong,
   .world-map-node small {
-    font-size: 7px;
+    display: none;
   }
 
-  .world-map-node strong {
-    font-size: 9px;
+  .world-map-node::before {
+    content: "W";
+    color: #e4ecdc;
+    font: 700 11px var(--mono);
+  }
+
+  .world-map-node--city::before {
+    content: "C";
+  }
+
+  .guild-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  .guild-tabs button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding-right: 8px;
+    padding-left: 8px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .guild-page-view {
@@ -2407,8 +2786,62 @@ body.app-page-active {
     max-height: 52vh;
   }
 
-  .guild-roster-details {
-    grid-template-columns: 1fr;
+  .guild-roster-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 8px;
+  }
+
+  .guild-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 0.65fr) minmax(0, 1.35fr);
+    gap: 8px;
+  }
+
+  .guild-overview {
+    overflow: hidden;
+    padding: 10px;
+  }
+
+  .guild-overview h3 {
+    margin-bottom: 4px;
+    font-size: 16px;
+  }
+
+  .guild-overview dl {
+    gap: 0;
+    margin: 4px 0;
+  }
+
+  .guild-overview dl > div {
+    padding: 4px 0;
+  }
+
+  .guild-overview > p:last-child {
+    display: none;
+  }
+
+  .guild-roster-profile {
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .guild-roster-profile-header {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .guild-roster-portrait {
+    width: 76px;
+    height: 84px;
+  }
+
+  .guild-roster-profile-header h3 {
+    font-size: 17px;
+  }
+
+  .guild-roster-profile-facts p {
+    grid-template-columns: 68px minmax(0, 1fr);
   }
 
   .guild-card-actions {

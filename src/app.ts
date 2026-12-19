@@ -648,6 +648,7 @@ export function mountApp(root: HTMLElement): void {
   let worldMapView: "map" | "city" | "adventure" | "camp" | "event" = "map";
   let guildViewMode: "hall" | "adventure-shop" = "hall";
   let guildHallSection: "roster" | "inventory" | "crafting" | "dispatch" = "roster";
+  let selectedGuildUnitId: string | null = null;
   let guildRosterSearch = "";
   type AppPage = "guild" | "world-map" | "game-menu" | "campaign-detail";
   let activePage: AppPage | null = null;
@@ -978,11 +979,14 @@ export function mountApp(root: HTMLElement): void {
 
   function setActivePage(page: AppPage | null): void {
     activePage = page;
+    const containedPage = page === "guild" || page === "world-map";
     appShell.querySelectorAll<HTMLElement>("[data-page-view]").forEach((pageView) => {
       pageView.hidden = pageView.dataset.pageView !== page;
     });
     appShell.classList.toggle("app-shell--page", page !== null);
+    appShell.classList.toggle("app-shell--contained-page", containedPage);
     document.body.classList.toggle("app-page-active", page !== null);
+    document.body.classList.toggle("app-page-contained", containedPage);
   }
 
   function openGuildHall(): void {
@@ -995,6 +999,10 @@ export function mountApp(root: HTMLElement): void {
     activeGuildRegion = getWorldLocation(guildState.currentLocationId).region;
     guildViewMode = "hall";
     guildHallSection = "roster";
+    selectedGuildUnitId = guildState.leaderId ??
+      guildState.squadIds[0] ??
+      guildState.roster[0]?.id ??
+      null;
     const updatedGuild = setGuildQuestRegion(
       guildState,
       activeGuildRegion,
@@ -1032,7 +1040,7 @@ export function mountApp(root: HTMLElement): void {
         location.id,
         guildState.clearedCampaignNodeIds,
       );
-      return `<button type="button" class="world-map-node world-map-node--${location.type}${current ? " is-current" : ""}${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}" style="--map-x:${location.x};--map-y:${location.y}" data-world-location="${location.id}" aria-pressed="${selected}" ${!unlocked ? "disabled" : ""}>
+      return `<button type="button" class="world-map-node world-map-node--${location.type}${current ? " is-current" : ""}${selected ? " is-selected" : ""}${!unlocked ? " is-locked" : ""}" style="--map-x:${location.x};--map-y:${location.y}" data-world-location="${location.id}" aria-label="${escapeHtml(`${location.name}${current ? ", current location" : !reachable ? ", not yet reachable" : ""}`)}" title="${escapeHtml(location.name)}" aria-pressed="${selected}" ${!unlocked ? "disabled" : ""}>
         <span>${location.type === "city" ? "CITY" : "WILD"}</span><strong>${escapeHtml(location.name)}</strong>
         ${current ? "<small>Current location</small>" : !reachable ? "<small>Not yet reachable</small>" : ""}
       </button>`;
@@ -2104,18 +2112,17 @@ export function mountApp(root: HTMLElement): void {
 
   function renderGuildHall(): void {
     if (guildState.roster.length <= 6) guildRosterSearch = "";
-    const expandedRosterIds = new Set(
-      Array.from(
-        guildContent.querySelectorAll<HTMLDetailsElement>(".guild-roster-card[open]"),
-        (member) => member.dataset.guildRosterId,
-      ).filter((unitId): unitId is string => unitId !== undefined),
-    );
     const expandedEquipmentIds = new Set(
       Array.from(
         guildContent.querySelectorAll<HTMLDetailsElement>(".guild-card-equipment[open]"),
         (details) => details.dataset.unitId,
       ).filter((unitId): unitId is string => unitId !== undefined),
     );
+    const selectedGuildUnit = guildState.roster.find((unit) =>
+      unit.id === selectedGuildUnitId,
+    ) ?? guildState.roster.find((unit) => guildState.squadIds.includes(unit.id)) ??
+      guildState.roster[0];
+    selectedGuildUnitId = selectedGuildUnit?.id ?? null;
     const rank = getGuildRank(guildState.reputation);
     const currentGuildRegion = activeGuildRegion;
     const rareConsumablesAvailable = isGuildRareConsumableShopOpen(currentGuildRegion);
@@ -2130,8 +2137,9 @@ export function mountApp(root: HTMLElement): void {
       ["maid", "butler"].includes(unit.subclass.toLowerCase()),
     );
     const recoveryAvailable = guildState.completedBattles > guildState.lastWoundedRecoveryBattle;
-    const rosterRows = guildState.roster.map((unit) => {
+    const rosterEntries = guildState.roster.map((unit) => {
       const selected = guildState.squadIds.includes(unit.id);
+      const focused = unit.id === selectedGuildUnitId;
       const supportSelected = guildState.campSupportIds.includes(unit.id);
       const stateLabel = unit.state === "on-dispatch"
         ? "On dispatch"
@@ -2191,33 +2199,53 @@ export function mountApp(root: HTMLElement): void {
               : ""}
             <button type="button" data-guild-action="promote" data-unit-id="${escapeHtml(unit.id)}"${unit.state === "on-dispatch" ? " disabled" : ""}>${unit.state === "on-dispatch" ? "Return from dispatch to promote" : "Promote"}</button>`
           : "";
-      return `
-        <details class="guild-roster-card" data-guild-roster-item data-guild-roster-id="${escapeHtml(unit.id)}" data-guild-roster-search="${escapeHtml(`${unit.name} ${unit.className} ${unit.subclass} ${stateLabel} ${unit.level}`.toLowerCase())}"${expandedRosterIds.has(unit.id) ? " open" : ""}>
-          <summary class="guild-roster-summary">
-            <span>
-            <p class="eyebrow">${unit.id === guildState.leaderId ? "GUILD LEADER · " : ""}${escapeHtml(unit.className)} · ${escapeHtml(unit.subclass)}</p>
-            <strong>${escapeHtml(unit.name)}</strong>
-            <small>Lv ${unit.level} · ${stateLabel}</small>
-            </span>
-            <small class="guild-roster-expand-hint">View details</small>
-          </summary>
-          <div class="guild-roster-details">
+      const classEntry = PLAYER_CLASSES.find((candidate) => candidate.id === unit.classId);
+      const row = `
+        <button type="button" class="guild-roster-option${focused ? " is-selected" : ""}"
+          data-guild-roster-item
+          data-guild-roster-search="${escapeHtml(`${unit.name} ${unit.className} ${unit.subclass} ${stateLabel} ${unit.level}`.toLowerCase())}"
+          data-guild-select-unit="${escapeHtml(unit.id)}"
+          aria-pressed="${focused}">
+          <img src="${escapeHtml(getCharacterPreviewUrl(unit.race))}" alt="">
+          <span><strong>${escapeHtml(unit.name)}</strong><small>Lv ${unit.level} · ${escapeHtml(unit.className)}</small></span>
+          <small class="guild-roster-option-state">${escapeHtml(stateLabel)}</small>
+        </button>`;
+      const profile = `
+        <article class="guild-roster-profile" data-guild-unit-details="${escapeHtml(unit.id)}">
+          <header class="guild-roster-profile-header">
+            <div class="guild-roster-portrait">
+              <img src="${escapeHtml(getCharacterPreviewUrl(unit.race))}" alt="${escapeHtml(`${unit.race} character sprite`)}">
+              ${classEntry ? `<span><img src="${escapeHtml(getClassEmblemUrl(classEntry.id))}" alt="${escapeHtml(`${unit.className} emblem`)}"></span>` : ""}
+            </div>
             <div>
-            ${unit.personalityTrait || unit.backgroundTrait ? `<p>Traits: ${[unit.personalityTrait, unit.backgroundTrait].filter((trait) => trait !== undefined).map(escapeHtml).join(" · ")}</p>` : ""}
-            <p>Mastery points: ${unit.masteryPoints}</p>
-            <p class="guild-equipment">${unit.equipment.length ? unit.equipment.map((id) => escapeHtml(EQUIPMENT.find((item) => item.id === id)?.name ?? id)).join(", ") : "No equipment"}</p>
+              <p class="eyebrow">${unit.id === guildState.leaderId ? "GUILD LEADER" : escapeHtml(unit.className.toUpperCase())}</p>
+              <h3>${escapeHtml(unit.name)}</h3>
+              <p>Lv ${unit.level} · ${escapeHtml(unit.subclass)} · ${escapeHtml(stateLabel)}</p>
             </div>
-            <div class="guild-card-actions">
-              <button type="button" data-guild-action="squad" data-unit-id="${unit.id}"${unit.id === guildState.leaderId || unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${unit.id === guildState.leaderId ? "Guild leader" : selected ? "Remove from squad" : "Add to squad"}</button>
-              ${supportControl}
-              ${removeControl}
-              ${recoveryControl}
-              ${promotionControl}
-              ${equipmentControl}
-            </div>
+          </header>
+          <div class="guild-roster-profile-facts">
+            <p><span>Race</span><strong>${escapeHtml(unit.race)}</strong></p>
+            <p><span>Mastery</span><strong>${unit.masteryPoints} points</strong></p>
+            <p class="guild-equipment"><span>Equipment</span><strong>${unit.equipment.length ? unit.equipment.map((id) => escapeHtml(EQUIPMENT.find((item) => item.id === id)?.name ?? id)).join(", ") : "None equipped"}</strong></p>
+            ${unit.personalityTrait || unit.backgroundTrait
+              ? `<p class="guild-roster-profile-traits"><span>Traits</span><strong>${[unit.personalityTrait, unit.backgroundTrait].filter((trait) => trait !== undefined).map(escapeHtml).join(" · ")}</strong></p>`
+              : ""}
           </div>
-        </details>`;
-    }).join("");
+          <div class="guild-card-actions">
+            <button type="button" data-guild-action="squad" data-unit-id="${escapeHtml(unit.id)}"${unit.id === guildState.leaderId || unit.state === "on-dispatch" || (unit.state === "wounded" && !selected) ? " disabled" : ""}>${unit.id === guildState.leaderId ? "Guild leader" : selected ? "Remove from squad" : "Add to squad"}</button>
+            ${supportControl}
+            ${removeControl}
+            ${recoveryControl}
+            ${promotionControl}
+            ${equipmentControl}
+          </div>
+        </article>`;
+      return { row, profile };
+    });
+    const rosterRows = rosterEntries.map((entry) => entry.row).join("");
+    const selectedProfile = rosterEntries[
+      guildState.roster.findIndex((unit) => unit.id === selectedGuildUnitId)
+    ]?.profile ?? `<p class="guild-roster-empty">No guild members are available.</p>`;
     const materials = Object.entries(guildState.materials)
       .filter(([, count]) => count > 0)
       .map(([id, count]) => {
@@ -2464,7 +2492,7 @@ export function mountApp(root: HTMLElement): void {
     const craftingMarkup = `
       <p class="eyebrow">GUILD WORKSHOP</p>
       <div class="guild-resource-grid">
-        <details class="guild-shop-group">
+        <details class="guild-shop-group" open>
           <summary>Consumables · ${CONSUMABLE_RECIPES.length + 1} recipes</summary>
           <div class="guild-recipe-list">
             <details class="guild-recipe">
@@ -2506,19 +2534,48 @@ export function mountApp(root: HTMLElement): void {
         </details>
       </div>`;
     const hallSectionContent = guildHallSection === "roster"
-      ? `<div class="guild-roster-toolbar">
-          <p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>
-          ${guildState.roster.length > 6 ? `<input class="guild-roster-search" type="search" data-guild-roster-search-input aria-label="Search guild roster" placeholder="Search roster…" value="${escapeHtml(guildRosterSearch)}">` : ""}
-        </div>
-        <div class="guild-roster-list">
-          ${rosterRows}
-          <p class="guild-roster-empty" data-guild-roster-empty hidden>No guild members match that search.</p>
+      ? `<div class="guild-roster-workspace">
+          <div class="guild-roster-inspector">${selectedProfile}</div>
+          <div class="guild-roster-column">
+            <div class="guild-roster-toolbar">
+              <p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>
+              ${guildState.roster.length > 6 ? `<input class="guild-roster-search" type="search" data-guild-roster-search-input aria-label="Search guild roster" placeholder="Search roster…" value="${escapeHtml(guildRosterSearch)}">` : ""}
+            </div>
+            <div class="guild-roster-list">
+              ${rosterRows}
+              <p class="guild-roster-empty" data-guild-roster-empty hidden>No guild members match that search.</p>
+            </div>
+          </div>
         </div>`
       : guildHallSection === "inventory"
-        ? inventoryMarkup
+        ? `<div class="guild-workspace">
+            <aside class="guild-overview">
+              <p class="eyebrow">AT A GLANCE</p>
+              <h3>Guild storage</h3>
+              <dl><div><dt>Supplies</dt><dd>${storedConsumableCount}</dd></div><div><dt>Materials</dt><dd>${storedMaterialCount}</dd></div><div><dt>Other items</dt><dd>${otherInventoryCount + curioCount}</dd></div></dl>
+              <p>Pack consumables before leaving the city. Only carried supplies can be used in battle.</p>
+            </aside>
+            <div class="guild-tab-scroll">${inventoryMarkup}</div>
+          </div>`
         : guildHallSection === "crafting"
-          ? craftingMarkup
-          : dispatchMarkup;
+          ? `<div class="guild-workspace">
+              <aside class="guild-overview">
+                <p class="eyebrow">AT A GLANCE</p>
+                <h3>Workshop</h3>
+                <dl><div><dt>Recipes</dt><dd>${CONSUMABLE_RECIPES.length + 1 + EQUIPMENT_RECIPES.length}</dd></div><div><dt>Gold</dt><dd>${guildState.gold}</dd></div></dl>
+                <p>Expand a recipe to review its materials. Specialist crafters must be in the roster and not on dispatch.</p>
+              </aside>
+              <div class="guild-tab-scroll">${craftingMarkup}</div>
+            </div>`
+          : `<div class="guild-workspace">
+              <aside class="guild-overview">
+                <p class="eyebrow">AT A GLANCE</p>
+                <h3>Dispatch board</h3>
+                <dl><div><dt>Active</dt><dd>${guildState.dispatches.length}/${rank.dispatchSlots}</dd></div><div><dt>Idle members</dt><dd>${idleUnits.length}</dd></div><div><dt>Contracts</dt><dd>${guildState.questBoard.length}</dd></div></dl>
+                <p>Dispatches resolve as you complete battles. Select idle members and an assignment to send your crew.</p>
+              </aside>
+              <div class="guild-tab-scroll">${dispatchMarkup}</div>
+            </div>`;
     const isHall = guildViewMode === "hall";
     const screenTitle = isHall
       ? "Guild Hall"
@@ -2543,9 +2600,6 @@ export function mountApp(root: HTMLElement): void {
       `;
     guildContent.querySelectorAll<HTMLDetailsElement>(".guild-card-equipment").forEach((details) => {
       details.open = expandedEquipmentIds.has(details.dataset.unitId ?? "");
-    });
-    guildContent.querySelectorAll<HTMLDetailsElement>(".guild-roster-card").forEach((member) => {
-      member.open = expandedRosterIds.has(member.dataset.guildRosterId ?? "");
     });
     applyGuildRosterFilter();
   }
@@ -3532,23 +3586,36 @@ export function mountApp(root: HTMLElement): void {
         }
       }
       content = `
-          <p class="eyebrow">BATTLE COMPLETE</p>
-          <h2 id="outcome-title">Victory · ${escapeHtml(activeMap.title)}</h2>
-          <p>${rewards.gold} gold · ${rewards.experiencePerUnit} XP per surviving unit${rewards.drops.length ? ` · Materials: ${rewards.drops.map(escapeHtml).join(", ")}` : ""}</p>
-          ${FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)?.closingScene ? `<p>${escapeHtml(FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)!.closingScene)}</p>` : ""}
-          ${rewards.levelUps.length ? `<p>Level ups: ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
-          <button type="button" data-action="open-world-map">Return to world map</button>
-          <button type="button" data-action="new-battle">Play this battle again</button>
-          <button type="button" data-action="choose-chapter">Choose another battle</button>
+          <header class="outcome-dialog__header">
+            <p class="eyebrow">BATTLE COMPLETE</p>
+            <h2 id="outcome-title">Victory · ${escapeHtml(activeMap.title)}</h2>
+          </header>
+          <section class="outcome-dialog__rewards" aria-label="Battle rewards">
+            <p class="eyebrow">REWARDS</p>
+            <div><strong>${rewards.gold}</strong><span>gold</span></div>
+            <div><strong>${rewards.experiencePerUnit}</strong><span>XP per survivor</span></div>
+            ${rewards.drops.length ? `<p>Materials · ${rewards.drops.map(escapeHtml).join(", ")}</p>` : ""}
+          </section>
+          ${FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)?.closingScene ? `<p class="outcome-dialog__note">${escapeHtml(FULL_CAMPAIGN_NODES.find((node) => node.id === activeMap.id)!.closingScene)}</p>` : ""}
+          ${rewards.levelUps.length ? `<p class="outcome-dialog__note"><strong>Level ups</strong> · ${rewards.levelUps.map((levelUp) => `${escapeHtml(levelUp.unitName)} → Lv ${levelUp.level}`).join(", ")}</p>` : ""}
+          <div class="outcome-dialog__actions">
+            <button type="button" class="outcome-dialog__primary" data-action="open-world-map">Return to world map</button>
+            <button type="button" data-action="new-battle">Play this battle again</button>
+            <button type="button" data-action="choose-chapter">Choose another battle</button>
+          </div>
       `;
     } else if (state.phase === "defeat") {
       content = `
-          <p class="eyebrow">PARTY DEFEATED</p>
-          <h2 id="outcome-title">The party can no longer continue.</h2>
-          <p>Retry the battle without a penalty, or retreat to camp without rewards.</p>
-          <button type="button" data-action="retry">Retry battle</button>
-          <button type="button" data-action="retreat">Retreat to camp</button>
-          <button type="button" data-action="choose-chapter">Choose another battle</button>
+          <header class="outcome-dialog__header">
+            <p class="eyebrow">PARTY DEFEATED</p>
+            <h2 id="outcome-title">The party can no longer continue.</h2>
+          </header>
+          <p class="outcome-dialog__note">Retry the battle without a penalty, or retreat to camp without rewards.</p>
+          <div class="outcome-dialog__actions">
+            <button type="button" class="outcome-dialog__primary" data-action="retry">Retry battle</button>
+            <button type="button" data-action="retreat">Retreat to camp</button>
+            <button type="button" data-action="choose-chapter">Choose another battle</button>
+          </div>
       `;
     }
     if (!content) {
@@ -4647,10 +4714,23 @@ export function mountApp(root: HTMLElement): void {
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest<HTMLButtonElement>("button");
     if (!button) return;
+    const selectedUnit = button.dataset.guildSelectUnit;
+    if (selectedUnit) {
+      const rosterScrollTop = guildContent.querySelector<HTMLElement>(".guild-roster-list")?.scrollTop ?? 0;
+      selectedGuildUnitId = selectedUnit;
+      renderGuildHall();
+      const rosterList = guildContent.querySelector<HTMLElement>(".guild-roster-list");
+      if (rosterList) rosterList.scrollTop = rosterScrollTop;
+      Array.from(guildContent.querySelectorAll<HTMLButtonElement>("[data-guild-select-unit]"))
+        .find((option) => option.dataset.guildSelectUnit === selectedUnit)
+        ?.focus();
+      return;
+    }
     const section = button.dataset.guildSection;
     if (section === "roster" || section === "inventory" || section === "crafting" || section === "dispatch") {
       guildHallSection = section;
       renderGuildHall();
+      guildContent.querySelector<HTMLButtonElement>(`[data-guild-section="${section}"]`)?.focus();
       return;
     }
     const action = button.dataset.guildAction;
@@ -4672,7 +4752,7 @@ export function mountApp(root: HTMLElement): void {
       }
     } else if (action === "promote") {
       const unitId = button.dataset.unitId;
-      const card = button.closest<HTMLElement>(".guild-roster-card");
+      const card = button.closest<HTMLElement>("[data-guild-unit-details]");
       const path = card?.querySelector<HTMLSelectElement>("[data-promotion-path]")?.value;
       const element = card?.querySelector<HTMLSelectElement>("[data-promotion-element]")?.value;
       if (!unitId || !isPromotionPath(path)) {
