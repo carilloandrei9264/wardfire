@@ -241,6 +241,19 @@ button {
   white-space: nowrap;
 }
 
+.weather-label {
+  padding: 8px 10px;
+  border: 1px solid rgba(156, 183, 193, 0.28);
+  border-radius: 6px;
+  color: #cbdde2;
+  background: rgba(92, 125, 137, 0.12);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
 .turn-label--enemy {
   border-color: rgba(224, 138, 117, 0.4);
   color: #ffd2c5;
@@ -1011,6 +1024,12 @@ button {
 
 .terrain-swatch--wall {
   background: #424744;
+}
+
+.terrain-swatch--mountain {
+  background: #6f7471;
+  border-radius: 2px 2px 8px 8px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 .terrain-swatch--deploy {

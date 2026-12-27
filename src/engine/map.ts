@@ -1,7 +1,8 @@
 import { isGuildRegion, type GuildRegion } from "./regions";
 import type { UnitPromotion } from "./promotions";
 
-export type TerrainCode = "." | "F" | "R" | "f" | "#" | "P";
+export type TerrainCode = "." | "F" | "R" | "f" | "#" | "M" | "P";
+export type BattleWeather = "clear" | "rain" | "sandstorm" | "night";
 export type PlayerRace = "human" | "elf" | "dwarf" | "beastkin";
 export type EnemyTag =
   | "BEAST"
@@ -97,6 +98,7 @@ export interface ChapterMap {
   surviveTurns?: number;
   turnLimit?: number;
   fog?: boolean;
+  weather?: BattleWeather;
   ambushStart?: boolean;
   deploymentTiles: number;
   grid: string[];
@@ -106,7 +108,7 @@ export interface ChapterMap {
   testLoadout?: Record<string, string[]>;
 }
 
-const TERRAIN_CODES: ReadonlySet<string> = new Set([".", "F", "R", "f", "#", "P"]);
+const TERRAIN_CODES: ReadonlySet<string> = new Set([".", "F", "R", "f", "#", "M", "P"]);
 const PLAYER_RACES: ReadonlySet<string> = new Set([
   "human",
   "elf",
@@ -346,7 +348,7 @@ export function parseChapterMap(value: unknown): ChapterMap {
   }
   if (value.objectivePosition) {
     assertInBounds(value, value.objectivePosition, "objective");
-    if (value.grid[value.objectivePosition.y]?.[value.objectivePosition.x] === "#") {
+    if (["#", "M"].includes(value.grid[value.objectivePosition.y]?.[value.objectivePosition.x] ?? "")) {
       throw new Error(`Map "${value.id}" objective tile cannot be impassable.`);
     }
   }
@@ -374,7 +376,7 @@ export function parseChapterMap(value: unknown): ChapterMap {
   for (const enemy of value.enemies) {
     assertInBounds(value, enemy.position, enemy.id);
     const tile = value.grid[enemy.position.y]?.[enemy.position.x];
-    if (tile === "#" || tile === "P") {
+    if (tile === "#" || tile === "M" || tile === "P") {
       throw new Error(`Enemy "${enemy.id}" cannot start on terrain "${tile}".`);
     }
     const key = `${enemy.position.x},${enemy.position.y}`;
@@ -387,7 +389,7 @@ export function parseChapterMap(value: unknown): ChapterMap {
     for (const enemy of wave.enemies) {
       assertInBounds(value, enemy.position, enemy.id);
       const terrain = value.grid[enemy.position.y]?.[enemy.position.x];
-      if (terrain === "#" || terrain === "P") {
+      if (terrain === "#" || terrain === "M" || terrain === "P") {
         throw new Error(`Enemy "${enemy.id}" cannot spawn on its map's blocked terrain.`);
       }
     }

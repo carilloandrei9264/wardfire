@@ -71,6 +71,8 @@ interface CombatData {
       movementCost: number | null;
       defenseBonus: number;
       evasionBonus: number;
+      accuracyPenalty?: number;
+      healPercent?: number;
     }
   >;
 }
@@ -166,6 +168,14 @@ export function getCombatTerrainBonuses(
     defenseBonus: terrain.defenseBonus,
     evasionBonus: terrain.evasionBonus,
   };
+}
+
+export function getTerrainAccuracyPenalty(code: string): number {
+  return getTerrainProfile(code).accuracyPenalty ?? 0;
+}
+
+export function getTerrainHealPercent(code: string): number {
+  return getTerrainProfile(code).healPercent ?? 0;
 }
 
 export function derivePlayerCombatStats(unit: PlayerUnit): PlayerCombatStats {
@@ -363,9 +373,13 @@ export function forecastBasicAttack(
   const targetDefense =
     target.defense * (1 + terrain.defenseBonus / 100);
   const targetEvasion = target.evasion + terrain.evasionBonus;
+  const forestAccuracyPenalty =
+    terrainCode === "F" && distance >= 2
+      ? getTerrainAccuracyPenalty("F")
+      : 0;
   const hitChance = Math.max(
     20,
-    Math.min(100, attacker.accuracy - targetEvasion),
+    Math.min(100, attacker.accuracy - targetEvasion - forestAccuracyPenalty),
   );
   const rawDamage =
     (attacker.basicAttack.offense * 100) / (100 + targetDefense);

@@ -598,6 +598,7 @@ export function parseSavedBattle(
     surviveTurns?: number | null;
     turnLimit?: number | null;
     fog?: boolean;
+    weather?: SliceBattleState["weather"];
     pendingWaves?: SliceBattleState["pendingWaves"];
     ambushFirstPhasePending?: boolean;
   };
@@ -615,6 +616,7 @@ export function parseSavedBattle(
     surviveTurns: legacyState.surviveTurns ?? null,
     turnLimit: legacyState.turnLimit ?? null,
     fog: legacyState.fog ?? false,
+    weather: legacyState.weather ?? "clear",
     pendingWaves: legacyState.pendingWaves ?? [],
     ambushFirstPhasePending: legacyState.ambushFirstPhasePending ?? false,
     players: legacyState.players.map((player) => ({

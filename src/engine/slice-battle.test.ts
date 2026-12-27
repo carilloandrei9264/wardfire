@@ -306,6 +306,23 @@ describe("Battle system rules", () => {
     });
   });
 
+  it("applies region weather and automatic attack facing", () => {
+    const rainy = createSliceBattleState(chapterOne, { weather: "rain" });
+    expect(rainy.weather).toBe("rain");
+    expect(rainy.players.every((unit) => unit.statuses.some((status) => status.type === "wet")))
+      .toBe(true);
+
+    let positioned = updatePlayer(createSliceBattleState(chapterOne), "bran", {
+      position: { x: 3, y: 8 },
+    });
+    positioned = updateEnemy(positioned, "wolf-3", {
+      position: { x: 4, y: 8 },
+      facing: "north",
+    });
+    const result = basicAttack(positioned, chapterOne, "bran", "wolf-3", hitRolls);
+    expect(result.state.players.find((unit) => unit.id === "bran")?.facing).toBe("east");
+  });
+
 describe("M3 chapter objectives and battle mechanics", () => {
   it("creates playable battle states for all remaining Act I prototype maps", () => {
     for (const map of [chapterTwo, chapterFour, chapterFive]) {

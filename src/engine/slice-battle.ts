@@ -3,12 +3,14 @@ import {
   deriveEnemyCombatStats,
   derivePlayerCombatStats,
   getCombatTerrainBonuses,
+  getTerrainAccuracyPenalty,
   type AttackForecast,
   type EnemyCombatStats,
   type PlayerCombatStats,
 } from "./combat";
 import { findReachableTiles, type ReachableTile } from "./movement";
 import type {
+  BattleWeather,
   BattleObjective,
   ChapterMap,
   EnemyUnit,
@@ -16,7 +18,7 @@ import type {
   GridPosition,
   PlayerUnit,
 } from "./map";
-import type { GuildRegion } from "./regions";
+import { getRegionWeather, type GuildRegion } from "./regions";
 
 export type Facing = "north" | "east" | "south" | "west";
 export type BattlePhase = "player" | "enemy" | "victory" | "defeat";
@@ -140,6 +142,7 @@ export function previewPlayerAttack(
     0,
     true,
     state.turn,
+    state.weather,
   );
 }
 
@@ -177,6 +180,7 @@ export function previewPlayerSkill(
     0,
     false,
     state.turn,
+    state.weather,
   );
 }
 
@@ -386,6 +390,7 @@ export interface SliceBattleState {
   surviveTurns: number | null;
   turnLimit: number | null;
   fog: boolean;
+  weather: BattleWeather;
   pendingWaves: EnemyWave[];
   ambushFirstPhasePending: boolean;
   players: SlicePlayer[];
@@ -620,8 +625,10 @@ export function createSliceBattleState(
     experienceByUnit?: Record<string, number>;
     morale?: number;
     reconRegion?: GuildRegion;
+    weather?: BattleWeather;
   } = {},
 ): SliceBattleState {
+  const weather = options.weather ?? map.weather ?? getRegionWeather(map.region ?? "whispering-forest");
   const moraleBonus = (options.morale ?? 50) >= 75
     ? 5
     : (options.morale ?? 50) <= 24
@@ -639,6 +646,9 @@ export function createSliceBattleState(
       hp: stats.maxHp,
       stm: stats.maxStm,
       mp: stats.maxMp,
+      statuses: weather === "rain"
+        ? [{ type: "wet" as const, turns: 3, stacks: 1 }]
+        : [],
       experience: options.experienceByUnit?.[unit.id] ?? 0,
       skills: [...new Set([...skills, ...(map.testLoadout?.[unit.id] ?? [])])],
       skillUses: {},
@@ -646,9 +656,12 @@ export function createSliceBattleState(
       movementUndo: null,
     };
   });
-  const enemies = map.enemies.map((enemy) =>
-    createSliceEnemy(enemy, map.level, map.playerUnits),
-  );
+  const enemies = map.enemies.map((enemy) => {
+    const created = createSliceEnemy(enemy, map.level, map.playerUnits);
+    return weather === "rain"
+      ? { ...created, statuses: [{ type: "wet" as const, turns: 3, stacks: 1 }] }
+      : created;
+  });
 
   return {
     schemaVersion: 1,
@@ -665,6 +678,7 @@ export function createSliceBattleState(
     surviveTurns: map.surviveTurns ?? null,
     turnLimit: map.turnLimit ?? null,
     fog: map.fog ?? false,
+    weather,
     pendingWaves: [...(map.waves ?? [])].sort((a, b) => a.turn - b.turn),
     ambushFirstPhasePending: map.ambushStart ?? false,
     players,
@@ -1107,6 +1121,7 @@ function calculateForecast(
   critBonus = 0,
   basicAttack = false,
   battleTurn = 1,
+  weather: BattleWeather = "clear",
 ): TacticalAttackForecast {
   const angle = attackAngle(attacker.position, target);
   const distance = manhattanDistance(attacker.position, target.position);
@@ -1119,6 +1134,16 @@ function calculateForecast(
   const angleDamageFactor = (target.guarded ? 0.5 : 1) * (bossTarget ? 0.5 : 1);
   const angleAccuracyFactor = bossTarget ? 0 : target.guarded ? 0.5 : 1;
   const terrain = terrainBonuses(map, target.position);
+  const forestAccuracyPenalty =
+    mapTerrainAt(map, target.position) === "F" && distance >= 2
+      ? getTerrainAccuracyPenalty("F")
+      : 0;
+  const weatherAccuracyPenalty =
+    weather === "sandstorm"
+      ? 10
+      : weather === "night" && distance >= 2
+        ? 10
+        : 0;
   const defendPercent =
     terrain.defenseBonus +
     (target.guarded ? 30 : 0) +
@@ -1157,7 +1182,13 @@ function calculateForecast(
     cursedAuraPenalty +
     angleAccuracy * angleAccuracyFactor +
     modifierTotal(attacker, "accuracyBonus");
-  const hitChance = Math.max(20, Math.min(100, accuracy - targetEvasion));
+  const hitChance = Math.max(
+    20,
+    Math.min(
+      100,
+      accuracy - targetEvasion - forestAccuracyPenalty - weatherAccuracyPenalty,
+    ),
+  );
   const critChance = Math.max(
     0,
     Math.min(
@@ -1395,6 +1426,7 @@ function applyHitToTarget(
     options.critBonus,
     options.basicAttack,
     state.turn,
+    state.weather,
   );
   const hit = randomValue(random) * 100 < forecast.hitChance;
   const critical = hit && randomValue(random) * 100 < forecast.critChance;
@@ -1646,6 +1678,11 @@ function applyEchoDamage(
     power,
     "magic",
     element,
+    0,
+    0,
+    false,
+    state.turn,
+    state.weather,
   );
   if (randomValue(random) * 100 >= forecast.hitChance) {
     return addLog(state, `${attacker.spiritPact?.spirit ?? "Spirit"}'s echo misses ${target.name}.`);
@@ -2048,6 +2085,7 @@ function triggerBleed(
 
 function startEnemyActivation(
   state: SliceBattleState,
+  map: ChapterMap,
   unitId: string,
   random: RandomSource,
 ): SliceBattleState {
@@ -2055,6 +2093,10 @@ function startEnemyActivation(
   const shocked = statusBlocksMainAction(unit, "shock", random);
   const feared = statusBlocksMainAction(unit, "fear", random);
   const losesAction = shocked || feared;
+  const terrainCode = mapTerrainAt(map, unit.position);
+  const fortHeal = terrainCode === "f"
+    ? Math.ceil(unit.maxHp * 0.1)
+    : 0;
   if (unit.activationCount > 0) {
     let next = {
       ...state,
@@ -2064,6 +2106,7 @@ function startEnemyActivation(
               ...enemy,
               activationCount: enemy.activationCount + 1,
               turnStarted: true,
+              hp: Math.min(unit.maxHp, unit.hp + fortHeal),
               guarded: false,
               doubleRegenPending: false,
               mainActionBlocked: isHardDisabled(enemy) || losesAction,
@@ -2084,6 +2127,7 @@ function startEnemyActivation(
             ...enemy,
             activationCount: 1,
             turnStarted: true,
+            hp: Math.min(unit.maxHp, unit.hp + fortHeal),
             guarded: false,
             doubleRegenPending: false,
             mainActionBlocked: isHardDisabled(enemy) || losesAction,
@@ -2248,7 +2292,7 @@ function findWaveSpawnPosition(
   for (let y = 0; y < map.height; y += 1) {
     for (let x = 0; x < map.width; x += 1) {
       const terrain = map.grid[y]?.[x];
-      if (terrain && terrain !== "#" && terrain !== "P" && !occupied.has(`${x},${y}`)) {
+      if (terrain && terrain !== "#" && terrain !== "M" && terrain !== "P" && !occupied.has(`${x},${y}`)) {
         candidates.push({ x, y });
       }
     }
@@ -2410,6 +2454,7 @@ function getEnemyAttackTiles(
       if (
         !terrain ||
         terrain === "#" ||
+        terrain === "M" ||
         state.enemies.some(
           (blocker) =>
             isAlive(blocker) &&
@@ -2803,7 +2848,7 @@ function executeEnemyTurn(
   enemyId: string,
   random: RandomSource,
 ): EnemyTurnResolution {
-  let state = startEnemyActivation(initialState, enemyId, random);
+  let state = startEnemyActivation(initialState, map, enemyId, random);
   let movementPath: GridPosition[] = [];
   let enemy = getEnemy(state, enemyId);
   if (!isAlive(enemy)) {
@@ -3253,6 +3298,7 @@ export function getPlayerRangePreview(
         if (
           !terrain ||
           terrain === "#" ||
+          terrain === "M" ||
           state.players.some(
             (blocker) =>
               (blocker.hp > 0 || isFallen(blocker)) &&
@@ -3513,7 +3559,11 @@ export function basicAttack(
   ) {
     throw new Error(`${target.name} is outside ${attacker.name}'s attack range.`);
   }
-  const paidAttacker = { ...attacker, stm: attacker.stm - BASIC_ATTACK_STM_COST };
+  const paidAttacker = {
+    ...attacker,
+    stm: attacker.stm - BASIC_ATTACK_STM_COST,
+    facing: facingToward(attacker.position, target.position),
+  };
   next = storeCombatant(next, paidAttacker);
   const firstHit = applyHitToTarget(
     next,
@@ -3657,7 +3707,10 @@ export function usePlayerSkill(
     throw new Error(`${target.name} is fallen and cannot be targeted by this skill.`);
   }
 
-  unit = paySkillCost(unit, skillId, skill);
+  unit = {
+    ...paySkillCost(unit, skillId, skill),
+    facing: facingToward(unit.position, target.position),
+  };
   next = storeCombatant(next, unit);
   let message = `${unit.name} uses ${skill.name}.`;
   let totalDamage = 0;

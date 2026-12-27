@@ -107,3 +107,16 @@ describe("Chapter 1 map data", () => {
     expect(mechanicsLab.testLoadout?.tobias).toContain("inferno_cataclysm");
   });
 });
+
+describe("Mountain terrain", () => {
+  it("accepts M as blocked authored map terrain", () => {
+    const map = parseChapterMap(mechanicsLabData);
+    const mountainMap = {
+      ...map,
+      grid: map.grid.map((row) => row.replace(/#/g, "M")),
+    };
+
+    expect(parseChapterMap({ ...mechanicsLabData, grid: mountainMap.grid }).grid.join(""))
+      .toContain("M");
+  });
+});

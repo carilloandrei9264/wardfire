@@ -11,6 +11,8 @@ import {
   derivePlayerCombatStats,
   getCombatTerrainBonuses,
   getTerrainMovementCost,
+  getTerrainAccuracyPenalty,
+  getTerrainHealPercent,
 } from "./engine/combat";
 import {
   formatCompendiumId,
@@ -125,6 +127,7 @@ import {
   WORLD_LOCATIONS,
   type WorldLocationId,
 } from "./engine/world-map";
+import { getRegionWeather } from "./engine/regions";
 import {
   activatePlayerUnit,
   basicAttack,
@@ -152,7 +155,6 @@ import {
   previewPlayerSkill,
   prepareEnemyPhase,
   resolveEnemyTurn,
-  setPlayerFacing,
   usePlayerItem,
   usePlayerSkill,
   undoPlayerMovement,
@@ -406,6 +408,7 @@ const TERRAIN_NAMES: Record<TerrainCode, string> = {
   R: "Rough",
   f: "Fort",
   "#": "Wall",
+  M: "Mountain",
   P: "Deployment",
 };
 
@@ -433,6 +436,7 @@ export function mountApp(root: HTMLElement): void {
         </div>
         <div class="turn-controls">
           <span data-turn-label class="turn-label turn-label--player">TURN 1 · PLAYER PHASE</span>
+          <span class="weather-label" data-weather-label>WEATHER · CLEAR</span>
           <button type="button" class="phase-button" data-action="end-phase">
             End Phase Early
           </button>
@@ -500,6 +504,7 @@ export function mountApp(root: HTMLElement): void {
                   <li><span class="terrain-swatch terrain-swatch--rough"></span>Rough</li>
                   <li><span class="terrain-swatch terrain-swatch--fort"></span>Fort</li>
                   <li><span class="terrain-swatch terrain-swatch--wall"></span>Wall</li>
+                  <li><span class="terrain-swatch terrain-swatch--mountain"></span>Mountain</li>
                   <li><span class="terrain-swatch terrain-swatch--deploy"></span>Deployment</li>
                   <li><span class="terrain-swatch terrain-swatch--fog"></span>Fog</li>
                   <li><span class="terrain-swatch terrain-swatch--charge"></span>Charge</li>
@@ -591,6 +596,7 @@ export function mountApp(root: HTMLElement): void {
   const mapStatus = requireElement<HTMLElement>("[data-map-status]");
   const zoomLevel = requireElement<HTMLElement>("[data-zoom-level]");
   const turnLabel = requireElement<HTMLElement>("[data-turn-label]");
+  const weatherLabel = requireElement<HTMLElement>("[data-weather-label]");
   const phaseBanner = requireElement<HTMLElement>("[data-phase-banner]");
   const phaseCopy = requireElement<HTMLElement>("[data-phase-copy]");
   const chapterNumber = requireElement<HTMLElement>("[data-chapter-number]");
@@ -735,6 +741,7 @@ export function mountApp(root: HTMLElement): void {
           if (
             isTerrainCode(terrain) &&
             terrain !== "#" &&
+            terrain !== "M" &&
             !occupied.has(`${x},${y}`)
           ) {
             freePositions.push({ x, y, terrain });
@@ -788,6 +795,7 @@ export function mountApp(root: HTMLElement): void {
       gold: guildState.gold,
       morale: guildState.morale,
       reconRegion,
+      weather: battleMap.weather ?? getRegionWeather(region),
       experienceByUnit: Object.fromEntries(
         guildState.roster.map((unit) => [unit.id, unit.experience]),
       ),
@@ -2730,7 +2738,7 @@ export function mountApp(root: HTMLElement): void {
     const inventory = getBattleInventory(state);
     const terrainCode = activeMap.grid[player.position.y]?.[player.position.x];
     const terrainSummary = terrainCode && isTerrainCode(terrainCode)
-      ? `${TERRAIN_NAMES[terrainCode]} · move ${getTerrainMovementCost(terrainCode) ?? "impassable"} · DEF ${getCombatTerrainBonuses(terrainCode).defenseBonus}% · AVO ${getCombatTerrainBonuses(terrainCode).evasionBonus}%`
+      ? `${TERRAIN_NAMES[terrainCode]} · move ${getTerrainMovementCost(terrainCode) ?? "impassable"} · DEF ${getCombatTerrainBonuses(terrainCode).defenseBonus}% · AVO ${getCombatTerrainBonuses(terrainCode).evasionBonus}%${getTerrainAccuracyPenalty(terrainCode) ? ` · ranged accuracy -${getTerrainAccuracyPenalty(terrainCode)}%` : ""}${getTerrainHealPercent(terrainCode) ? ` · heal ${getTerrainHealPercent(terrainCode)}%/turn` : ""}`
       : "Unavailable";
     infoContent.innerHTML = `
       <p class="eyebrow">UNIT INSPECTION · ${escapeHtml(player.race.toUpperCase())}</p>
@@ -2951,6 +2959,8 @@ export function mountApp(root: HTMLElement): void {
         Move ${movementCost === null ? "—" : movementCost}
         <span title="Terrain defense modifier">DEF ${bonuses.defenseBonus >= 0 ? "+" : ""}${bonuses.defenseBonus}%</span>
         <span title="Terrain evasion modifier">AVO ${bonuses.evasionBonus >= 0 ? "+" : ""}${bonuses.evasionBonus}%</span>
+        ${getTerrainAccuracyPenalty(terrain) ? `<span title="Long-range accuracy modifier">ACC -${getTerrainAccuracyPenalty(terrain)}%</span>` : ""}
+        ${getTerrainHealPercent(terrain) ? `<span title="Healing at unit turn start">HEAL ${getTerrainHealPercent(terrain)}%</span>` : ""}
       </p>
       ${activeMap.objectivePosition && samePosition(activeMap.objectivePosition, position) ? `<p class="hud-rank">Objective tile</p>` : ""}
       ${getPendingChargeTiles(state, activeMap).some((tile) => samePosition(tile, position)) ? `<p class="hud-rank">⚠ Resolves next turn</p>` : ""}
@@ -3085,13 +3095,6 @@ export function mountApp(root: HTMLElement): void {
     if (canAutoEndPlayerPhase()) {
       await resolveEnemyPhase();
     }
-  }
-
-  function commitState(next: SliceBattleState, nextMessage: string): void {
-    state = next;
-    message = nextMessage;
-    render();
-    queueSave(state);
   }
 
   function reportError(error: unknown): void {
@@ -3259,6 +3262,8 @@ export function mountApp(root: HTMLElement): void {
           : `TURN ${state.turn} · ENEMY PHASE`
       : `BATTLE · ${state.phase.toUpperCase()}`;
     turnLabel.className = `turn-label turn-label--${state.phase}`;
+    weatherLabel.textContent = `WEATHER · ${state.weather.toUpperCase()}`;
+    weatherLabel.dataset.weather = state.weather;
     phaseButton.disabled =
       state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
     phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
@@ -3340,12 +3345,6 @@ export function mountApp(root: HTMLElement): void {
           <span>MP <b>${unit.mp}/${unit.maxMp}</b></span>
         </div>
         <p class="detail-prompt">Statuses: ${escapeHtml(statusText)}${unit.fallCountdown !== null ? ` · Death countdown ${unit.fallCountdown}` : ""}${unit.barrier ? ` · Barrier ${unit.barrier}` : ""}${unit.pendingCharge ? ` · Charging ${escapeHtml(unit.pendingCharge.abilityId)}` : ""}${unit.spiritPact ? ` · ${escapeHtml(unit.spiritPact.spirit)} pact ${unit.spiritPact.turns}t` : ""}</p>
-        <div class="facing-controls" aria-label="Set facing">
-          <span>Face:</span>
-          ${(["north", "east", "south", "west"] as const).map((facing) => `
-            <button type="button" data-facing="${facing}" ${!canAct ? "disabled" : ""} aria-pressed="${unit.facing === facing}">${facing[0]?.toUpperCase() ?? ""}</button>
-          `).join("")}
-        </div>
       `;
       skillList.innerHTML = skillButtons || `<small>No skills equipped.</small>`;
       itemList.innerHTML = inventory || `<small>No items left.</small>`;
@@ -3505,7 +3504,7 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <p class="forecast-note">${selectedSkill?.chargeTurns
             ? `Charge: resolves at the start of your next phase. The caster cannot act again this turn; Stun, Silence on Mana charges, Sleep, Paralysis, Freeze, or falling interrupts it. Shock has a 30% interrupt chance. Allies are not hit. The damage figure is an estimate.`
-            : "Battle rolls are resolved when confirmed. An eligible follow-up occurs only if the target survives the first hit."}</p>
+            : `Battle rolls are resolved when confirmed. ${state.weather === "sandstorm" ? "Sandstorm applies -10% accuracy to all attacks." : state.weather === "night" ? "Night applies -10% accuracy to attacks from 2 or more tiles." : state.weather === "rain" ? "Rain leaves units Wet for 3 turns." : "Weather is clear."} Forest targets at 2 or more tiles receive -15% ranged accuracy. An eligible follow-up occurs only if the target survives the first hit.`}</p>
           <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(skillName ?? "Attack")}</button>
         `;
       }
@@ -4484,21 +4483,6 @@ export function mountApp(root: HTMLElement): void {
       beginTargeting("item", undefined, itemId);
       return;
     }
-    const facing = button.dataset.facing;
-    if (facing) {
-      const unit = selectedPlayer();
-      if (!unit) {
-        return;
-      }
-      try {
-        const next = setPlayerFacing(state, unit.id, facing as SlicePlayer["facing"]);
-        commitState(next, `${unit.name} faces ${facing}.`);
-      } catch (error: unknown) {
-        reportError(error);
-      }
-      return;
-    }
-
     switch (button.dataset.action) {
       case "enemy-threat":
         enemyThreatVisible = !enemyThreatVisible;

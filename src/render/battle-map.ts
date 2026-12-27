@@ -24,6 +24,7 @@ const TERRAIN_ASSETS: Record<TerrainCode, readonly string[]> = {
   R: ["rough_0", "rough_1", "rough_2"],
   f: ["fort_0", "fort_1", "fort_2"],
   "#": ["wall_0", "wall_1", "wall_2"],
+  M: ["wall_0", "wall_1", "wall_2"],
   P: ["plain_grass_0", "plain_grass_1", "plain_grass_2"],
 };
 
@@ -412,6 +413,24 @@ export class BattleMapView {
         const left = offset.x + x * tileSize;
         const top = offset.y + y * tileSize;
         this.context.drawImage(image, left, top, tileSize, tileSize);
+        if (code === "M") {
+          const centerX = left + tileSize * 0.5;
+          const baseY = top + tileSize * 0.82;
+          this.context.fillStyle = "#6f7471";
+          this.context.beginPath();
+          this.context.moveTo(centerX, top + tileSize * 0.12);
+          this.context.lineTo(left + tileSize * 0.9, baseY);
+          this.context.lineTo(left + tileSize * 0.1, baseY);
+          this.context.closePath();
+          this.context.fill();
+          this.context.fillStyle = "#c3cbc6";
+          this.context.beginPath();
+          this.context.moveTo(centerX, top + tileSize * 0.12);
+          this.context.lineTo(left + tileSize * 0.58, top + tileSize * 0.48);
+          this.context.lineTo(left + tileSize * 0.42, top + tileSize * 0.38);
+          this.context.closePath();
+          this.context.fill();
+        }
         if (code === "P") {
           this.context.drawImage(
             overlays.deployment,

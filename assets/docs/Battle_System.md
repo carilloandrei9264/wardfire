@@ -38,7 +38,7 @@
 ## 2. Grid and Geometry
 
 * **Adjacent** means the **4 orthogonal neighbors**. Diagonals are not adjacent.
-* **Distance** is Manhattan distance (|dx| + |dy|). Range 2–5 means a target at distance 2, 3, 4, or 5.
+* **Distance** is Manhattan distance (|dx| + |dy|). Basic melee attacks use 1 tile. Ranged basic attacks use 2–3 tiles.
 * **Radius N** means every tile within distance N of the center (a diamond). Radius 1 is the center plus 4 neighbors.
 * **Line N** is N tiles in a straight line from the user. **Cross** is the center plus its 4 neighbors. **Arc** is 3 tiles side by side directly in front of the user (the front tile and its two sideways neighbors).
 * **Line of sight is not required.** Walls block movement, not attacks.
@@ -78,7 +78,7 @@ One **round** is a Player Phase followed by an Enemy Phase. The **turn counter**
 4. **The turn ends** after the main action. A unit may Move then Wait (end the turn with no action).
 5. At the end of the unit's own phase, timers tick (§4.4) and phase-end terrain effects resolve (§5.1).
 
-A unit chooses its **facing** (one of 4 directions) when its turn ends (§6).
+Facing is automatic. Movement faces the direction of the last step, attacks face the target, and enemies face their movement or attack target. No separate facing button is required (§6).
 
 ### 4.3 Resource regeneration
 
@@ -106,17 +106,31 @@ Movement cost is spent from the unit's Movement. Terrain combat modifiers apply 
 | Terrain | Move cost | Effect | Common in |
 | --- | --- | --- | --- |
 | **Plain / Road / Floor** | 1 | None | Everywhere (tile art in `Terrain_Art.md`) |
-| **Forest** | 2 | Evasion +10% | Whispering Forest |
+| **Forest** | 2 | Targets in forest at 2+ tile range take −15% ranged accuracy | Whispering Forest |
 | **Rough** (rocks, rubble) | 2 | DEF +10% | Dungeon, Caverns |
 | **Shallow Water** | 2 | Evasion −5%. Units ending a turn here become **Wet** (3 turns) | Sunken Dungeon |
 | **Ruins** (cover) | 2 | DEF +15%, Evasion +5% | Dungeon, Citadel |
 | **Fort / Gate** | 1 | DEF +20%. The unit heals 10% max HP at the start of its turn | Any |
+| **Mountain** | Impassable | Visual block only; no combat or defense bonus | Any, especially routes divided by mountain walls |
 | **Magma** | 3 | At the end of the unit's phase: 10% max HP Fire damage and Burn chance 30%. \[FIRE\] units are immune | Ember Caverns |
 | **Consecrated Ground** | 1 | At the end of the unit's phase: \[UNDEAD\] and \[DEMON\] units take 5% max HP Holy damage | Fallen Citadel |
 | **Deep Water** | Impassable |  | Sunken Dungeon |
 | **Wall / Cliff / Pillar** | Impassable |  | Everywhere |
 
-### 5.2 Movement rules
+### 5.2 Region Weather
+
+The current battle weather is shown above the battlefield and is normally selected by the region:
+
+| Region weather | Effect |
+| --- | --- |
+| Clear | No global modifier |
+| Rain | All living units begin with Wet for 3 turns |
+| Sandstorm | All attacks receive −10% Accuracy |
+| Night | Attacks from 2+ tiles receive −10% Accuracy |
+
+A map may explicitly set its own weather. Weather is saved with the battle state.
+
+### 5.3 Movement rules
 
 * **Movement stat** comes from class, race, and bonuses (`Stat_System.md`), capped at **+2 total bonus** from all sources.
 * A unit cannot end on an occupied tile or a tile with a **fallen unit**.
@@ -125,7 +139,7 @@ Movement cost is spent from the unit's Movement. Terrain combat modifiers apply 
 * Skills that grant bonuses on terrain, such as Water Lurker's Submerge (+30% Evasion on Shallow Water), stack with the terrain bonus.
 * Terrain bonuses and Adjacent Ally bonuses count toward the **Evasion cap (60%)** before hit-chance clamping (`20–100%`).
 
-### 5.3 Information Display & Battle Forecast
+### 5.4 Information Display & Battle Forecast
 
 * **Hover / Move Preview:** Hovering or selecting a destination tile shows movement cost, terrain modifiers or phase-end hazards on that tile, and the unit's 4-way facing preview.
 * **Enemy Inspection & Danger Zone:** Selecting an enemy shows its stats, equipped weapon/skills, active statuses, and range; toggling **Danger Zone** highlights threatened tiles across the grid.
@@ -142,7 +156,8 @@ Movement cost is spent from the unit's Movement. Terrain combat modifiers apply 
 ### 6.1 Facing
 
 * Every unit has a **facing** in one of 4 directions.
-* A unit's facing is the direction of its **last step** or its **last attack target**. At the end of its turn the player may **turn** the unit to any of the 4 directions.
+* Facing is automatic: movement faces the direction of the last step, attacks face the target, and enemy movement or attacks face the same target.
+* Players do not select facing manually; the battlefield compass and forecasts communicate the resulting position.
 * Enemies use the same rule. Their AI faces the nearest player unit at the end of its turn.
 
 ### 6.2 Attack angle

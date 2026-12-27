@@ -4,6 +4,9 @@ import {
   deriveEnemyCombatStats,
   derivePlayerCombatStats,
   forecastBasicAttack,
+  getTerrainAccuracyPenalty,
+  getTerrainHealPercent,
+  getTerrainMovementCost,
 } from "./combat";
 import { createBattleState, resolvePlayerBasicAttack } from "./battle";
 import { parseChapterMap } from "./map";
@@ -172,7 +175,20 @@ describe("Chapter 1 combat profiles", () => {
     );
 
     expect(forecast.targetTerrain).toBe("F");
-    expect(forecast.targetEvasion).toBe(25);
-    expect(forecast.hitChance).toBe(57);
+    expect(forecast.targetEvasion).toBe(15);
+    expect(forecast.hitChance).toBe(67);
+  });
+
+  it("uses impassable mountain and 2-tile archer range rules", () => {
+    expect(getTerrainMovementCost("M")).toBeNull();
+    expect(getTerrainAccuracyPenalty("F")).toBe(15);
+    expect(getTerrainHealPercent("f")).toBe(10);
+
+    const archer = chapterOne.playerUnits.find((unit) => unit.classId === "archer");
+    expect(archer).toBeDefined();
+    if (archer) {
+      expect(derivePlayerCombatStats(archer).basicAttack?.range)
+        .toEqual({ min: 2, max: 3 });
+    }
   });
 });

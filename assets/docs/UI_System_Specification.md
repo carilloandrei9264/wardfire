@@ -39,7 +39,7 @@ Appears only when hovering over an occupied tile (or fallen ally marker). Automa
 
 Always visible while the cursor is on the map; dodges the cursor horizontally.
 
-* **Terrain Name & Move Cost:** e.g., `Ruins (Cost: 2)` or `Shallow Water (Cost: 2)`.
+* **Terrain Name & Move Cost:** e.g., `Ruins (Cost: 2)`, `Forest (Ranged Accuracy -15%)`, `Fort (Heal 10%)`, or `Mountain (Impassable)`.
 * **Combat & Hazard Modifiers:**
   * Static buffs: `DEF +15%`, `AVO +5%`, or `AVO -5%`.
   * Phase-end triggers: `Heal 10% HP (Turn Start)`, `10% Fire DMG + 30% Burn (Phase End)`, or `Applies Wet (3T)`.
@@ -96,7 +96,7 @@ Inspired by *FFT*'s clean ability lists, each row displays:
 ### 3.4 AoE Grid & Directional Facing Confirmation
 
 * **AoE / Shape Preview:** Hovering over a target tile with a multi-tile skill highlights the exact affected diamond, line, cross, or arc in bright gold. Allies inside the area show a `"No Friendly Fire"` safe icon.
-* **4-Way Facing Lock (End of Turn):** After executing an action (or choosing **Wait**), four glowing directional arrows appear around the unit's tile. Pressing a direction (or clicking a side) locks the unit's facing and ends its turn. Pressing `B` / Cancel before confirming facing rewinds movement if no main action was taken.
+* **Automatic Facing:** Facing changes automatically after movement and attack targeting. The unit faces the direction of its last step or target, so the player does not need a separate facing control.
 
 ---
 
