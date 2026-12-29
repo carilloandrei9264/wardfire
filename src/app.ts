@@ -140,6 +140,7 @@ import {
   getFogTiles,
   getPendingChargeTiles,
   getVisibleEnemies,
+  getBattleItemSummary,
   getBattleInventory,
   getPlayerSkillCatalog,
   getPlayerAttackTargets,
@@ -151,6 +152,7 @@ import {
   getReachablePlayerTiles,
   guardPlayer,
   movePlayer,
+  previewEnemyCounter,
   previewPlayerAttack,
   previewPlayerSkill,
   prepareEnemyPhase,
@@ -433,23 +435,22 @@ export function mountApp(root: HTMLElement): void {
   root.innerHTML = `
     <div class="app-shell">
       <header class="topbar" aria-label="Current battle">
-        <div class="chapter-heading">
-          <p class="eyebrow" data-chapter-number>CHAPTER 01</p>
-          <h1 data-chapter-title>${chapterOne.title}</h1>
-          <select data-chapter-select aria-label="Internal battle selection" hidden></select>
-        </div>
-      </header>
-
-      <section class="battle-heading" aria-label="Battle overview">
-        <div>
-          <p class="eyebrow" data-region>WHISPERING FOREST</p>
-          <h2 data-objective-title>Rout all enemies</h2>
-          <p class="objective-note" data-objective-note></p>
+        <div class="battle-context">
+          <div class="chapter-heading">
+            <p class="eyebrow" data-chapter-number>CHAPTER 01</p>
+            <h1 data-chapter-title>${chapterOne.title}</h1>
+            <select data-chapter-select aria-label="Internal battle selection" hidden></select>
+          </div>
+          <span class="battle-context__separator" aria-hidden="true">·</span>
+          <span class="battle-context__region" data-region>WHISPERING FOREST</span>
+          <span class="battle-context__separator" aria-hidden="true">·</span>
+          <h2 class="battle-context__objective" data-objective-title>Rout all enemies</h2>
+          <span class="objective-note" data-objective-note></span>
         </div>
         <div class="turn-controls">
           <span data-turn-label class="turn-label turn-label--player">TURN 1 · PLAYER PHASE</span>
           <span class="weather-label" data-weather-label>WEATHER · CLEAR</span>
-          <button type="button" class="phase-button" data-action="end-phase">
+          <button type="button" class="phase-button phase-button--primary" data-action="end-phase">
             End Phase Early
           </button>
           <div class="battle-log-control">
@@ -469,22 +470,23 @@ export function mountApp(root: HTMLElement): void {
               aria-label="Battle log"
               hidden
             >
-              <div>
+              <div class="battle-log-panel__header">
                 <p class="eyebrow">BATTLE LOG</p>
                 <p class="battle-log-note" data-save-status role="status" aria-live="polite">
                   Autosave initializing…
                 </p>
               </div>
+              <button class="battle-log-close" type="button" data-action="toggle-log" aria-label="Close battle log">×</button>
               <ol data-battle-log aria-live="polite"></ol>
             </section>
           </div>
         </div>
-      </section>
+      </header>
 
       <section class="squad-strip" aria-label="Your squad">
         <div class="squad-strip__label">
           <p class="eyebrow">YOUR SQUAD</p>
-          <span class="count-pill">${chapterOne.playerUnits.length}</span>
+          <span class="count-pill" data-squad-count>0</span>
         </div>
         <ul class="unit-list" data-unit-list></ul>
       </section>
@@ -500,71 +502,94 @@ export function mountApp(root: HTMLElement): void {
               <button type="button" data-camera="out" aria-label="Zoom out">−</button>
               <span data-zoom-level aria-live="polite">4×</span>
               <button type="button" data-camera="in" aria-label="Zoom in">+</button>
-              <button type="button" data-camera="reset" aria-label="Fit the complete map in view" title="Fit the complete map in view">Fit map</button>
+              <button type="button" data-camera="reset" aria-label="Fit the complete map in view" aria-keyshortcuts="F" title="Fit map (F)">Fit map</button>
+              <button type="button" data-camera="center" aria-label="Center on selected unit" aria-keyshortcuts="C" title="Center on selected unit (C)" disabled>Center</button>
             </div>
             <div class="map-tools" aria-label="Map tools">
               <button type="button" data-action="enemy-threat" aria-pressed="false">Enemy Threat</button>
               <button type="button" data-action="field-options">Field Options</button>
+              <button type="button" data-action="toggle-minimap" aria-pressed="true" title="Show or hide the minimap">Minimap</button>
+              <button type="button" class="help-toggle" data-action="toggle-help" aria-label="Show control help" aria-keyshortcuts="?" title="Control help (?)">?</button>
+              <details class="map-extras-disclosure">
+                <summary aria-label="More map information">More</summary>
+                <div class="map-extras-panel">
+                  <details class="map-legend-disclosure">
+                    <summary>Legend</summary>
+                    <div class="legend">
+                      <p class="eyebrow">MAP KEY</p>
+                      <ul>
+                        <li><span class="overlay-swatch overlay-swatch--move"></span>Move · blue dot</li>
+                        <li><span class="overlay-swatch overlay-swatch--attack"></span>Attack · red X</li>
+                        <li><span class="overlay-swatch overlay-swatch--threat"></span>Threat · hatch</li>
+                        <li><span class="overlay-swatch overlay-swatch--selected"></span>Selected · bright edge</li>
+                        <li><span class="terrain-swatch terrain-swatch--plain"></span>Plain</li>
+                        <li><span class="terrain-swatch terrain-swatch--forest"></span>Forest</li>
+                        <li><span class="terrain-swatch terrain-swatch--rough"></span>Rough</li>
+                        <li><span class="terrain-swatch terrain-swatch--fort"></span>Fort</li>
+                        <li><span class="terrain-swatch terrain-swatch--wall"></span>Wall</li>
+                        <li><span class="terrain-swatch terrain-swatch--mountain"></span>Mountain</li>
+                        <li><span class="terrain-swatch terrain-swatch--deploy"></span>Deployment</li>
+                        <li><span class="terrain-swatch terrain-swatch--fog"></span>Fog</li>
+                        <li><span class="terrain-swatch terrain-swatch--charge"></span>Charge</li>
+                        <li><span class="terrain-swatch terrain-swatch--goal"></span>Seize goal</li>
+                      </ul>
+                    </div>
+                  </details>
+                  <details class="inventory-disclosure">
+                    <summary>Battle supplies</summary>
+                    <section class="inventory-panel" data-inventory></section>
+                  </details>
+                </div>
+              </details>
             </div>
-            <details class="map-legend-disclosure">
-              <summary>Legend</summary>
-              <div class="legend">
-                <p class="eyebrow">MAP KEY</p>
-                <ul>
-                  <li><span class="terrain-swatch terrain-swatch--plain"></span>Plain</li>
-                  <li><span class="terrain-swatch terrain-swatch--forest"></span>Forest</li>
-                  <li><span class="terrain-swatch terrain-swatch--rough"></span>Rough</li>
-                  <li><span class="terrain-swatch terrain-swatch--fort"></span>Fort</li>
-                  <li><span class="terrain-swatch terrain-swatch--wall"></span>Wall</li>
-                  <li><span class="terrain-swatch terrain-swatch--mountain"></span>Mountain</li>
-                  <li><span class="terrain-swatch terrain-swatch--deploy"></span>Deployment</li>
-                  <li><span class="terrain-swatch terrain-swatch--fog"></span>Fog</li>
-                  <li><span class="terrain-swatch terrain-swatch--charge"></span>Charge</li>
-                  <li><span class="terrain-swatch terrain-swatch--goal"></span>Seize goal</li>
-                </ul>
-              </div>
-            </details>
-            <details class="inventory-disclosure">
-              <summary>Battle supplies</summary>
-              <section class="inventory-panel" data-inventory></section>
-            </details>
+            <div class="battle-feedback-row">
+              <span data-context-hint>Choose an ally or action.</span>
+              <span class="battle-ticker" data-battle-ticker aria-live="polite" aria-atomic="true"></span>
+            </div>
           </div>
           <div class="canvas-viewport">
+            <p class="sr-only" id="battle-map-instructions">
+              Keyboard controls: arrow keys or W A S D to pan, plus and minus to zoom, F to fit, C to center,
+              R for details, Enter or Space to confirm a selected target, and Escape to cancel or deselect.
+            </p>
             <canvas
               data-battle-map
               tabindex="0"
-              role="img"
+              role="application"
+              aria-describedby="battle-map-instructions"
+              aria-keyshortcuts="W A S D ArrowUp ArrowDown ArrowLeft ArrowRight + - F C R Enter Space Escape"
               aria-label="Interactive tactical map. Select an ally to act or an enemy to preview its movement and attack range. Hover for previews, press R or right-click for details. Drag to pan; use the mouse wheel to zoom."
             ></canvas>
             <div class="phase-banner" data-phase-banner role="status" aria-live="polite" aria-atomic="true" hidden>
               <strong data-phase-copy></strong>
             </div>
-            <section class="map-unit-hud" data-map-unit-hud hidden aria-label="Hovered unit details"></section>
-            <section class="map-tile-hud" data-map-tile-hud hidden aria-label="Hovered terrain details"></section>
+            <section class="map-inspector" data-map-inspector hidden aria-label="Map inspection"></section>
             <section class="forecast-panel map-forecast" data-forecast aria-live="polite" hidden></section>
-            <section class="battle-actions-popover" data-battle-actions aria-label="Selected unit actions" hidden>
-              <section class="unit-detail" data-unit-detail aria-live="polite"></section>
-              <div class="action-menu" data-action-menu>
-                <button type="button" data-action="begin-attack" disabled>Attack</button>
-                <details class="action-disclosure">
-                  <summary>Skills</summary>
-                  <div class="skill-list" data-skill-list></div>
-                </details>
-                <button type="button" data-action="guard" disabled>Defend</button>
-                <details class="action-disclosure">
-                  <summary>Item</summary>
-                  <div class="item-list" data-item-list></div>
-                </details>
-                <button type="button" data-action="wait" disabled>Wait</button>
-                <button type="button" data-action="undo-movement" disabled>Undo move</button>
-                <button type="button" data-action="cancel" disabled>Cancel targeting</button>
-              </div>
-            </section>
+            <button class="map-minimap" type="button" data-minimap-control aria-label="Minimap; click to center the map">
+              <canvas data-minimap width="192" height="96" aria-hidden="true"></canvas>
+            </button>
             <div class="map-compass" aria-hidden="true"><span>N</span><i></i></div>
           </div>
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
-            <span>Select an ally → blue tiles move, red tiles attack. Click an enemy to inspect. Hover for previews; press R or right-click for details. Drag to pan; scroll to zoom.</span>
+          </div>
+        </section>
+        <section class="battle-actions-dock" data-battle-actions aria-label="Selected unit actions" hidden>
+          <section class="unit-detail" data-unit-detail aria-live="polite"></section>
+          <div class="action-menu" data-action-menu>
+            <button type="button" data-action="begin-attack" data-hotkey="1" aria-keyshortcuts="1" disabled><kbd>1</kbd> Attack</button>
+            <details class="action-disclosure" data-action-details="skills">
+              <summary aria-keyshortcuts="2"><kbd>2</kbd> Skills</summary>
+              <div class="skill-list" data-skill-list></div>
+            </details>
+            <button type="button" data-action="guard" data-hotkey="3" aria-keyshortcuts="3" disabled><kbd>3</kbd> Defend</button>
+            <details class="action-disclosure" data-action-details="items">
+              <summary aria-keyshortcuts="4"><kbd>4</kbd> Item</summary>
+              <div class="item-list" data-item-list></div>
+            </details>
+            <button type="button" data-action="wait" data-hotkey="5" aria-keyshortcuts="5" disabled><kbd>5</kbd> Wait</button>
+            <button type="button" data-action="undo-movement" data-hotkey="6" aria-keyshortcuts="6" disabled><kbd>6</kbd> Undo move</button>
+            <button type="button" data-action="cancel" disabled>Cancel targeting</button>
           </div>
         </section>
       </section>
@@ -589,6 +614,30 @@ export function mountApp(root: HTMLElement): void {
         <button type="button" class="info-dialog__close" data-action="close-info" aria-label="Close details">×</button>
         <div data-info-content></div>
       </dialog>
+      <dialog class="action-confirm-dialog" data-phase-confirm aria-labelledby="phase-confirm-title" aria-describedby="phase-confirm-copy">
+        <p class="eyebrow">END PLAYER PHASE</p>
+        <h2 id="phase-confirm-title">Some units are still ready</h2>
+        <p id="phase-confirm-copy" data-phase-confirm-copy></p>
+        <div class="action-confirm-dialog__buttons">
+          <button type="button" class="action-confirm-dialog__secondary" data-action="cancel-end-phase">Keep acting</button>
+          <button type="button" class="action-confirm-dialog__primary" data-action="confirm-end-phase">End phase</button>
+        </div>
+      </dialog>
+      <dialog class="controls-help-dialog" data-controls-help aria-labelledby="controls-help-title">
+        <button type="button" class="info-dialog__close" data-action="close-help" aria-label="Close control help">×</button>
+        <p class="eyebrow">BATTLEFIELD CONTROLS</p>
+        <h2 id="controls-help-title">Quick controls</h2>
+        <dl>
+          <div><dt>Pan</dt><dd>WASD / arrow keys, or drag the map; one-finger drag on touch</dd></div>
+          <div><dt>Zoom</dt><dd>Mouse wheel, + / −, or pinch</dd></div>
+          <div><dt>Fit / center</dt><dd>F or double-click empty map fits; C centers on your unit</dd></div>
+          <div><dt>Choose unit</dt><dd>Tab to a squad member; Enter or Space selects</dd></div>
+          <div><dt>Confirm / cancel</dt><dd>Enter or Space confirms a selected target; Esc cancels targeting or deselects</dd></div>
+          <div><dt>Actions</dt><dd>1 Attack · 2 Skills · 3 Defend · 4 Item · 5 Wait · 6 Undo</dd></div>
+          <div><dt>Details</dt><dd>R or right-click; long-press on touch</dd></div>
+          <div><dt>Minimap</dt><dd>Toggle with the map toolbar; click a tile to jump there</dd></div>
+        </dl>
+      </dialog>
       <footer class="page-footer">
         <span>WARDFIRE · STANDALONE BATTLE PROTOTYPE</span>
         <span>M7 · FULL CAMPAIGN PROTOTYPE</span>
@@ -607,6 +656,7 @@ export function mountApp(root: HTMLElement): void {
   const canvas = requireElement<HTMLCanvasElement>("[data-battle-map]");
   const mapStatus = requireElement<HTMLElement>("[data-map-status]");
   const zoomLevel = requireElement<HTMLElement>("[data-zoom-level]");
+  const centerCameraButton = requireElement<HTMLButtonElement>('[data-camera="center"]');
   const turnLabel = requireElement<HTMLElement>("[data-turn-label]");
   const weatherLabel = requireElement<HTMLElement>("[data-weather-label]");
   const phaseBanner = requireElement<HTMLElement>("[data-phase-banner]");
@@ -622,20 +672,42 @@ export function mountApp(root: HTMLElement): void {
   const objectiveNote = requireElement<HTMLElement>("[data-objective-note]");
   const mapSizeLabel = requireElement<HTMLElement>("[data-map-size]");
   const unitList = requireElement<HTMLElement>("[data-unit-list]");
+  const squadCount = requireElement<HTMLElement>("[data-squad-count]");
   const unitDetail = requireElement<HTMLElement>("[data-unit-detail]");
   const battleActions = requireElement<HTMLElement>("[data-battle-actions]");
+  battleActions.querySelectorAll<HTMLDetailsElement>("[data-action-details]").forEach((details) => {
+    details.addEventListener("toggle", () => {
+      if (details.open) {
+        battleActions.querySelectorAll<HTMLDetailsElement>("[data-action-details]").forEach((other) => {
+          if (other !== details) other.open = false;
+        });
+      }
+    });
+  });
   const skillList = requireElement<HTMLElement>("[data-skill-list]");
   const itemList = requireElement<HTMLElement>("[data-item-list]");
   const forecastPanel = requireElement<HTMLElement>("[data-forecast]");
   const inventoryPanel = requireElement<HTMLElement>("[data-inventory]");
-  const mapUnitHud = requireElement<HTMLElement>("[data-map-unit-hud]");
-  const mapTileHud = requireElement<HTMLElement>("[data-map-tile-hud]");
+  const mapInspector = requireElement<HTMLElement>("[data-map-inspector]");
+  const minimapCanvas = requireElement<HTMLCanvasElement>("[data-minimap]");
+  const minimapButton = requireElement<HTMLButtonElement>("[data-minimap-control]");
+  const minimapToggle = requireElement<HTMLButtonElement>('[data-action="toggle-minimap"]');
+  const minimapContext = minimapCanvas.getContext("2d");
+  if (!minimapContext) {
+    throw new Error("This browser could not create a minimap canvas context.");
+  }
+  const minimapRenderer = minimapContext;
+  const contextHint = requireElement<HTMLElement>("[data-context-hint]");
+  const battleTicker = requireElement<HTMLElement>("[data-battle-ticker]");
   const battleLog = requireElement<HTMLOListElement>("[data-battle-log]");
   const battleLogPanel = requireElement<HTMLElement>("[data-battle-log-panel]");
   const battleLogToggle = requireElement<HTMLButtonElement>('[data-action="toggle-log"]');
   const saveStatus = requireElement<HTMLElement>("[data-save-status]");
   const outcomeDialog = requireElement<HTMLDialogElement>("[data-outcome-dialog]");
   const infoDialog = requireElement<HTMLDialogElement>("[data-info-dialog]");
+  const phaseConfirmDialog = requireElement<HTMLDialogElement>("[data-phase-confirm]");
+  const phaseConfirmCopy = requireElement<HTMLElement>("[data-phase-confirm-copy]");
+  const controlsHelpDialog = requireElement<HTMLDialogElement>("[data-controls-help]");
   const infoContent = requireElement<HTMLElement>("[data-info-content]");
   const guildPageView = requireElement<HTMLElement>('[data-page-view="guild"]');
   const guildContent = requireElement<HTMLElement>("[data-guild-content]");
@@ -816,6 +888,7 @@ export function mountApp(root: HTMLElement): void {
 
   let state = createGuildBattleState(activeMap);
   let reducedInterfaceMotion = false;
+  let largeInterface = false;
   const compendiumClasses = getCompendiumClasses();
   const compendiumSubclasses = getCompendiumSubclasses();
   const compendiumEquipment = getCompendiumEquipment();
@@ -874,6 +947,7 @@ export function mountApp(root: HTMLElement): void {
   let battleActionsDismissed = false;
   let enemyThreatVisible = false;
   let battleLogOpen = false;
+  let minimapOpen = true;
   let hoveredPosition: GridPosition | null = null;
   let saveQueue = Promise.resolve();
 
@@ -887,6 +961,72 @@ export function mountApp(root: HTMLElement): void {
       zoomLevel.textContent = `${zoom}×`;
     },
   );
+
+  minimapButton.addEventListener("click", (event) => {
+    const bounds = minimapButton.getBoundingClientRect();
+    const x = Math.min(
+      activeMap.width - 1,
+      Math.max(0, Math.floor(((event.clientX - bounds.left) / bounds.width) * activeMap.width)),
+    );
+    const y = Math.min(
+      activeMap.height - 1,
+      Math.max(0, Math.floor(((event.clientY - bounds.top) / bounds.height) * activeMap.height)),
+    );
+    view.centerOn({ x, y });
+  });
+
+  function renderMinimap(): void {
+    const terrainColors: Record<string, string> = {
+      ".": "#73916b",
+      F: "#426b47",
+      R: "#9c7658",
+      "#": "#343b39",
+      P: "#b5a74a",
+      f: "#b18f58",
+      M: "#6f7471",
+    };
+    const tileWidth = minimapCanvas.width / activeMap.width;
+    const tileHeight = minimapCanvas.height / activeMap.height;
+    minimapRenderer.fillStyle = "#141d18";
+    minimapRenderer.fillRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+    for (let y = 0; y < activeMap.height; y += 1) {
+      for (let x = 0; x < activeMap.width; x += 1) {
+        const code = activeMap.grid[y]?.[x] ?? ".";
+        minimapRenderer.fillStyle = terrainColors[code] ?? "#73916b";
+        minimapRenderer.fillRect(x * tileWidth, y * tileHeight, tileWidth, tileHeight);
+      }
+    }
+    if (activeMap.objectivePosition) {
+      minimapRenderer.strokeStyle = "#f4d875";
+      minimapRenderer.lineWidth = 2;
+      minimapRenderer.strokeRect(
+        activeMap.objectivePosition.x * tileWidth + 1,
+        activeMap.objectivePosition.y * tileHeight + 1,
+        tileWidth - 2,
+        tileHeight - 2,
+      );
+    }
+    for (const player of state.players) {
+      if (player.hp <= 0 || player.defeated) continue;
+      minimapRenderer.fillStyle = "#d1f1ba";
+      minimapRenderer.fillRect(
+        player.position.x * tileWidth + tileWidth * 0.25,
+        player.position.y * tileHeight + tileHeight * 0.25,
+        tileWidth * 0.5,
+        tileHeight * 0.5,
+      );
+    }
+    for (const enemy of getVisibleEnemies(state)) {
+      if (enemy.hp <= 0 || enemy.defeated) continue;
+      minimapRenderer.fillStyle = "#f28a78";
+      minimapRenderer.fillRect(
+        enemy.position.x * tileWidth + tileWidth * 0.25,
+        enemy.position.y * tileHeight + tileHeight * 0.25,
+        tileWidth * 0.5,
+        tileHeight * 0.5,
+      );
+    }
+  }
 
   function hasDifferentUnitAtPosition(position: GridPosition): boolean {
     return state.players.some(
@@ -1766,7 +1906,7 @@ export function mountApp(root: HTMLElement): void {
               <span>03</span><strong>Load Game</strong><small>Load or manage a campaign save.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="settings">
-              <span>04</span><strong>Settings</strong><small>Adjust interface motion.</small>
+              <span>04</span><strong>Settings</strong><small>Adjust interface size and motion.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="tutorial">
               <span>05</span><strong>How to Play</strong><small>Quick steps and battlefield rules.</small>
@@ -1924,6 +2064,10 @@ export function mountApp(root: HTMLElement): void {
                                 <label class="game-menu-setting">
                                   <input type="checkbox" data-setting-motion ${reducedInterfaceMotion ? "checked" : ""}>
                                   <span><strong>Reduce interface motion</strong><small>Limit decorative transitions in menus and panels.</small></span>
+                                </label>
+                                <label class="game-menu-setting">
+                                  <input type="checkbox" data-setting-large-ui ${largeInterface ? "checked" : ""}>
+                                  <span><strong>Larger interface</strong><small>Increase battlefield labels and control text for easier reading.</small></span>
                                 </label>
                                 <p class="game-menu-footnote">This preference applies for the current session.</p>
                                 <button class="game-menu-back" type="button" data-menu-action="home">Back to menu</button>`;
@@ -2650,7 +2794,7 @@ export function mountApp(root: HTMLElement): void {
     chapterTitle.textContent = activeMap.title;
     regionLabel.textContent = activeMap.id === "m3-mechanics-lab"
       ? "M3 TEST SCENARIO"
-      : `${GUILD_REGIONS[activeMap.region ?? "whispering-forest"].name.toUpperCase()} · FULL CAMPAIGN`;
+      : GUILD_REGIONS[activeMap.region ?? "whispering-forest"].name.toUpperCase();
     objectiveTitle.textContent = activeMap.objective;
     mapSizeLabel.textContent = `${activeMap.width} × ${activeMap.height}`;
     const notes: string[] = [];
@@ -2674,7 +2818,7 @@ export function mountApp(root: HTMLElement): void {
     }
     if (state.objectiveType === "rout") {
       const remaining = state.enemies.filter((enemy) => enemy.hp > 0 && !enemy.defeated).length;
-      notes.push(`${remaining} ${remaining === 1 ? "enemy" : "enemies"} remaining`);
+      notes.push(`${remaining} left`);
     }
     if (state.reconRegion) {
       notes.push(`Recon active · fog lifted and enemy composition revealed`);
@@ -2883,54 +3027,67 @@ export function mountApp(root: HTMLElement): void {
 
   function handleTileHover(position: GridPosition | null): void {
     hoveredPosition = position;
-    if (!position) {
-      mapUnitHud.hidden = true;
-      mapTileHud.hidden = true;
+    const selectedPlayer = state.players.find((unit) => unit.id === selectedUnitId);
+    const movementPreview = position && selectedPlayer && mode === "move"
+      ? getReachablePlayerTiles(state, activeMap, selectedPlayer.id).find((tile) =>
+          samePosition(tile.position, position),
+        )
+      : undefined;
+    view.setMovementPreview(movementPreview?.path ?? [], movementPreview?.cost ?? null);
+    const inspectPosition = position ?? selectedPlayer?.position ?? null;
+    if (!inspectPosition) {
+      mapInspector.hidden = true;
+      updateHoverForecast(null);
       return;
     }
-
     const player = state.players.find((unit) =>
       (unit.hp > 0 || unit.fallCountdown !== null) &&
-      samePosition(unit.position, position),
+      samePosition(unit.position, inspectPosition),
     );
     const enemy = getVisibleEnemies(state).find((unit) =>
-      unit.hp > 0 && !unit.defeated && samePosition(unit.position, position),
+      unit.hp > 0 && !unit.defeated && samePosition(unit.position, inspectPosition),
     );
-    const terrain = activeMap.grid[position.y]?.[position.x];
+    const terrain = activeMap.grid[inspectPosition.y]?.[inspectPosition.x];
     if (!terrain || !isTerrainCode(terrain)) {
-      mapUnitHud.hidden = true;
-      mapTileHud.hidden = true;
+      mapInspector.hidden = true;
+      updateHoverForecast(null);
       return;
     }
 
     const combatant = player ?? enemy;
-    mapUnitHud.hidden = !combatant;
+    const bonuses = getCombatTerrainBonuses(terrain);
+    const movementCost = getTerrainMovementCost(terrain);
+    const tileInfo = `
+      <div class="inspector-tile">
+        <p class="eyebrow">TILE ${inspectPosition.x}, ${inspectPosition.y} · ${escapeHtml(TERRAIN_NAMES[terrain])}</p>
+        <p class="hud-terrain">
+          Move ${movementCost === null ? "—" : movementCost} ·
+          <span title="Terrain defense modifier">DEF ${bonuses.defenseBonus >= 0 ? "+" : ""}${bonuses.defenseBonus}%</span> ·
+          <span title="Terrain evasion modifier">AVO ${bonuses.evasionBonus >= 0 ? "+" : ""}${bonuses.evasionBonus}%</span>
+          ${getTerrainAccuracyPenalty(terrain) ? ` · <span title="Long-range accuracy modifier">ACC -${getTerrainAccuracyPenalty(terrain)}%</span>` : ""}
+          ${getTerrainHealPercent(terrain) ? ` · <span title="Healing at unit turn start">HEAL ${getTerrainHealPercent(terrain)}%</span>` : ""}
+        </p>
+        ${activeMap.objectivePosition && samePosition(activeMap.objectivePosition, inspectPosition) ? `<p class="hud-rank">Objective tile</p>` : ""}
+        ${getPendingChargeTiles(state, activeMap).some((tile) => samePosition(tile, inspectPosition)) ? `<p class="hud-rank">⚠ Resolves next turn</p>` : ""}
+      </div>`;
+    let unitInfo = "";
     if (combatant) {
       const statuses = combatant.statuses.slice(0, 5).map((status) =>
         `${status.type} ${status.turns}T`,
       );
       if (player && player.fallCountdown !== null) {
-        mapUnitHud.innerHTML = `
+        unitInfo = `
+          <div class="inspector-unit">
           <p class="eyebrow">FALLEN ALLY</p>
           <h3>${escapeHtml(player.name)}</h3>
           <strong class="hud-countdown">Death countdown · ${player.fallCountdown}</strong>
           <p class="hud-status">Revive needed</p>
-        `;
+          </div>`;
       } else {
         const faction = player
           ? player.turnEnded ? "Ally · Exhausted" : "Player"
           : `${enemy?.rank === "boss" ? "Boss · " : enemy?.rank === "elite" ? "Elite · " : ""}Enemy`;
-        const hpPercent = Math.max(0, Math.min(100, (combatant.hp / combatant.maxHp) * 100));
-        const resourceBars = player
-          ? `<div class="hud-resource" title="Stamina ${player.stm} of ${player.maxStm}; basic follow-ups cost 5 Stamina.">
-               <span>STM</span><span class="hud-bar"><i class="hud-bar__stm" style="width:${Math.max(0, Math.min(100, player.stm / player.maxStm * 100))}%"></i><b style="left:${Math.max(0, Math.min(100, 5 / player.maxStm * 100))}%" title="5 STM attack cost"></b></span>
-               <strong>${player.stm}/${player.maxStm}</strong>
-             </div>
-             <div class="hud-resource" title="Mana ${player.mp} of ${player.maxMp}.">
-               <span>MP</span><span class="hud-bar"><i class="hud-bar__mp" style="width:${Math.max(0, Math.min(100, player.mp / player.maxMp * 100))}%"></i></span>
-               <strong>${player.mp}/${player.maxMp}</strong>
-             </div>`
-          : "";
+        const range = player?.basicAttack?.range ?? enemy?.range;
         const adjacentAllies = player
           ? state.players.filter((ally) =>
               ally.id !== player.id &&
@@ -2945,38 +3102,46 @@ export function mountApp(root: HTMLElement): void {
             : adjacentAllies === 1 ? "+3% AVO · 1 adjacent ally"
               : "No adjacent allies"
           : null;
-        mapUnitHud.innerHTML = `
+        const threatened = getEnemyThreatTiles(state, activeMap).some((tile) =>
+          samePosition(tile, inspectPosition),
+        );
+        unitInfo = `
+          <div class="inspector-unit">
           <p class="eyebrow">${escapeHtml(faction)} · LV ${player?.level ?? state.level}</p>
           <h3>${escapeHtml(combatant.name)}</h3>
-          <p class="hud-class">${escapeHtml(player?.className ?? enemy?.role ?? "")}</p>
-          <div class="hud-resource" title="Current and maximum hit points.">
-            <span>HP</span><span class="hud-bar"><i class="hud-bar__hp" style="width:${hpPercent}%"></i></span>
-            <strong>${combatant.hp}/${combatant.maxHp}</strong>
+          <p class="hud-class">${escapeHtml(player?.className ?? enemy?.role ?? "")} · Range ${range ? `${range.min}-${range.max}` : "—"}</p>
+          <div class="inspector-stats">
+            <div><span>HP</span><strong>${combatant.hp}/${combatant.maxHp}</strong></div>
+            ${player ? `<div title="Stamina"><span>STM</span><strong>${player.stm}/${player.maxStm}</strong></div>
+            <div title="Mana"><span>MP</span><strong>${player.mp}/${player.maxMp}</strong></div>` : ""}
           </div>
-          ${resourceBars}
           ${support ? `<p class="hud-support" title="Adjacent allies grant the displayed combat support bonus.">${escapeHtml(support)}</p>` : ""}
-          <p class="hud-status">${statuses.length ? escapeHtml(statuses.join(" · ")) : "No active statuses"}${combatant.barrier ? ` · Barrier ${combatant.barrier}` : ""}${combatant.pendingCharge ? ` · Charging ${escapeHtml(combatant.pendingCharge.abilityId)}` : ""}</p>
+          <p class="hud-status">${threatened ? "Threatened · " : "Safe · "}${statuses.length ? escapeHtml(statuses.join(" · ")) : "No active statuses"}${combatant.barrier ? ` · Barrier ${combatant.barrier}` : ""}${combatant.pendingCharge ? ` · Charging ${escapeHtml(combatant.pendingCharge.abilityId)}` : ""}</p>
           ${enemy?.rank === "boss" || enemy?.rank === "mini-boss" ? `<p class="hud-rank" title="Mini-bosses and bosses take half flank and rear damage bonuses; flank accuracy and rear critical bonuses do not apply.">◆ ${escapeHtml(enemy.rank.toUpperCase())} · boss angle rules</p>` : ""}
-        `;
+          </div>`;
       }
     }
 
-    const bonuses = getCombatTerrainBonuses(terrain);
-    const movementCost = getTerrainMovementCost(terrain);
-    mapTileHud.hidden = false;
-    mapTileHud.innerHTML = `
-      <p class="eyebrow">TILE · ${position.x}, ${position.y}</p>
-      <h3>${escapeHtml(TERRAIN_NAMES[terrain])}</h3>
-      <p class="hud-terrain">
-        Move ${movementCost === null ? "—" : movementCost}
-        <span title="Terrain defense modifier">DEF ${bonuses.defenseBonus >= 0 ? "+" : ""}${bonuses.defenseBonus}%</span>
-        <span title="Terrain evasion modifier">AVO ${bonuses.evasionBonus >= 0 ? "+" : ""}${bonuses.evasionBonus}%</span>
-        ${getTerrainAccuracyPenalty(terrain) ? `<span title="Long-range accuracy modifier">ACC -${getTerrainAccuracyPenalty(terrain)}%</span>` : ""}
-        ${getTerrainHealPercent(terrain) ? `<span title="Healing at unit turn start">HEAL ${getTerrainHealPercent(terrain)}%</span>` : ""}
-      </p>
-      ${activeMap.objectivePosition && samePosition(activeMap.objectivePosition, position) ? `<p class="hud-rank">Objective tile</p>` : ""}
-      ${getPendingChargeTiles(state, activeMap).some((tile) => samePosition(tile, position)) ? `<p class="hud-rank">⚠ Resolves next turn</p>` : ""}
-    `;
+    mapInspector.hidden = false;
+    mapInspector.dataset.hasCombatant = String(!!combatant);
+    mapInspector.innerHTML = tileInfo + unitInfo;
+    updateHoverForecast(enemy ?? null);
+  }
+
+  function updateHoverForecast(hoveredEnemy: SliceEnemy | null): void {
+    const unit = state.players.find((candidate) => candidate.id === selectedUnitId);
+    const selectedEnemy = state.enemies.find((candidate) => candidate.id === selectedTargetId);
+    const forecastTarget = hoveredEnemy ?? selectedEnemy;
+    const forecastMode = mode === "attack" || mode === "skill";
+    if (!forecastMode) {
+      return;
+    }
+    forecastPanel.innerHTML = renderForecast(
+      unit,
+      forecastTarget,
+      !hoveredEnemy || hoveredEnemy.id === selectedTargetId,
+    );
+    forecastPanel.hidden = false;
   }
 
   function samePosition(first: GridPosition, second: GridPosition): boolean {
@@ -3259,6 +3424,17 @@ export function mountApp(root: HTMLElement): void {
     updateChapterHeading();
     const unit = selectedPlayer();
     const canAct = !!unit && isPlayerReady(unit) && !resolvingPhase && !retreated;
+    const unavailableReason = !unit
+      ? "Select an ally first."
+      : state.phase !== "player"
+        ? "Actions are available during the player phase."
+        : resolvingPhase || interactionLocked
+          ? "Wait for the current action to finish."
+          : retreated
+            ? "The battle has ended."
+            : !isPlayerReady(unit)
+              ? "This unit cannot act right now."
+              : "";
     const target = getSelectedTarget();
     const visibleEnemies = getVisibleEnemies(state);
 
@@ -3266,8 +3442,12 @@ export function mountApp(root: HTMLElement): void {
       (player) => player.hp > 0 && !player.defeated && player.fallCountdown === null,
     );
     const completedPlayers = activePlayers.filter((player) => player.turnEnded).length;
+    const unactedPlayers = activePlayers.filter((player) => !player.turnEnded).length;
+    const unactedDescription = unactedPlayers === 1
+      ? "1 unit has not acted"
+      : `${unactedPlayers} units have not acted`;
     turnLabel.textContent = state.phase === "player"
-      ? `TURN ${state.turn} · PLAYER PHASE · ${completedPlayers}/${activePlayers.length} DONE`
+      ? `TURN ${state.turn} · PLAYER · ${completedPlayers}/${activePlayers.length}`
       : state.phase === "enemy"
         ? state.ambushFirstPhasePending
           ? "AMBUSH · ENEMY PHASE"
@@ -3286,10 +3466,43 @@ export function mountApp(root: HTMLElement): void {
     weatherLabel.setAttribute("aria-label", weatherLabel.title);
     phaseButton.disabled =
       state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
-    phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
+    phaseButton.textContent = resolvingPhase
+      ? "Enemy Phase…"
+      : unactedPlayers > 0
+        ? `End Phase Early (${unactedPlayers})`
+        : "End Phase";
+    phaseButton.title = unactedPlayers > 0
+      ? `${unactedPlayers} unit${unactedPlayers === 1 ? " has" : "s have"} not acted.`
+      : "All available units have acted. Start the Enemy Phase.";
+    phaseButton.setAttribute("aria-busy", String(resolvingPhase));
+    phaseButton.setAttribute(
+      "aria-label",
+      unactedPlayers > 0
+        ? `End Phase Early. ${unactedDescription}.`
+        : "End Phase",
+    );
+    contextHint.textContent = mode === "move"
+      ? "Move: choose a blue tile · F fit · C center · Esc deselect"
+      : mode === "attack"
+        ? "Attack: hover a red target for forecast · Enter confirms · Esc cancels"
+        : mode === "skill"
+          ? "Skill: choose a highlighted target · Enter confirms · Esc cancels"
+          : mode === "item"
+            ? "Item: choose a valid ally or target · Enter confirms · Esc cancels"
+            : selectedEnemyId
+              ? "Enemy selected: inspect range and threat · R or right-click for details"
+              : unit
+                ? "Choose a blue tile to move or use 1–6 for actions · F fit · C center"
+                : "Select an ally to view moves and actions · F fit · C center";
+    battleTicker.textContent = state.log[0] ?? "Battle ready.";
+    battleTicker.title = state.log[0] ?? "Battle ready.";
+    minimapToggle.setAttribute("aria-pressed", String(minimapOpen));
+    minimapButton.hidden = !minimapOpen;
+    centerCameraButton.disabled = selectedPlayer() === undefined;
     chapterSelect.disabled = resolvingPhase || interactionLocked;
     requireElement<HTMLButtonElement>('[data-action="enemy-threat"]')
       .setAttribute("aria-pressed", String(enemyThreatVisible));
+    squadCount.textContent = String(state.players.length);
     unitList.innerHTML = state.players.map((player) => {
       const selected = player.id === selectedUnitId ? " unit-button--selected" : "";
       const knockedOut = player.fallCountdown !== null ? " unit-button--fallen" : "";
@@ -3304,29 +3517,23 @@ export function mountApp(root: HTMLElement): void {
         ? "defeated"
         : player.fallCountdown !== null
           ? "fallen"
-          : stateLabel.toLowerCase();
-      const resources = [
-        { label: "HP", current: player.hp, maximum: player.maxHp, type: "hp" },
-        { label: "STM", current: player.stm, maximum: player.maxStm, type: "stm" },
-        { label: "MP", current: player.mp, maximum: player.maxMp, type: "mp" },
-      ].map(({ label, current, maximum, type }) => {
-        const percent = Math.max(0, Math.min(100, current / maximum * 100));
-        return `<span class="squad-vital squad-vital--${type}">
-          <span><small>${label}</small><b>${current}/${maximum}</b></span>
-          <i><span style="width:${percent}%"></span></i>
-        </span>`;
-      }).join("");
+          : player.turnStarted && !player.turnEnded
+            ? "ready"
+            : "waiting";
+      const hpPercent = Math.max(0, Math.min(100, player.hp / player.maxHp * 100));
       return `
         <li class="unit-list__item">
-          <button class="unit-button${selected}${knockedOut}" type="button" data-select-unit="${escapeHtml(player.id)}">
+          <button class="unit-button${selected}${knockedOut}" type="button" data-select-unit="${escapeHtml(player.id)}" aria-label="Select ${escapeHtml(player.name)}, ${escapeHtml(stateLabel)}, HP ${player.hp} of ${player.maxHp}">
             <span class="unit-marker unit-marker--${escapeHtml(player.race)}"></span>
             <span class="unit-copy">
               <span class="squad-unit-heading">
                 <strong>${escapeHtml(player.name)}</strong>
                 <span class="squad-status squad-status--${stateClass}">${escapeHtml(stateLabel)}</span>
               </span>
-              <span class="squad-class">${escapeHtml(player.className)}</span>
-              <span class="squad-vitals">${resources}</span>
+              <span class="squad-health">
+                <span class="squad-health__value"><small>HP</small><b>${player.hp}/${player.maxHp}</b></span>
+                <i><span style="width:${hpPercent}%"></span></i>
+              </span>
             </span>
           </button>
         </li>
@@ -3344,16 +3551,30 @@ export function mountApp(root: HTMLElement): void {
     } else {
       battleActions.hidden = battleActionsDismissed;
       const skills = getPlayerSkills(state, unit.id);
-      const skillButtons = skills.map(({ id, skill, available, reason }) => `
-        <button type="button" class="skill-button" data-skill="${escapeHtml(id)}" ${!canAct || !available ? "disabled" : ""} title="${escapeHtml(reason ?? `${skill.name} · ${skill.cooldown} turn cooldown`)}">
-          ${escapeHtml(skill.name)} <small>${skill.chargeTurns ? `Charge ${skill.chargeTurns} turn · ` : ""}${skill.cost.stm ? `${skill.cost.stm} STM` : ""}${skill.cost.stm && skill.cost.mp ? " · " : ""}${skill.cost.mp ? `${skill.cost.mp} MP` : ""}${!available && reason ? ` · ${escapeHtml(reason)}` : ""}</small>
-        </button>
-      `).join("");
-      const inventory = getBattleInventory(state).map(({ id, name, count }) => `
-        <button type="button" class="skill-button" data-item="${escapeHtml(id)}" ${!canAct || unit.mainActionBlocked ? "disabled" : ""}>
-          ${escapeHtml(name)} ×${count}
-        </button>
-      `).join("");
+      const skillButtons = skills.map(({ id, skill, available, reason }) => {
+        const area = skill.radius ?? skill.tauntRadius;
+        const reach = area
+          ? `Radius ${area}`
+          : skill.range.min === skill.range.max
+            ? `Range ${skill.range.max}`
+            : `Range ${skill.range.min}-${skill.range.max}`;
+        return `
+          <button type="button" class="skill-button" data-skill="${escapeHtml(id)}" ${!canAct || !available ? "disabled" : ""} title="${escapeHtml(!canAct ? unavailableReason : reason ?? `${skill.name} · ${skill.cooldown} turn cooldown`)}">
+            ${escapeHtml(skill.name)}
+            <small>${skill.chargeTurns ? `Charge ${skill.chargeTurns} turn · ` : ""}${skill.cost.stm ? `${skill.cost.stm} STM` : ""}${skill.cost.stm && skill.cost.mp ? " · " : ""}${skill.cost.mp ? `${skill.cost.mp} MP` : ""}${!available && reason ? ` · ${escapeHtml(reason)}` : ""}</small>
+            <small>${escapeHtml(skill.kind)} · ${escapeHtml(skill.target)} · ${reach}</small>
+          </button>
+        `;
+      }).join("");
+      const inventory = getBattleInventory(state).map(({ id, name, count }) => {
+        const summary = getBattleItemSummary(id) ?? "Effect details unavailable.";
+        return `
+          <button type="button" class="skill-button" data-item="${escapeHtml(id)}" ${!canAct || unit.mainActionBlocked ? "disabled" : ""} title="${escapeHtml(!canAct ? unavailableReason : unit.mainActionBlocked ? "This unit cannot use a main action." : `${name} · uses 1 item · ${summary}`)}">
+            ${escapeHtml(name)} ×${count}
+            <small>Uses 1 item · ${escapeHtml(summary)}</small>
+          </button>
+        `;
+      }).join("");
       const statusText = unit.statuses.length
         ? unit.statuses.map((status) => `${status.type} ${status.turns}t${status.stacks > 1 ? ` · ${status.stacks} stacks` : ""}`).join(", ")
         : "None";
@@ -3381,8 +3602,16 @@ export function mountApp(root: HTMLElement): void {
       !!unit?.mainActionBlocked ||
       !unit?.basicAttack ||
       (!!unit && unit.stm < 5);
-    waitButton.title =
-      "Ends the turn, doubles resource regeneration, and prepares a Speed-based counterattack when a nearby enemy lands a hit. Each counter costs 5 STM.";
+    attackButton.title = attackButton.disabled
+      ? unavailableReason ||
+        (unit?.hasActed
+          ? "This unit has already acted."
+          : unit?.mainActionBlocked
+            ? "This unit cannot use a main action."
+            : !unit?.basicAttack
+              ? "This unit has no basic attack."
+              : "Not enough STM; basic attacks cost 5 STM.")
+      : "Choose an enemy to attack.";
     const undoOrigin = unit?.movementUndo;
     const originOccupied = Boolean(
       undoOrigin && (
@@ -3402,6 +3631,12 @@ export function mountApp(root: HTMLElement): void {
     );
     guardButton.disabled = !canAct || unit!.hasActed || unit!.mainActionBlocked;
     waitButton.disabled = !canAct;
+    guardButton.title = guardButton.disabled
+      ? unavailableReason || (unit?.mainActionBlocked ? "This unit cannot use a main action." : "This unit has already acted.")
+      : "End this unit's turn in a defensive stance.";
+    waitButton.title = waitButton.disabled
+      ? unavailableReason
+      : "Ends the turn, doubles resource regeneration, and prepares a Speed-based counterattack when a nearby enemy lands a hit. Each counter costs 5 STM.";
     undoButton.disabled =
       !canAct ||
       !undoOrigin ||
@@ -3412,11 +3647,20 @@ export function mountApp(root: HTMLElement): void {
       interactionLocked;
     undoButton.title = originOccupied
       ? "Undo is unavailable because another unit occupies the original tile."
-      : "Return this unit to its position before moving.";
+      : !canAct
+        ? unavailableReason
+        : unit?.hasActed
+          ? "This unit has already acted."
+          : !undoOrigin
+            ? "Move this unit first."
+            : "Return this unit to its position before moving.";
     cancelButton.disabled =
       (mode !== "attack" && mode !== "skill" && mode !== "item") ||
       resolvingPhase ||
       interactionLocked;
+    cancelButton.title = cancelButton.disabled
+      ? "No target selection is active."
+      : "Cancel target selection.";
 
     const forecast = renderForecast(unit, target);
     forecastPanel.innerHTML = forecast;
@@ -3447,6 +3691,7 @@ export function mountApp(root: HTMLElement): void {
     }).join("");
     battleLogPanel.hidden = !battleLogOpen;
     battleLogToggle.setAttribute("aria-expanded", String(battleLogOpen));
+    minimapButton.setAttribute("aria-label", `Minimap. Click to center the view around a map tile.`);
 
     renderOutcome();
     const enemyPreview = selectedEnemyId
@@ -3465,16 +3710,23 @@ export function mountApp(root: HTMLElement): void {
       selectedTargetId: selectedEnemyId ?? selectedTargetId,
       selectedTargetPosition: previewEnemy?.position ?? target?.position ?? null,
       movementTiles: enemyPreview?.movementTiles ?? playerPreview?.movementTiles ?? movementTiles(),
+      movementPath: [],
+      movementCost: null,
       attackTiles: enemyPreview?.attackTiles ?? playerPreview?.attackTiles ?? targetingTiles(),
       threatTiles: enemyThreatVisible ? getEnemyThreatTiles(state, activeMap) : [],
       fogTiles: getFogTiles(state, activeMap),
       chargeTiles: getPendingChargeTiles(state, activeMap),
       objectivePosition: state.objectivePosition,
     });
-    if (hoveredPosition) handleTileHover(hoveredPosition);
+    renderMinimap();
+    handleTileHover(hoveredPosition);
   }
 
-  function renderForecast(unit: SlicePlayer | undefined, target: SlicePlayer | SliceEnemy | undefined): string {
+  function renderForecast(
+    unit: SlicePlayer | undefined,
+    target: SlicePlayer | SliceEnemy | undefined,
+    confirmable = true,
+  ): string {
     if (!unit) {
       return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">Select a unit to view available actions.</p>`;
     }
@@ -3491,6 +3743,9 @@ export function mountApp(root: HTMLElement): void {
         ? getPlayerSkills(state, unit.id).find((entry) => entry.id === selectedSkillId)?.skill
         : undefined;
       const enemyTarget = state.enemies.find((enemy) => enemy.id === target.id);
+      const enemyCounter = mode === "attack" && enemyTarget
+        ? previewEnemyCounter(state, activeMap, enemyTarget.id, unit.id)
+        : null;
       const angleTag = enemyTarget &&
         (enemyTarget.rank === "boss" || enemyTarget.rank === "mini-boss")
         ? `Boss Half · ${forecast?.angle ?? "front"}`
@@ -3519,13 +3774,13 @@ export function mountApp(root: HTMLElement): void {
             <div><span>Critical damage</span><strong>${forecast.criticalDamage}</strong></div>
             <div><span>Follow-up</span><strong>${followUp ? "Eligible" : "No"}</strong></div>
             <div title="${escapeHtml(angleExplanation)}"><span>Angle</span><strong>${escapeHtml(angleTag)}${target.guarded ? " · Guarded" : ""}</strong></div>
-            <div><span>Counter</span><strong>None</strong></div>
+            <div title="Estimated enemy basic attack if it stays in range for its next turn; this is not immediate retaliation."><span>Counter threat</span><strong>${enemyCounter ? `${enemyCounter.damage} dmg · ${enemyCounter.hitChance}%` : "Out of range"}</strong></div>
             <div><span>Target HP</span><strong>${target.hp}/${target.maxHp}</strong></div>
           </div>
           <p class="forecast-note">${selectedSkill?.chargeTurns
             ? `Charge: resolves at the start of your next phase. The caster cannot act again this turn; Stun, Silence on Mana charges, Sleep, Paralysis, Freeze, or falling interrupts it. Shock has a 30% interrupt chance. Allies are not hit. The damage figure is an estimate.`
-            : `Battle rolls are resolved when confirmed. ${state.weather === "sandstorm" ? "Sandstorm applies -10% accuracy to all attacks." : state.weather === "night" ? "Night limits vision to 3 tiles and applies -10% accuracy to attacks from 2 or more tiles." : state.weather === "rain" ? "Rain leaves units Wet for 3 turns." : "Weather is clear."} Forest targets at 2 or more tiles receive -15% ranged accuracy. An eligible follow-up occurs only if the target survives the first hit.`}</p>
-          <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(skillName ?? "Attack")}</button>
+            : `Battle rolls are resolved when confirmed. Counter threat assumes the enemy stays in basic-attack range for its next turn. ${state.weather === "sandstorm" ? "Sandstorm applies -10% accuracy to all attacks." : state.weather === "night" ? "Night limits vision to 3 tiles and applies -10% accuracy to attacks from 2 or more tiles." : state.weather === "rain" ? "Rain leaves units Wet for 3 turns." : "Weather is clear."} Forest targets at 2 or more tiles receive -15% ranged accuracy. An eligible follow-up occurs only if the target survives the first hit.`}</p>
+          ${confirmable ? `<button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(skillName ?? "Attack")}</button>` : ""}
         `;
       }
       const actionLabel = mode === "item"
@@ -4123,6 +4378,112 @@ export function mountApp(root: HTMLElement): void {
     inspectTileAtPosition(position);
   });
 
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && controlsHelpDialog.open) {
+      event.preventDefault();
+      controlsHelpDialog.close();
+      return;
+    }
+
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      infoDialog.open ||
+      activePage !== null ||
+      outcomeDialog.open ||
+      phaseConfirmDialog.open ||
+      controlsHelpDialog.open ||
+      resolvingPhase ||
+      interactionLocked
+    ) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (mode === "attack" || mode === "skill" || mode === "item") {
+        const cancelButton = root.querySelector<HTMLButtonElement>('[data-action="cancel"]');
+        if (cancelButton && !cancelButton.disabled) {
+          event.preventDefault();
+          cancelButton.click();
+        }
+      } else if (selectedUnitId || selectedEnemyId) {
+        event.preventDefault();
+        selectedUnitId = null;
+        selectedEnemyId = null;
+        selectedTargetId = null;
+        resetTargeting();
+        render();
+      }
+      return;
+    }
+
+    if (
+      (event.key === "Enter" || event.key === " ") &&
+      !(event.target instanceof HTMLButtonElement) &&
+      !(event.target instanceof HTMLInputElement) &&
+      !(event.target instanceof HTMLTextAreaElement) &&
+      !(event.target instanceof HTMLSelectElement) &&
+      (mode === "attack" || mode === "skill" || mode === "item") &&
+      getSelectedTarget()
+    ) {
+      event.preventDefault();
+      confirmTarget();
+    }
+  });
+
+  root.addEventListener("keydown", (event) => {
+    if (
+      (!/^[1-6]$/.test(event.key) && event.key !== "?") ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      infoDialog.open ||
+      activePage !== null ||
+      outcomeDialog.open ||
+      phaseConfirmDialog.open ||
+      controlsHelpDialog.open ||
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement ||
+      event.target instanceof HTMLSelectElement ||
+      (event.target instanceof HTMLElement && event.target.isContentEditable)
+    ) {
+      return;
+    }
+
+    if (event.key === "?") {
+      event.preventDefault();
+      controlsHelpDialog.showModal();
+      return;
+    }
+
+    if (event.key === "2" || event.key === "4") {
+      const details = root.querySelector<HTMLDetailsElement>(
+        `[data-action-details="${event.key === "2" ? "skills" : "items"}"]`,
+      );
+      if (!details || battleActions.hidden) return;
+      event.preventDefault();
+      const shouldOpen = !details.open;
+      root.querySelectorAll<HTMLDetailsElement>("[data-action-details]").forEach((other) => {
+        other.open = shouldOpen && other === details;
+      });
+      return;
+    }
+
+    const action = {
+      "1": "begin-attack",
+      "3": "guard",
+      "5": "wait",
+      "6": "undo-movement",
+    }[event.key];
+    const button = action
+      ? root.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)
+      : null;
+    if (!button || button.disabled) return;
+    event.preventDefault();
+    button.click();
+  });
+
   root.addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) {
       return;
@@ -4483,6 +4844,14 @@ export function mountApp(root: HTMLElement): void {
     const unitId = button.dataset.selectUnit;
     if (unitId) {
       selectPlayer(unitId);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const player = state.players.find((candidate) => candidate.id === unitId);
+          if (player && selectedUnitId === unitId) {
+            view.centerOn(player.position);
+          }
+        });
+      });
       return;
     }
     const infoEnemyId = button.dataset.infoEnemy;
@@ -4521,6 +4890,24 @@ export function mountApp(root: HTMLElement): void {
       case "toggle-log":
         battleLogOpen = !battleLogOpen;
         render();
+        break;
+      case "toggle-minimap":
+        minimapOpen = !minimapOpen;
+        render();
+        break;
+      case "toggle-help":
+        controlsHelpDialog.showModal();
+        break;
+      case "close-help":
+        controlsHelpDialog.close();
+        break;
+      case "cancel-end-phase":
+        phaseConfirmDialog.close();
+        phaseButton.focus();
+        break;
+      case "confirm-end-phase":
+        phaseConfirmDialog.close();
+        void resolveEnemyPhase();
         break;
       case "close-info":
         infoDialog.close();
@@ -4662,7 +5049,22 @@ export function mountApp(root: HTMLElement): void {
         if (state.phase !== "player" || resolvingPhase || retreated) {
           return;
         }
-        void resolveEnemyPhase();
+        {
+          const stillUnacted = state.players.filter((player) =>
+            player.hp > 0 &&
+            !player.defeated &&
+            player.fallCountdown === null &&
+            !player.turnEnded,
+          ).length;
+          if (stillUnacted > 0) {
+            phaseConfirmCopy.textContent = stillUnacted === 1
+              ? "1 unit hasn't acted. End phase?"
+              : `${stillUnacted} units haven't acted. End phase?`;
+            phaseConfirmDialog.showModal();
+          } else {
+            void resolveEnemyPhase();
+          }
+        }
         break;
     }
   });
@@ -4692,11 +5094,16 @@ export function mountApp(root: HTMLElement): void {
       }
       return;
     }
-    if (!(target instanceof HTMLInputElement) || !target.matches("[data-setting-motion]")) {
+    if (!(target instanceof HTMLInputElement)) {
       return;
     }
-    reducedInterfaceMotion = target.checked;
-    appShell.classList.toggle("app-shell--reduced-motion", reducedInterfaceMotion);
+    if (target.matches("[data-setting-motion]")) {
+      reducedInterfaceMotion = target.checked;
+      appShell.classList.toggle("app-shell--reduced-motion", reducedInterfaceMotion);
+    } else if (target.matches("[data-setting-large-ui]")) {
+      largeInterface = target.checked;
+      appShell.classList.toggle("app-shell--large-ui", largeInterface);
+    }
   });
   infoContent.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -4990,6 +5397,23 @@ export function mountApp(root: HTMLElement): void {
   requireElement<HTMLButtonElement>('[data-camera="out"]').addEventListener("click", () => view.zoom(-1));
   requireElement<HTMLButtonElement>('[data-camera="in"]').addEventListener("click", () => view.zoom(1));
   requireElement<HTMLButtonElement>('[data-camera="reset"]').addEventListener("click", () => view.resetCamera());
+  centerCameraButton.addEventListener("click", () => {
+    const player = selectedPlayer();
+    if (player) {
+      view.centerOn(player.position);
+      canvas.focus({ preventScroll: true });
+    }
+  });
+  canvas.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "c") {
+      return;
+    }
+    const player = selectedPlayer();
+    if (player) {
+      view.centerOn(player.position);
+      event.preventDefault();
+    }
+  });
 
   render();
   openGameMenu("title");

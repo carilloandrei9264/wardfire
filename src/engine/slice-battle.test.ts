@@ -22,6 +22,7 @@ import {
   getEnemyTurnOrder,
   getEnemyThreatTiles,
   getPendingChargeTiles,
+  getBattleItemSummary,
   getPlayerAttackTargets,
   getPlayerAttackTargetsAtPosition,
   getPlayerRangePreview,
@@ -32,6 +33,7 @@ import {
   getVisibleEnemies,
   guardPlayer,
   movePlayer,
+  previewEnemyCounter,
   previewPlayerAttack,
   prepareEnemyPhase,
   resolveEnemyTurn,
@@ -54,6 +56,41 @@ const chapterEight = parseChapterMap(chapterEightData);
 const mechanicsLab = parseChapterMap(mechanicsLabData);
 const missRolls: RandomSource = { next: () => 0.99 };
 const hitRolls: RandomSource = { next: () => 0 };
+
+describe("battle item summaries", () => {
+  it("summarizes item effect, target, and range from battle data", () => {
+    expect(getBattleItemSummary("potion")).toContain("Restore 35% HP · ally · range 0-1");
+    expect(getBattleItemSummary("phoenix_down")).toContain("Revive with 40% HP · fallen ally · range 0-1");
+  });
+
+  it("returns no summary for an unknown battle item", () => {
+    expect(getBattleItemSummary("unknown-item")).toBeUndefined();
+  });
+});
+
+describe("enemy counter forecasts", () => {
+  it("uses the current basic-attack range and combat forecast for a nearby enemy", () => {
+    const map = {
+      ...chapterOne,
+      playerUnits: chapterOne.playerUnits.map((unit) =>
+        unit.id === "bran" ? { ...unit, position: { x: 6, y: 3 } } : unit,
+      ),
+      enemies: chapterOne.enemies.map((enemy) =>
+        enemy.id === "wolf-3" ? { ...enemy, position: { x: 7, y: 3 } } : enemy,
+      ),
+    };
+    const state = createSliceBattleState(map);
+
+    const forecast = previewEnemyCounter(state, map, "wolf-3", "bran");
+    expect(forecast?.damage).toBeGreaterThan(0);
+    expect(forecast?.hitChance).toBeGreaterThan(0);
+
+    const distantState = updateEnemy(state, "wolf-3", {
+      position: { x: 10, y: 3 },
+    });
+    expect(previewEnemyCounter(distantState, map, "wolf-3", "bran")).toBeNull();
+  });
+});
 
 describe("base class loadouts", () => {
   it("gives all 17 documented base classes an available opening skill", () => {

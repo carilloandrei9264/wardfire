@@ -1,14 +1,30 @@
-export type ZoomLevel = 0.5 | 0.75 | 1 | 1.25 | 1.5 | 2 | 2.5 | 3 | 4 | 5;
+export type ZoomLevel =
+  | 0.5
+  | 0.75
+  | 0.875
+  | 1
+  | 1.25
+  | 1.5
+  | 2
+  | 2.25
+  | 2.5
+  | 3
+  | 3.5
+  | 4
+  | 5;
 
 const ZOOM_LEVELS: readonly ZoomLevel[] = [
   0.5,
   0.75,
+  0.875,
   1,
   1.25,
   1.5,
   2,
+  2.25,
   2.5,
   3,
+  3.5,
   4,
   5,
 ];
@@ -52,20 +68,35 @@ export function getCameraOffset(
   zoom: ZoomLevel,
   panX: number,
   panY: number,
+  allowSmallMapPan = false,
 ): ScreenPoint {
   const tileSize = SOURCE_TILE_SIZE * zoom;
   const mapPixelWidth = mapWidth * tileSize;
   const mapPixelHeight = mapHeight * tileSize;
+  const horizontalRange = viewportWidth - mapPixelWidth;
+  const verticalRange = viewportHeight - mapPixelHeight;
 
   return {
-    x:
-      mapPixelWidth <= viewportWidth
-        ? (viewportWidth - mapPixelWidth) / 2
-        : Math.min(0, Math.max(viewportWidth - mapPixelWidth, panX)),
-    y:
-      mapPixelHeight <= viewportHeight
-        ? (viewportHeight - mapPixelHeight) / 2
-        : Math.min(0, Math.max(viewportHeight - mapPixelHeight, panY)),
+    x: mapPixelWidth <= viewportWidth && !allowSmallMapPan
+      ? horizontalRange / 2
+      : Math.min(Math.max(0, horizontalRange), Math.max(Math.min(0, horizontalRange), panX)),
+    y: mapPixelHeight <= viewportHeight && !allowSmallMapPan
+      ? verticalRange / 2
+      : Math.min(Math.max(0, verticalRange), Math.max(Math.min(0, verticalRange), panY)),
+  };
+}
+
+export function centerCameraOn(
+  camera: CameraState,
+  position: ScreenPoint,
+  viewportWidth: number,
+  viewportHeight: number,
+): CameraState {
+  const tileSize = SOURCE_TILE_SIZE * camera.zoom;
+  return {
+    ...camera,
+    panX: viewportWidth / 2 - (position.x + 0.5) * tileSize,
+    panY: viewportHeight / 2 - (position.y + 0.5) * tileSize,
   };
 }
 
@@ -77,6 +108,7 @@ export function zoomAtPoint(
   viewportHeight: number,
   mapWidth: number,
   mapHeight: number,
+  allowSmallMapPan = false,
 ): CameraState {
   const oldTileSize = SOURCE_TILE_SIZE * camera.zoom;
   const newTileSize = SOURCE_TILE_SIZE * nextZoom;
@@ -88,17 +120,16 @@ export function zoomAtPoint(
     camera.zoom,
     camera.panX,
     camera.panY,
+    allowSmallMapPan,
   );
   const mapX = (point.x - oldOffset.x) / oldTileSize;
   const mapY = (point.y - oldOffset.y) / oldTileSize;
-  const centeredX = Math.max(
-    0,
-    (viewportWidth - mapWidth * newTileSize) / 2,
-  );
-  const centeredY = Math.max(
-    0,
-    (viewportHeight - mapHeight * newTileSize) / 2,
-  );
+  const centeredX = allowSmallMapPan
+    ? 0
+    : Math.max(0, (viewportWidth - mapWidth * newTileSize) / 2);
+  const centeredY = allowSmallMapPan
+    ? 0
+    : Math.max(0, (viewportHeight - mapHeight * newTileSize) / 2);
 
   return {
     zoom: nextZoom,

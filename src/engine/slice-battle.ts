@@ -112,6 +112,32 @@ export function getBattleInventory(
     }));
 }
 
+export function getBattleItemSummary(itemId: string): string | undefined {
+  const item = data.items[itemId];
+  if (!item) {
+    return undefined;
+  }
+
+  let effect: string | undefined;
+  if (item.healPercent !== undefined) {
+    effect = `Restore ${item.healPercent}% HP`;
+  } else if (item.restoreMpPercent !== undefined) {
+    effect = `Restore ${item.restoreMpPercent}% MP`;
+  } else if (item.revivePercent !== undefined) {
+    effect = `Revive with ${item.revivePercent}% HP`;
+  } else if (item.cleanseStatuses?.length) {
+    effect = item.maxStatusesToCleanse
+      ? `Cleanse up to ${item.maxStatusesToCleanse} statuses`
+      : `Cleanse ${item.cleanseStatuses.join(", ")}`;
+  }
+  const target = item.target === "fallen" ? "fallen ally" : item.target;
+  const range = item.range.min === item.range.max
+    ? `range ${item.range.max}`
+    : `range ${item.range.min}-${item.range.max}`;
+
+  return effect ? `${effect} · ${target} · ${range}` : `${target} · ${range}`;
+}
+
 export function previewPlayerAttack(
   state: SliceBattleState,
   map: ChapterMap,
@@ -135,6 +161,40 @@ export function previewPlayerAttack(
     state.players,
     target,
     state.enemies,
+    map,
+    100,
+    "attack",
+    undefined,
+    0,
+    0,
+    true,
+    state.turn,
+    state.weather,
+  );
+}
+
+export function previewEnemyCounter(
+  state: SliceBattleState,
+  map: ChapterMap,
+  enemyId: string,
+  playerId: string,
+): TacticalAttackForecast | null {
+  const attacker = getEnemy(state, enemyId);
+  const target = getPlayer(state, playerId);
+  const distance = manhattanDistance(attacker.position, target.position);
+  if (
+    !isAlive(attacker) ||
+    !isAlive(target) ||
+    distance < attacker.range.min ||
+    distance > attacker.range.max
+  ) {
+    return null;
+  }
+  return calculateForecast(
+    attacker,
+    state.enemies,
+    target,
+    state.players,
     map,
     100,
     "attack",
