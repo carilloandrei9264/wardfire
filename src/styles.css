@@ -1590,6 +1590,14 @@ body.app-page-active.app-page-contained {
   font-weight: 600;
 }
 
+.guild-page-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding-inline: 8px;
+}
+
 .app-page-back:hover,
 .guild-page-back:hover {
   color: #e7f2ce;
@@ -1957,25 +1965,27 @@ body.app-page-active.app-page-contained {
 }
 
 .guild-page-view h2 {
-  margin: 0 0 10px;
-  font-size: 30px;
+  margin: 0 0 6px;
+  font-size: clamp(22px, 2vw, 28px);
 }
 
 .guild-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 18px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
   color: #abb9ac;
 }
 
 .guild-summary span {
-  flex: 1 1 0;
+  display: grid;
+  align-content: center;
+  min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #1c2923;
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -1999,12 +2009,29 @@ body.app-page-active.app-page-contained {
 .guild-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 0 0 12px;
+  gap: 8px;
+  margin: 0 0 8px;
+  scrollbar-color: rgba(198, 219, 150, 0.34) rgba(16, 23, 20, 0.5);
+  scrollbar-width: thin;
+}
+
+.guild-tabs::-webkit-scrollbar {
+  height: 8px;
+}
+
+.guild-tabs::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: rgba(16, 23, 20, 0.5);
+}
+
+.guild-tabs::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(16, 23, 20, 0.5);
+  border-radius: 8px;
+  background: rgba(198, 219, 150, 0.34);
 }
 
 .guild-tabs button {
-  min-height: 36px;
+  min-height: 40px;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 7px 12px;
@@ -2036,6 +2063,11 @@ body.app-page-active.app-page-contained {
   min-height: 0;
   max-height: none;
   overflow: hidden;
+}
+
+.guild-page-view .guild-page {
+  gap: 8px;
+  padding: 10px;
 }
 
 .guild-page-view .guild-page.guild-side {
@@ -2307,7 +2339,7 @@ body.app-page-active.app-page-contained {
 
 .guild-roster-option small {
   color: #9fb0a1;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .guild-roster-option .guild-roster-option-state {
@@ -2396,7 +2428,7 @@ body.app-page-active.app-page-contained {
   padding-bottom: 7px;
   border-bottom: 1px solid var(--border);
   color: #9fb0a1;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .guild-roster-profile-facts strong {
@@ -2483,14 +2515,14 @@ body.app-page-active.app-page-contained {
 .guild-roster-search {
   box-sizing: border-box;
   width: min(230px, 100%);
-  min-height: 2.25rem;
+  min-height: 40px;
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
   color: #e7eedf;
   background: #17211d;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .guild-roster-search::placeholder {
@@ -2501,7 +2533,7 @@ body.app-page-active.app-page-contained {
   grid-column: 1 / -1;
   margin: 8px 0;
   color: #9fb0a1;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .guild-card-actions {
@@ -2517,10 +2549,11 @@ body.app-page-active.app-page-contained {
 }
 
 .guild-card-equipment summary {
-  padding: 5px 2px;
+  min-height: 40px;
+  padding: 10px 2px;
   color: #dce6d4;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .guild-equipment-options {
@@ -2535,13 +2568,14 @@ body.app-page-active.app-page-contained {
 .guild-card-actions button,
 .guild-shop-row button,
 .guild-materials button {
+  min-height: 40px;
   border: 1px solid rgba(198, 219, 150, 0.22);
   border-radius: 5px;
-  padding: 7px 8px;
+  padding: 8px 10px;
   color: #e7eedf;
   background: #26362e;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .guild-card-actions button:disabled,
@@ -2766,7 +2800,7 @@ body.app-page-active.app-page-contained {
   }
 
   .app-shell.app-shell--page {
-    padding: 0 14px 20px;
+    padding: 0 10px 8px;
   }
 
   .app-page-view {
@@ -2818,35 +2852,90 @@ body.app-page-active.app-page-contained {
 
   .guild-tabs button {
     flex: 0 0 auto;
-    min-height: 36px;
-    padding-right: 8px;
-    padding-left: 8px;
-    font-size: 12px;
+    min-height: 48px;
+    padding-right: 12px;
+    padding-left: 12px;
+    font-size: 14px;
     white-space: nowrap;
   }
 
   .guild-page-view {
-    padding-top: 16px;
+    padding-top: 8px;
   }
 
-  .guild-page {
-    max-height: 52vh;
+  .guild-page-view > [data-guild-content] > .eyebrow {
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+
+  .guild-page-view h2 {
+    overflow-wrap: anywhere;
+    font-size: 22px;
+  }
+
+  .guild-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .guild-summary span {
+    min-height: 48px;
+    padding: 6px;
+    font-size: 13px;
   }
 
   .guild-roster-workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     gap: 8px;
+  }
+
+  .guild-roster-column {
+    order: 0;
+    padding: 8px;
+  }
+
+  .guild-roster-inspector {
+    order: 1;
+  }
+
+  .guild-roster-column .guild-roster-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .guild-roster-column .guild-roster-list {
+    display: flex;
+    flex-direction: row;
+    flex: 0 0 auto;
+    grid-template-columns: none;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 60px 8px 2px;
+    scrollbar-gutter: auto;
+  }
+
+  .guild-roster-option {
+    flex: 0 0 min(80vw, 320px);
+    min-height: 64px;
+  }
+
+  .guild-roster-empty {
+    flex: 0 0 100%;
   }
 
   .guild-workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 0.65fr) minmax(0, 1.35fr);
+    grid-template-rows: minmax(120px, auto) minmax(0, 1fr);
     gap: 8px;
   }
 
   .guild-overview {
-    overflow: hidden;
+    overflow-y: auto;
     padding: 10px;
   }
 
@@ -2858,6 +2947,21 @@ body.app-page-active.app-page-contained {
   .guild-overview dl {
     gap: 0;
     margin: 4px 0;
+  }
+
+  .guild-page-back {
+    margin-bottom: 4px;
+  }
+
+  .guild-card-actions button,
+  .guild-shop-row button,
+  .guild-materials button,
+  .guild-card-equipment summary,
+  .guild-roster-search,
+  .guild-page-view select,
+  .guild-page-view input,
+  .guild-page-view .guild-shop-group > summary {
+    min-height: 48px;
   }
 
   .guild-overview dl > div {
@@ -2938,6 +3042,25 @@ body.app-page-active.app-page-contained {
     width: 100%;
     margin-left: 0;
   }
+}
+
+@media (max-height: 700px) and (max-width: 760px) {
+  .guild-page-view {
+    padding-top: 4px;
+  }
+
+  .guild-page-back {
+    margin-bottom: 2px;
+  }
+
+  .guild-page-view h2 {
+    font-size: 20px;
+  }
+
+  .guild-summary span {
+    min-height: 40px;
+  }
+
 }
 
 html {

@@ -1173,6 +1173,7 @@ export function mountApp(root: HTMLElement): void {
     }
     renderGuildHall();
     setActivePage("guild");
+    requestAnimationFrame(revealSelectedGuildRosterOption);
   }
 
   function openCityMarket(): void {
@@ -2699,7 +2700,7 @@ export function mountApp(root: HTMLElement): void {
       </div>`;
     const hallSectionContent = guildHallSection === "roster"
       ? `<div class="guild-roster-workspace">
-          <div class="guild-roster-inspector">${selectedProfile}</div>
+          <div class="guild-roster-inspector" role="region" aria-label="Selected guild member">${selectedProfile}</div>
           <div class="guild-roster-column">
             <div class="guild-roster-toolbar">
               <p class="eyebrow">ROSTER &amp; SQUAD · ${guildState.campSupportIds.length}/${FIELD_CAMP_SUPPORT_SLOTS} CAMP SUPPORT</p>
@@ -2766,6 +2767,24 @@ export function mountApp(root: HTMLElement): void {
       details.open = expandedEquipmentIds.has(details.dataset.unitId ?? "");
     });
     applyGuildRosterFilter();
+    requestAnimationFrame(revealSelectedGuildRosterOption);
+  }
+
+  function revealSelectedGuildRosterOption(): void {
+    if (
+      guildPageView.hidden ||
+      guildHallSection !== "roster" ||
+      !window.matchMedia("(max-width: 760px)").matches
+    ) return;
+    const rosterList = guildContent.querySelector<HTMLElement>(".guild-roster-list");
+    const selectedOption = guildContent.querySelector<HTMLButtonElement>(
+      "[data-guild-select-unit][aria-pressed=\"true\"]",
+    );
+    if (!rosterList || !selectedOption) return;
+    const selectedRect = selectedOption.getBoundingClientRect();
+    const rosterRect = rosterList.getBoundingClientRect();
+    const inset = Math.min(32, Math.max(0, rosterList.clientWidth - selectedRect.width));
+    rosterList.scrollLeft += selectedRect.left - rosterRect.left - inset;
   }
 
   function applyGuildRosterFilter(): void {
@@ -5329,6 +5348,10 @@ export function mountApp(root: HTMLElement): void {
     }
     persistGuild();
     renderGuildHall();
+  });
+
+  window.addEventListener("resize", () => {
+    if (activePage === "guild") requestAnimationFrame(revealSelectedGuildRosterOption);
   });
 
   guildPageView.addEventListener("input", (event) => {
