@@ -323,6 +323,23 @@ describe("Battle system rules", () => {
     expect(result.state.players.find((unit) => unit.id === "bran")?.facing).toBe("east");
   });
 
+  it("reduces visibility during Night weather", () => {
+    const night = createSliceBattleState(chapterOne, { weather: "night" });
+    const obscured = {
+      ...night,
+      players: night.players.map((unit) => ({ ...unit, position: { x: 0, y: 0 } })),
+      enemies: night.enemies.map((unit) => ({
+        ...unit,
+        position: { x: 4, y: 0 },
+      })),
+    };
+
+    expect(obscured.fog).toBe(true);
+    expect(getVisibleEnemies(obscured)).toHaveLength(0);
+    expect(getVisibleEnemies({ ...obscured, fog: false, weather: "clear" }))
+      .toHaveLength(obscured.enemies.length);
+  });
+
 describe("M3 chapter objectives and battle mechanics", () => {
   it("creates playable battle states for all remaining Act I prototype maps", () => {
     for (const map of [chapterTwo, chapterFour, chapterFive]) {

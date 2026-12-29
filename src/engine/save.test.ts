@@ -164,7 +164,17 @@ describe("battle save records", () => {
     expect(saved.state.turnLimit).toBeNull();
     expect(saved.state.battleId).toBe("battle-ch01-789");
     expect(saved.state.usesGuildInventory).toBe(false);
+    expect(saved.state.weather).toBe("clear");
     expect(saved.state.players.every((player) => !player.counterStance)).toBe(true);
+  });
+
+  it("rejects unsupported saved weather", () => {
+    expect(() => parseSavedBattle({
+      key: "chapter-1",
+      schemaVersion: 1,
+      savedAt: 123,
+      state: { ...createSliceBattleState(chapterOne), weather: "hail" },
+    })).toThrow("unsupported weather");
   });
 
   it("rejects malformed or unsupported save records", () => {

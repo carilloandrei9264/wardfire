@@ -4,6 +4,7 @@ import {
   derivePlayerCombatStats,
   getCombatTerrainBonuses,
   getTerrainAccuracyPenalty,
+  getTerrainHealPercent,
   type AttackForecast,
   type EnemyCombatStats,
   type PlayerCombatStats,
@@ -677,7 +678,7 @@ export function createSliceBattleState(
     objectiveTargetId: map.objectiveTargetId ?? null,
     surviveTurns: map.surviveTurns ?? null,
     turnLimit: map.turnLimit ?? null,
-    fog: map.fog ?? false,
+    fog: map.fog ?? weather === "night",
     weather,
     pendingWaves: [...(map.waves ?? [])].sort((a, b) => a.turn - b.turn),
     ambushFirstPhasePending: map.ambushStart ?? false,
@@ -868,9 +869,12 @@ export function activatePlayerUnit(
       mp: Math.min(updated.maxMp, updated.mp + updated.mpRegen * multiplier),
     };
   }
-  const terrainCode = mapTerrainAt(map, unit.position);
-  if (terrainCode === "f") {
-    updated = { ...updated, hp: Math.min(updated.maxHp, updated.hp + Math.ceil(updated.maxHp * 0.1)) };
+  const fortHealPercent = getTerrainHealPercent(mapTerrainAt(map, unit.position));
+  if (fortHealPercent > 0) {
+    updated = {
+      ...updated,
+      hp: Math.min(updated.maxHp, updated.hp + Math.ceil(updated.maxHp * fortHealPercent / 100)),
+    };
   }
   updated = {
     ...updated,
@@ -2094,9 +2098,7 @@ function startEnemyActivation(
   const feared = statusBlocksMainAction(unit, "fear", random);
   const losesAction = shocked || feared;
   const terrainCode = mapTerrainAt(map, unit.position);
-  const fortHeal = terrainCode === "f"
-    ? Math.ceil(unit.maxHp * 0.1)
-    : 0;
+  const fortHeal = Math.ceil(unit.maxHp * getTerrainHealPercent(terrainCode) / 100);
   if (unit.activationCount > 0) {
     let next = {
       ...state,
@@ -2324,11 +2326,17 @@ function spawnScheduledWaves(
   for (const wave of due) {
     for (const enemy of wave.enemies) {
       const position = findWaveSpawnPosition(next, map, enemy.position);
+      const spawnedEnemy = createSliceEnemy({ ...enemy, position }, map.level, next.players);
       next = {
         ...next,
         enemies: [
           ...next.enemies,
-          createSliceEnemy({ ...enemy, position }, map.level, next.players),
+          next.weather === "rain"
+            ? {
+                ...spawnedEnemy,
+                statuses: [{ type: "wet" as const, turns: 3, stacks: 1 }],
+              }
+            : spawnedEnemy,
         ],
       };
       next = addLog(next, `${enemy.name} arrives as reinforcements.`);
@@ -2499,10 +2507,11 @@ export function getEnemyThreatTiles(
 }
 
 function isEnemyVisible(state: SliceBattleState, enemy: SliceEnemy): boolean {
+  const visionRadius = state.weather === "night" ? 3 : 5;
   return !state.fog || state.players.some(
     (player) =>
       isAlive(player) &&
-      manhattanDistance(player.position, enemy.position) <= 5,
+      manhattanDistance(player.position, enemy.position) <= visionRadius,
   );
 }
 
@@ -2517,11 +2526,12 @@ export function getFogTiles(
   if (!state.fog) {
     return [];
   }
+  const visionRadius = state.weather === "night" ? 3 : 5;
   const visible = new Set<string>();
   for (const player of state.players.filter((unit) => isAlive(unit))) {
     for (let y = 0; y < map.height; y += 1) {
       for (let x = 0; x < map.width; x += 1) {
-        if (manhattanDistance(player.position, { x, y }) <= 5) {
+        if (manhattanDistance(player.position, { x, y }) <= visionRadius) {
           visible.add(`${x},${y}`);
         }
       }

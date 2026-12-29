@@ -573,6 +573,13 @@ function isBattleState(value: unknown): value is SliceBattleState {
   );
 }
 
+function isBattleWeather(value: unknown): value is SliceBattleState["weather"] {
+  return value === "clear" ||
+    value === "rain" ||
+    value === "sandstorm" ||
+    value === "night";
+}
+
 export function parseSavedBattle(
   value: unknown,
   expectedChapterId = "ch01",
@@ -605,6 +612,10 @@ export function parseSavedBattle(
   if (legacyState.chapterId && legacyState.chapterId !== expectedChapterId) {
     throw new Error("The saved battle belongs to a different chapter.");
   }
+  const weather = legacyState.weather ?? "clear";
+  if (!isBattleWeather(weather)) {
+    throw new Error("The saved battle has an unsupported weather value.");
+  }
   const state: SliceBattleState = {
     ...legacyState,
     chapterId: legacyState.chapterId ?? expectedChapterId,
@@ -616,7 +627,7 @@ export function parseSavedBattle(
     surviveTurns: legacyState.surviveTurns ?? null,
     turnLimit: legacyState.turnLimit ?? null,
     fog: legacyState.fog ?? false,
-    weather: legacyState.weather ?? "clear",
+    weather,
     pendingWaves: legacyState.pendingWaves ?? [],
     ambushFirstPhasePending: legacyState.ambushFirstPhasePending ?? false,
     players: legacyState.players.map((player) => ({

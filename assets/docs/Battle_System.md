@@ -126,7 +126,7 @@ The current battle weather is shown above the battlefield and is normally select
 | Clear | No global modifier |
 | Rain | All living units begin with Wet for 3 turns |
 | Sandstorm | All attacks receive −10% Accuracy |
-| Night | Attacks from 2+ tiles receive −10% Accuracy |
+| Night | Vision radius is 3 tiles; attacks from 2+ tiles receive −10% Accuracy |
 
 A map may explicitly set its own weather. Weather is saved with the battle state.
 

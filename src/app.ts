@@ -211,7 +211,7 @@ const FIELD_GUIDE_TOPICS = [
     entries: [
       {
         heading: "Select a unit",
-        text: "Select an ally to see legal movement and available actions. Blue tiles mark reachable movement; red tiles preview basic-attack range.",
+        text: "Select an ally to see movement and actions. Blue tiles are reachable; red tiles show basic-attack reach. Choose a blue tile to move, or choose an action to stay put.",
       },
       {
         heading: "Choose an action",
@@ -257,19 +257,27 @@ const FIELD_GUIDE_TOPICS = [
     entries: [
       {
         heading: "Tile costs",
-        text: "Plains and deployment tiles cost 1 movement. Forest and Rough terrain cost 2. Walls cannot be entered.",
+        text: "Plains and deployment tiles cost 1 movement. Forest and Rough terrain cost 2. Walls and mountains are impassable.",
       },
       {
-        heading: "Terrain defense",
-        text: "Forest grants +10 evasion, Rough terrain grants +10% defense, and Forts grant +20% defense.",
+        heading: "Forest cover",
+        text: "A target in Forest is 15% harder to hit from 2 or more tiles away. This reduces attacker accuracy; it does not add evasion.",
       },
       {
-        heading: "Fort recovery",
-        text: "An ally standing on a Fort recovers 10% of its maximum HP at the start of its activation.",
+        heading: "Rough terrain and forts",
+        text: "Rough terrain grants +10% defense. Forts grant +20% defense and heal 10% of maximum HP when a unit activates there.",
+      },
+      {
+        heading: "Mountains",
+        text: "Mountains cannot be crossed or entered and provide no combat bonus. Look for bridges and other passages around them.",
       },
       {
         heading: "Plan the route",
-        text: "Movement previews show legal destinations. Units and impassable tiles block routes; the displayed movement cost must fit within the unit's movement.",
+        text: "Movement previews show legal destinations. Units, walls, and mountains block routes; the displayed movement cost must fit within the unit's movement.",
+      },
+      {
+        heading: "Weather",
+        text: "Weather depends on the region and appears above the field. Rain starts units Wet for 3 turns; Sandstorm lowers all accuracy by 10%; Night limits sight to 3 tiles and lowers accuracy by 10% beyond 1 tile.",
       },
     ],
   },
@@ -280,7 +288,7 @@ const FIELD_GUIDE_TOPICS = [
     entries: [
       {
         heading: "Check range",
-        text: "Basic attacks and skills each have a minimum and maximum range. A target outside that range cannot be selected.",
+        text: "Melee basic attacks reach 1 tile. Ranged basic attacks reach 2–3 tiles and cannot hit adjacent targets. Skills use their own listed range.",
       },
       {
         heading: "Read the forecast",
@@ -288,7 +296,11 @@ const FIELD_GUIDE_TOPICS = [
       },
       {
         heading: "Use cover",
-        text: "The target's terrain can increase its defense or evasion, so moving onto favorable ground can reduce incoming damage or make attacks miss more often.",
+        text: "Rough terrain and Forts increase defense. A Forest target is harder to hit from 2 or more tiles away. Terrain effects appear in tile details and attack forecasts.",
+      },
+      {
+        heading: "Automatic facing",
+        text: "Units face the direction they move or the target they attack. You do not need to turn units manually; approach an enemy from behind or the side to gain angle bonuses.",
       },
       {
         heading: "Preview before confirming",
@@ -552,7 +564,7 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <div class="map-footer">
             <span data-map-status role="status" aria-live="polite">Loading map artwork…</span>
-            <span>Click an ally to act or an enemy to preview range <b>·</b> Hover for previews <b>·</b> R / right-click for details <b>·</b> Field Options opens pause/settings <b>·</b> Drag to pan <b>·</b> Scroll to zoom</span>
+            <span>Select an ally → blue tiles move, red tiles attack. Click an enemy to inspect. Hover for previews; press R or right-click for details. Drag to pan; scroll to zoom.</span>
           </div>
         </section>
       </section>
@@ -1562,7 +1574,7 @@ export function mountApp(root: HTMLElement): void {
     }
     return `
       <div class="field-guide-layout">
-        <nav class="field-guide-category-list" aria-label="Field Guide categories">
+        <nav class="field-guide-category-list" aria-label="How to Play topics">
           ${FIELD_GUIDE_TOPICS.map((candidate, index) => `
             <button type="button" class="field-guide-category${candidate.id === topic.id ? " is-selected" : ""}" data-menu-action="select-guide-topic" data-guide-topic="${escapeHtml(candidate.id)}" aria-pressed="${candidate.id === topic.id}">
               <span>${String(index + 1).padStart(2, "0")}</span>
@@ -1757,7 +1769,7 @@ export function mountApp(root: HTMLElement): void {
               <span>04</span><strong>Settings</strong><small>Adjust interface motion.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="tutorial">
-              <span>05</span><strong>Field Guide</strong><small>Browse battle rules by category.</small>
+              <span>05</span><strong>How to Play</strong><small>Quick steps and battlefield rules.</small>
             </button>
             <button class="game-menu-home-option" type="button" data-menu-action="extras">
               <span>06</span><strong>Extras</strong><small>Browse the Bestiary, Equipment, Classes, and Subclasses.</small>
@@ -1865,14 +1877,14 @@ export function mountApp(root: HTMLElement): void {
                             <p class="game-menu-lede">The battle is paused while this menu is open.</p>
                             <div class="game-menu-actions game-menu-actions--stack">
                               <button class="game-menu-primary" type="button" data-menu-action="continue">Return to field</button>
-                              <button type="button" data-menu-action="tutorial">Field guide</button>
+                              <button type="button" data-menu-action="tutorial">How to Play</button>
                               <button type="button" data-menu-action="settings">Settings</button>
                               <button type="button" data-menu-action="save-and-home">Save &amp; return to main menu</button>
                             </div>`
                           : page === "tutorial"
                             ? `
-                              <p class="eyebrow">FIELD GUIDE</p>
-                              <h2 id="game-menu-title">Field Guide</h2>
+                              <p class="eyebrow">HOW TO PLAY · FIELD GUIDE</p>
+                              <h2 id="game-menu-title">How to Play</h2>
                               ${renderFieldGuideTopic()}`
                             : page === "character-create"
                               ? `
@@ -2651,8 +2663,8 @@ export function mountApp(root: HTMLElement): void {
     if (activeMap.turnLimit) {
       notes.push(`${activeMap.turnLimit}-turn limit`);
     }
-    if (activeMap.fog) {
-      notes.push("Fog of war · vision radius 5");
+    if (state.fog) {
+      notes.push(`Limited vision · radius ${state.weather === "night" ? 3 : 5}`);
     }
     if (activeMap.ambushStart) {
       notes.push("Ambush · Enemy Phase begins first");
@@ -3264,6 +3276,14 @@ export function mountApp(root: HTMLElement): void {
     turnLabel.className = `turn-label turn-label--${state.phase}`;
     weatherLabel.textContent = `WEATHER · ${state.weather.toUpperCase()}`;
     weatherLabel.dataset.weather = state.weather;
+    weatherLabel.title = state.weather === "rain"
+      ? "Rain: units begin Wet for 3 turns."
+      : state.weather === "sandstorm"
+        ? "Sandstorm: all attacks have 10% lower accuracy."
+        : state.weather === "night"
+          ? "Night: vision radius is 3 tiles and attacks from 2 or more tiles have 10% lower accuracy."
+          : "Clear weather: no battlefield modifier.";
+    weatherLabel.setAttribute("aria-label", weatherLabel.title);
     phaseButton.disabled =
       state.phase !== "player" || resolvingPhase || interactionLocked || retreated;
     phaseButton.textContent = resolvingPhase ? "Enemy Phase…" : "End Phase Early";
@@ -3459,7 +3479,7 @@ export function mountApp(root: HTMLElement): void {
       return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">Select a unit to view available actions.</p>`;
     }
     if (!target || mode === "inspect" || mode === "move") {
-      return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">${mode === "move" ? `${getReachablePlayerTiles(state, activeMap, unit.id).length} reachable tiles. Select a highlighted tile.` : "Choose an action, then select a highlighted target."}</p>`;
+      return `<p class="eyebrow">ACTION PREVIEW</p><p class="detail-prompt">${mode === "move" ? `${getReachablePlayerTiles(state, activeMap, unit.id).length} reachable tiles. Choose a blue tile to move, or choose an action to stay put.` : "Choose Attack, Skills, or Item, then select a highlighted target. Defend or Wait ends this unit's turn."}</p>`;
     }
     try {
       const forecast = mode === "attack"
@@ -3504,7 +3524,7 @@ export function mountApp(root: HTMLElement): void {
           </div>
           <p class="forecast-note">${selectedSkill?.chargeTurns
             ? `Charge: resolves at the start of your next phase. The caster cannot act again this turn; Stun, Silence on Mana charges, Sleep, Paralysis, Freeze, or falling interrupts it. Shock has a 30% interrupt chance. Allies are not hit. The damage figure is an estimate.`
-            : `Battle rolls are resolved when confirmed. ${state.weather === "sandstorm" ? "Sandstorm applies -10% accuracy to all attacks." : state.weather === "night" ? "Night applies -10% accuracy to attacks from 2 or more tiles." : state.weather === "rain" ? "Rain leaves units Wet for 3 turns." : "Weather is clear."} Forest targets at 2 or more tiles receive -15% ranged accuracy. An eligible follow-up occurs only if the target survives the first hit.`}</p>
+            : `Battle rolls are resolved when confirmed. ${state.weather === "sandstorm" ? "Sandstorm applies -10% accuracy to all attacks." : state.weather === "night" ? "Night limits vision to 3 tiles and applies -10% accuracy to attacks from 2 or more tiles." : state.weather === "rain" ? "Rain leaves units Wet for 3 turns." : "Weather is clear."} Forest targets at 2 or more tiles receive -15% ranged accuracy. An eligible follow-up occurs only if the target survives the first hit.`}</p>
           <button class="confirm-button" type="button" data-action="confirm-target" ${!isPlayerReady(unit) ? "disabled" : ""}>Confirm ${escapeHtml(skillName ?? "Attack")}</button>
         `;
       }

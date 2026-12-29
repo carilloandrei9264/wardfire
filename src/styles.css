@@ -5088,3 +5088,97 @@ button.game-menu-card:hover {
   }
 
 }
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    order: 0;
+  }
+
+  .battle-heading {
+    order: 1;
+  }
+
+  .battle-layout {
+    order: 2;
+  }
+
+  .squad-strip {
+    order: 3;
+  }
+
+  .page-footer {
+    order: 4;
+  }
+
+  .app-shell button {
+    min-height: 3rem;
+  }
+
+  .app-shell .squad-strip .unit-button {
+    min-height: 3rem;
+  }
+
+  .app-shell .action-disclosure summary {
+    min-height: 3rem;
+    line-height: 3rem;
+  }
+
+  .app-shell .map-toolbar .camera-controls button,
+  .app-shell .map-toolbar .map-tools button,
+  .app-shell .battle-actions-popover button {
+    min-height: 3rem;
+    height: auto;
+  }
+
+  .turn-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .turn-label {
+    grid-column: 1;
+    white-space: normal;
+  }
+
+  .weather-label {
+    grid-column: 2;
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .turn-controls .phase-button {
+    grid-column: 1;
+    width: 100%;
+  }
+
+  .turn-controls .battle-log-control {
+    grid-column: 2;
+  }
+
+  .turn-controls .battle-log-toggle {
+    width: 100%;
+  }
+
+  .battle-log-control {
+    min-width: 0;
+  }
+
+  .map-legend-disclosure summary,
+  .inventory-disclosure summary {
+    display: flex;
+    min-height: 3rem;
+    align-items: center;
+  }
+
+  .canvas-viewport {
+    height: min(58vh, 480px);
+    min-height: 320px;
+  }
+}

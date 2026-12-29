@@ -27,12 +27,13 @@ The rules come from `Battle_System.md` §5.1. This table adds the art.
 |---|---|---|---|---|
 | **Plain / Floor** | 1 | None | `plain_grass`, `plain_stone`, `plain_cave`, `plain_marble` | Region-dependent (§3) |
 | **Road** | 1 | None | `road` | Packed dirt with pebbles |
-| **Forest** | 2 | Evasion +10% | `forest` | Grass with one big tree or two small ones |
+| **Forest** | 2 | Attacks against a forest target from 2+ tiles receive −15% Accuracy | `forest` | Grass with one big tree or two small ones |
 | **Rough** | 2 | DEF +10% | `rough` | Rocky brown ground with stones |
 | **Shallow Water** | 2 | Evasion −5%; units ending a turn become **Wet** | `shallow_water` | Light blue with wave dashes |
 | **Deep Water** | Impassable | | `deep_water` | Dark blue |
 | **Ruins** | 2 | DEF +15%, Evasion +5% | `ruins` | Gray floor with broken blocks |
 | **Fort / Gate** | 1 | DEF +20%; heals 10% max HP at turn start | `fort` | Sandy floor with a red banner on a pole |
+| **Mountain** | Impassable | Visual barrier only; no combat bonus | Canvas silhouette over `wall` | Distinct peaked silhouette with a pale ridge; visually separate from flat walls |
 | **Magma** | 3 | 10% max HP Fire damage at end of phase; Burn 30% (Fire units immune) | `magma` | Red-orange with bright lava spots |
 | **Consecrated Ground** | 1 | Undead and Demon units take 5% max HP Holy damage at end of phase | `consecrated` | Pale gold with a small cross |
 | **Wall / Cliff / Pillar** | Impassable | | `wall` | Dark stone brick |
@@ -40,7 +41,7 @@ The rules come from `Battle_System.md` §5.1. This table adds the art.
 **Readability rules**
 
 - **Cover reads as cover.** Trees (Forest), blocks (Ruins), and the banner (Fort) are drawn clearly so players see where bonuses are.
-- **Hazards read as hazards.** Magma is the brightest tile on any map. Impassable tiles (Deep Water, Wall) are the darkest.
+- **Hazards read as hazards.** Magma is the brightest tile on any map. Impassable tiles (Deep Water, Wall, Mountain) are visually distinct and cannot be entered.
 - **Never rely on color alone.** Each terrain has a different silhouette inside the tile (tree, stones, banner, cross, bricks).
 
 ---
